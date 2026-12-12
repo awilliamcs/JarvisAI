@@ -1,6 +1,6 @@
 # Slack bridge of jarvis-sdlc
 
-<p align="center"><a href="../../README.md">← README</a> · <a href="../../documents/sdlc.md">How jarvis-sdlc works</a> · <a href="../../documents/sdlc-setup.md">Setup guide</a></p>
+<p align="center"><a href="../../README.md">← README</a> · <a href="../../documents/sdlc.md">How jarvis-sdlc works</a> · <a href="../../documents/sdlc-setup.md">Setup guide</a> · <b>English</b> · <a href="README.pt-BR.md">Português</a></p>
 
 The planning of a card happens in a Slack thread, with people. `bridge.py` is the small service that listens to
 that thread and asks the `jarvis-sdlc` workflow to run. It uses only the Python standard library, runs no LLM and

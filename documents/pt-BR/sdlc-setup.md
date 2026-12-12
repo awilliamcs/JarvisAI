@@ -216,7 +216,7 @@ Faça o commit dos quatro arquivos gravados em `.github/workflows/` na branch pa
 | `JARVIS_REPO` | `dono/nome` do repositório do Jarvis IA |
 | `JARVIS_CONFIG_JSON` | O arquivo de uso como texto, **sem nenhum segredo**: mantenha `token`, `api_key`, `credentials` como `null` |
 | `JARVIS_TOOL` | `claude` (padrão), `codex` ou `copilot` |
-| `JARVIS_REF`, `JARVIS_RUNNER`, `JARVIS_TOOL_INSTALL`, `JARVIS_BRANCH_PREFIX`, `JARVIS_CLOSE_ON_MERGE` | Opcionais - veja [setups/github/README.md](../../setups/github/README.md) |
+| `JARVIS_REF`, `JARVIS_RUNNER`, `JARVIS_TOOL_INSTALL`, `JARVIS_BRANCH_PREFIX`, `JARVIS_CLOSE_ON_MERGE` | Opcionais - veja [setups/github/README.pt-BR.md](../../setups/github/README.pt-BR.md) |
 
 O `JARVIS_CONFIG_JSON` precisa, para a empresa, de: `jira.base_url`, `jira.email` e o bloco `sdlc` do passo 4. Os
 valores de `artifacts.dir` são trocados por um diretório do runner.
@@ -236,7 +236,7 @@ valores de `artifacts.dir` são trocados por um diretório do runner.
 No Claude Code, cada token de assinatura é criado com `claude setup-token`, logado como uma das contas de
 desenvolvimento da empresa. No Copilot os tokens são personal access tokens fine-grained com a permissão "Copilot
 Requests"; no Codex só a chave de API é suportada. Detalhes por ferramenta:
-[setups/github/README.md](../../setups/github/README.md).
+[setups/github/README.pt-BR.md](../../setups/github/README.pt-BR.md).
 
 **Proteção de branch.** Proteja a branch padrão (pull request obrigatório, pelo menos uma revisão humana). O fluxo
 nunca faz merge, e isso garante que nenhuma outra automação faça.
@@ -257,7 +257,7 @@ na mensagem do Slack.
 ## Passo 7 - Ponte do Slack
 
 A ponte é o que permite às pessoas conduzir o fluxo pela thread. Guia completo:
-[setups/slack/README.md](../../setups/slack/README.md).
+[setups/slack/README.pt-BR.md](../../setups/slack/README.pt-BR.md).
 
 ```bash
 cp setups/slack/config.example.json bridge.json     # fora do repositório; dentro de setups/slack/ ele é ignorado pelo .gitignore
@@ -286,7 +286,7 @@ python setups/slack/bridge.py --config bridge.json --host 127.0.0.1 --port 8790
 ## Passo 8 - Painel central (opcional)
 
 Uma página com todos os cards e a etapa de cada um, para os cards que rodaram em runners. Guia:
-[setups/dashboard/README.md](../../setups/dashboard/README.md). Em resumo: rode `scripts/sdlc_dashboard.py` com
+[setups/dashboard/README.pt-BR.md](../../setups/dashboard/README.pt-BR.md). Em resumo: rode `scripts/sdlc_dashboard.py` com
 `JARVIS_DASHBOARD_TOKEN`, acrescente `"dashboard": {"url": "https://..."}` à configuração (e ao `JARVIS_CONFIG_JSON`)
 e crie o segredo `JARVIS_DASHBOARD_TOKEN`.
 

@@ -1,0 +1,86 @@
+# Painel central
+
+<p align="center"><a href="../../README.pt-BR.md">← README</a> · <a href="../../documents/pt-BR/sdlc.md">Como o jarvis-sdlc funciona</a> · <a href="../../documents/pt-BR/sdlc-setup.md">Guia de configuração</a> · <a href="README.md">English</a> · <b>Português</b></p>
+
+Opcional. Sem ele nada muda: cada máquina mantém o seu painel local (`stats_dashboard.py`, só em 127.0.0.1).
+Com ele, as execuções **enviam** os seus snapshots para um único endereço, e os cards executados por runners de vida
+curta continuam visíveis.
+
+| Página | O que mostra |
+| --- | --- |
+| `/` | os cards do jarvis-sdlc: status, etapa, a pergunta aguardando resposta, aprovação, etapas, últimos eventos |
+| `/flow` | a página de fluxo do painel local (tempo, tokens, custo, etapas), alimentada pelo que as execuções enviaram |
+
+É um arquivo mais duas páginas (`scripts/sdlc_dashboard.py`, `sdlc_dashboard.html`, `stats_dashboard.html`), só com a
+biblioteca padrão, e guarda arquivos JSON num diretório.
+
+**Índice**
+
+<!-- toc -->
+
+- [1. Rodar o servidor](#1-rodar-o-servidor)
+- [2. Apontar as execuções para ele](#2-apontar-as-execuções-para-ele)
+- [O que vai para o servidor](#o-que-vai-para-o-servidor)
+
+<!-- /toc -->
+
+## 1. Rodar o servidor
+
+```
+export JARVIS_DASHBOARD_TOKEN="$(python3 -c 'import secrets; print(secrets.token_urlsafe(32))')"
+export JARVIS_DASHBOARD_READ_TOKEN="$(python3 -c 'import secrets; print(secrets.token_urlsafe(24))')"   # opcional
+python3 scripts/sdlc_dashboard.py --data /var/lib/jarvis-dashboard --host 127.0.0.1 --port 8780
+```
+
+ou com o container:
+
+```
+docker build -f setups/dashboard/Dockerfile -t jarvis-dashboard .
+docker run -d --name jarvis-dashboard -p 127.0.0.1:8780:8780 -v jarvis-dashboard:/data \
+  -e JARVIS_DASHBOARD_TOKEN -e JARVIS_DASHBOARD_READ_TOKEN jarvis-dashboard
+```
+
+- O servidor **não sobe sem um token** (16 caracteres ou mais).
+- O `JARVIS_DASHBOARD_TOKEN` envia e lê; o `JARVIS_DASHBOARD_READ_TOKEN`, quando definido, só lê - é esse que se
+  entrega às pessoas. O navegador faz o login uma vez na página.
+- Ele fala HTTP puro. Fora de uma única máquina, coloque-o atrás de um proxy reverso com TLS que encaminhe tudo para
+  a porta e defina `X-Forwarded-Proto: https` (o cookie de sessão passa a ser marcado como `Secure`). O `/events` é um
+  stream de server-sent events: desabilite o buffer de resposta para ele.
+- Fluxos sem atualização há `--keep-days` (padrão 30) são removidos; os cards são mantidos. Faça backup do diretório
+  de dados se o histórico importa.
+
+## 2. Apontar as execuções para ele
+
+No arquivo de configuração do Jarvis (nível raiz):
+
+```json
+"dashboard": { "url": "https://jarvis.example.com", "token": null }
+```
+
+e entregue o token a cada lugar que roda o Jarvis, como a variável de ambiente `JARVIS_DASHBOARD_TOKEN` (no GitHub
+Actions: o segredo `JARVIS_DASHBOARD_TOKEN`, já lido pelos workflows). O `dashboard.token` no arquivo também
+funciona, mas um segredo fica melhor fora de arquivos. Confira com:
+
+```
+python3 scripts/dashboard_client.py check
+```
+
+A partir daí:
+
+- o `sdlc_run.py` envia o card a cada início de etapa, fim de etapa, parada e aprovação;
+- o processo do painel local continua rodando e encaminha cada fluxo que muda; o link que as skills imprimem
+  (`stats.py url`) é o central (`/flow?sid=...`);
+- no fim de uma execução, `stats_dashboard.py --push-once --task <CHAVE>` envia as estatísticas finais.
+
+O envio nunca segura uma execução: timeout de quatro segundos, erros ignorados, e o orquestrador para de tentar
+depois de duas recusas seguidas. Remova o `dashboard.url` e tudo volta a ser local.
+
+## O que vai para o servidor
+
+O `result.json` do card, as últimas 200 linhas do `events.jsonl` dele e as estatísticas consolidadas do fluxo (os
+mesmos dados que a página local mostra, incluindo os caminhos locais dos artefatos). Nenhum código-fonte, nenhum
+arquivo de artefato, nenhuma credencial. Os links para arquivos de artefato da página de fluxo só funcionam no painel
+local.
+
+Um servidor pode receber várias empresas (cada snapshot carrega o id da empresa e a página de cards filtra por ele),
+mas quem tem um token vê todas. Empresas que não podem se ver precisam de um servidor cada.

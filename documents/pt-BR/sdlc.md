@@ -174,9 +174,9 @@ Configuração passo a passo de uma empresa, com Jira, Slack e GitHub juntos: [s
 
 | Peça | Onde | Guia |
 | --- | --- | --- |
-| Workflows do repositório de código (`jarvis-sdlc`, retry, close, reserva do teste) | `setups/github/` | [setups/github/README.md](../../setups/github/README.md) |
-| Ponte do Slack (planejamento na thread, aprovação) | `setups/slack/` | [setups/slack/README.md](../../setups/slack/README.md) |
-| Painel central (opcional) | `setups/dashboard/` | [setups/dashboard/README.md](../../setups/dashboard/README.md) |
+| Workflows do repositório de código (`jarvis-sdlc`, retry, close, reserva do teste) | `setups/github/` | [setups/github/README.pt-BR.md](../../setups/github/README.pt-BR.md) |
+| Ponte do Slack (planejamento na thread, aprovação) | `setups/slack/` | [setups/slack/README.pt-BR.md](../../setups/slack/README.pt-BR.md) |
+| Painel central (opcional) | `setups/dashboard/` | [setups/dashboard/README.pt-BR.md](../../setups/dashboard/README.pt-BR.md) |
 
 Ordem sugerida para o primeiro card: configurar `sdlc` de uma empresa → `python scripts/card_ready.py ABC-123 --company acme`
 → `sdlc_run.py plan ... --offline` na sua máquina → instalar os workflows num repositório de teste → ponte do Slack →

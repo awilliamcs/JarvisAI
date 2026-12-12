@@ -24,7 +24,7 @@
 | Topic | Sections |
 | --- | --- |
 | **Get started** | [Prerequisites](#prerequisites) · [First use in 5 minutes](#first-use-in-5-minutes) · [Prompt examples](#prompt-examples) |
-| **The project** | [Agents](#agents) · [Structure](#structure) · [Installation](#installation) |
+| **The project** | [Agents](#agents) · [Documentation](#documentation) · [Structure](#structure) · [Installation](#installation) |
 | **jarvis-dev** | [Artifacts directory](#artifacts-directory) · [How the flow ensures quality](#how-the-flow-ensures-quality) · [Validation stage](#validation-stage) · [Entrega stage (Resume)](#entrega-stage-resume) · [Custom agents per company](#custom-agents-per-company) · [Guardrails per company](#guardrails-per-company) |
 | **jarvis-docs and jarvis-sdlc** | [Documentation directory](#documentation-directory) · [jarvis-sdlc (unattended flow)](#jarvis-sdlc-unattended-flow) |
 | **Configuration and integrations** | [Jira](#jira) · [Version](#version) · [Optional integrations](#optional-integrations) |
@@ -166,6 +166,46 @@ The 82 documents of a typical monolith → microservices list (40 As-Is, 42 To-B
 
 A summary of each of the 57 agents - what it does, when to use it, what it delivers and which agents it combines with: [documents/agents.md](documents/agents.md); a short index (one line per agent, which is what `jarvis-dev` reads in the Tasks stage) in [documents/agents-index.md](documents/agents-index.md). Both, and also the routing catalog inside `skills/jarvis/SKILL.md`, are generated from the frontmatter (`python setups/gen_agents_doc.py`; `--check` flags an agent missing from the catalog or a nonexistent name in the aliases and combinations). Each agent that executes tasks of the flow has a `## Conventions for jarvis-dev tasks` section, the only part injected into the worker (`scripts/agent_conventions.py <agente>`).
 
+## Documentation
+
+Every document kept in a subdirectory of this repository. The guides exist in English and in Portuguese; the references that the agents and the skills read exist only in English.
+
+**Guides**
+
+| Document | What it covers | English | Português |
+| --- | --- | --- | --- |
+| Setup | What to do once per machine, the setup scripts, the configuration file and the routines `jarvis-dev` runs on its own | [setup.md](documents/setup.md) | [setup.md](documents/pt-BR/setup.md) |
+| jarvis-sdlc | How the unattended flow works: the tools, the configuration blocks, the commands, the card states and the limits | [sdlc.md](documents/sdlc.md) | [sdlc.md](documents/pt-BR/sdlc.md) |
+| jarvis-sdlc setup | One company from nothing to its first card, step by step: Jira + Slack + GitHub | [sdlc-setup.md](documents/sdlc-setup.md) | [sdlc-setup.md](documents/pt-BR/sdlc-setup.md) |
+| OpenAI Codex | Installing for Codex, what differs from Claude Code and what has not been verified against the real tool | [codex.md](documents/codex.md) | [codex.md](documents/pt-BR/codex.md) |
+| Jira API | How the agents reach Jira with the company's e-mail and token, and the `jira.ps1` client | [jira-api.md](documents/jira-api.md) | [jira-api.md](documents/pt-BR/jira-api.md) |
+| Confluence API | How `jarvis-docs` publishes to Confluence (`publish_docs.py`) | [confluence-api.md](documents/confluence-api.md) | [confluence-api.md](documents/pt-BR/confluence-api.md) |
+
+**jarvis-sdlc components** (`setups/`)
+
+| Document | What it covers | English | Português |
+| --- | --- | --- | --- |
+| GitHub Actions | The four workflows of the code repository, how to start a command, repository variables and secrets, Copilot and Codex | [README.md](setups/github/README.md) | [README.pt-BR.md](setups/github/README.pt-BR.md) |
+| Slack bridge | The service that turns mentions to the bot into `plan`, `answer` and `approve`: who is authenticated, the Slack app, the GitHub token, running it and its limits | [README.md](setups/slack/README.md) | [README.pt-BR.md](setups/slack/README.pt-BR.md) |
+| Central dashboard | The optional page with every card: running the server, pointing the runs to it and what is sent | [README.md](setups/dashboard/README.md) | [README.pt-BR.md](setups/dashboard/README.pt-BR.md) |
+
+**References** (English only)
+
+| Document | What it covers |
+| --- | --- |
+| [documents/agents.md](documents/agents.md) | Each of the 57 agents: what it does, when to use it, what it delivers and which agents it works with (generated) |
+| [documents/agents-index.md](documents/agents-index.md) | One line per agent; what `jarvis-dev` reads in the Tasks stage (generated) |
+| [documents/examples/custom-agent-example.md](documents/examples/custom-agent-example.md) | A company's custom agent, ready to copy: security review at the end of the Validation |
+| [documents/examples/guardrails-example.md](documents/examples/guardrails-example.md) | A company's guardrails file, ready to copy |
+| [documents/ref-memory-templates.md](documents/ref-memory-templates.md) | Skeletons of the project memory files, used by `project-memory-keeper` |
+| [documents/ref-postgres-diagnostics.md](documents/ref-postgres-diagnostics.md) | Diagnostic queries for PostgreSQL, used by `postgres-dba` |
+| [documents/ref-sqlserver-diagnostics.md](documents/ref-sqlserver-diagnostics.md) | Diagnostic queries for SQL Server, used by `sqlserver-dba` |
+| [documents/ref-cache-search-examples.md](documents/ref-cache-search-examples.md) | Output templates for cache and search, used by `cache-search-engineer` |
+| [skills/jarvis/SKILL.md](skills/jarvis/SKILL.md) | The router: agent catalog, triage and the compact flow |
+| [skills/jarvis-dev/SKILL.md](skills/jarvis-dev/SKILL.md) | The SDD flow; the process of each stage is in [references/](skills/jarvis-dev/references/) |
+| [skills/jarvis-docs/SKILL.md](skills/jarvis-docs/SKILL.md) | The documentation flow; stages, writing contract, publishing and sync in [references/](skills/jarvis-docs/references/) |
+| [skills/jarvis-sdlc/SKILL.md](skills/jarvis-sdlc/SKILL.md) | The unattended flow; contract, policy and one prompt per stage in [references/](skills/jarvis-sdlc/references/) |
+
 ## Structure
 
 <details>
@@ -208,6 +248,7 @@ A summary of each of the 57 agents - what it does, when to use it, what it deliv
 | `documents/agents.md` | Summary of each agent (index generated by setups/gen\_agents\_doc.py) |
 | `documents/agents-index.md` | Only the index table of the agents (generated; it is what jarvis-dev reads in the Tasks stage) |
 | `documents/setup.md` | Initial setup, setup scripts and jarvis-dev routines (Portuguese: documents/pt-BR/setup.md) |
+| `documents/codex.md` | Jarvis IA in OpenAI Codex: installation and differences (Portuguese: documents/pt-BR/codex.md) |
 | `documents/jira-api.md` | Reference of the Jira API used by the agents (Portuguese: documents/pt-BR/jira-api.md) |
 | `documents/confluence-api.md` | Reference of the Confluence API used by publish\_docs.py (Portuguese: documents/pt-BR/confluence-api.md) |
 | `documents/sdlc.md` | jarvis-sdlc: how it works, configuration, commands, tools (Portuguese: documents/pt-BR/sdlc.md) |
@@ -228,9 +269,9 @@ A summary of each of the 57 agents - what it does, when to use it, what it deliv
 | `setups/gen_diagrams.py` | Regenerates the diagrams of documents/assets/ (needs matplotlib) |
 | `setups/gen_docs_toc.py` | Regenerates the indexes of the documentation (&lt;!-- toc --&gt; markers); --check in the CI |
 | `setups/jira/` | jira.ps1 (Jira API client) |
-| `setups/github/` | jarvis-sdlc workflows for the code repository + install.py |
-| `setups/slack/` | Slack bridge of jarvis-sdlc (planning and approval in the thread) |
-| `setups/dashboard/` | Central dashboard (optional): how to run it, Dockerfile |
+| `setups/github/` | jarvis-sdlc workflows for the code repository + install.py (README.md; Portuguese: README.pt-BR.md) |
+| `setups/slack/` | Slack bridge of jarvis-sdlc: planning and approval in the thread (README.md; Portuguese: README.pt-BR.md) |
+| `setups/dashboard/` | Central dashboard (optional): how to run it, Dockerfile (README.md; Portuguese: README.pt-BR.md) |
 | `setups/jarvis/` | set-artifacts-dir.ps1 (central artifacts directory) |
 
 **Project files and CI**
