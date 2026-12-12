@@ -1813,10 +1813,11 @@ def _normalized(x):
     """Tira o que não vem do relógio simulado (horário real de gravação dos artefatos) e a versão do Jarvis."""
     import re
     if isinstance(x, dict):
-        # o tamanho do statistics*.md muda com o comprimento da versão gravada nele
-        stats_md = str(x.get("file") or "").rsplit("/", 1)[-1].startswith("statistics")
+        # o tamanho de um artefato não é comparado: o do statistics*.md muda com o comprimento da versão gravada nele,
+        # e o de qualquer arquivo de texto muda com o fim de linha do sistema (CRLF no Windows, LF no Linux)
+        artifact = bool(x.get("file"))
         return {k: _normalized(v) for k, v in x.items()
-                if k not in ("updated", "jarvis_version", "jarvis_versions", "language") and not (stats_md and k == "size")}
+                if k not in ("updated", "jarvis_version", "jarvis_versions", "language") and not (artifact and k == "size")}
     if isinstance(x, list):
         return [_normalized(v) for v in x]
     if isinstance(x, str):
@@ -1829,6 +1830,8 @@ def _normalized(x):
 class FluxoUnicoInalteradoTest(unittest.TestCase):
     """O modo multi-sistema não pode mudar nada no fluxo de um sistema por vez: o cenário completo do FlowTest tem de
     gerar exatamente os mesmos statistics*.json/.md da fixture, gravada sem o modo multi-sistema."""
+
+    maxDiff = None
 
     def test_statistics_identicos_a_versao_anterior(self):
         fixture = os.path.join(os.path.dirname(os.path.abspath(__file__)), "fixtures", "single_flow_before_multi_system.json")

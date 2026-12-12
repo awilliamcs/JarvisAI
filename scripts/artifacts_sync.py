@@ -62,7 +62,14 @@ def _identity(directory):
 
 def is_clone(directory):
     rc, top, _ = git(directory, "rev-parse", "--show-toplevel") if os.path.isdir(directory) else (1, "", "")
-    return rc == 0 and os.path.normcase(os.path.abspath(top)) == os.path.normcase(os.path.abspath(directory))
+    if rc != 0 or not top:
+        return False
+    # git answers with the long form of the path; `directory` may come in another form of the same folder (on Windows,
+    # the short 8.3 name of a temporary folder; anywhere, a link): compare the folders, not the text of the paths
+    try:
+        return os.path.samefile(top, directory)
+    except OSError:
+        return os.path.normcase(os.path.realpath(top)) == os.path.normcase(os.path.realpath(directory))
 
 
 def _has_upstream_commits(directory):

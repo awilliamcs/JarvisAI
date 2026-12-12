@@ -236,6 +236,27 @@ class ArtifactsSyncTest(unittest.TestCase):
         self.assertEqual(artifacts_sync.push(None, self.a), "NO_REPO")
         self.assertFalse(os.path.exists(self.a))
 
+    def test_clone_reconhecido_por_outra_forma_do_mesmo_caminho(self):
+        """O git devolve a forma longa do caminho; a pasta pode chegar noutra forma (nome curto 8.3 no Windows, link
+        no Linux e no macOS). É a mesma pasta: `push` não pode recusar como se não fosse um clone."""
+        self.assertEqual(artifacts_sync.pull(self.remote, self.a), "CLONED")
+        other = None
+        if os.name == "nt":
+            import ctypes
+            buf = ctypes.create_unicode_buffer(1024)
+            if ctypes.windll.kernel32.GetShortPathNameW(self.a, buf, 1024) and buf.value.lower() != self.a.lower():
+                other = buf.value
+        if other is None:
+            link = os.path.join(self.tmp.name, "link-to-a")
+            try:
+                os.symlink(self.a, link, target_is_directory=True)
+                other = link
+            except (OSError, NotImplementedError):
+                self.skipTest("no other form of the same path on this machine (no 8.3 name, no permission to link)")
+        self.assertTrue(artifacts_sync.is_clone(other))
+        self.assertEqual(artifacts_sync.push(self.remote, other), "UP_TO_DATE")
+        self.assertFalse(artifacts_sync.is_clone(self.tmp.name))  # the folder above the clone is not the clone
+
     def test_um_runner_publica_e_o_outro_recebe(self):
         self.assertEqual(artifacts_sync.pull(self.remote, self.a), "CLONED")
         self.assertEqual(artifacts_sync.push(self.remote, self.a), "UP_TO_DATE")
