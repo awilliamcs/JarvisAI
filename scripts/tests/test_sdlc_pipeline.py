@@ -236,9 +236,9 @@ class ArtifactsSyncTest(unittest.TestCase):
         self.assertEqual(artifacts_sync.push(None, self.a), "NO_REPO")
         self.assertFalse(os.path.exists(self.a))
 
-    def test_clone_reconhecido_por_outra_forma_do_mesmo_caminho(self):
-        """O git devolve a forma longa do caminho; a pasta pode chegar noutra forma (nome curto 8.3 no Windows, link
-        no Linux e no macOS). É a mesma pasta: `push` não pode recusar como se não fosse um clone."""
+    def test_clone_recognized_through_another_form_of_the_same_path(self):
+        """git answers with the long form of the path; the folder may come in another form (the short 8.3 name on
+        Windows, a link on Linux and macOS). It is the same folder: `push` must not refuse it as if it were not a clone."""
         self.assertEqual(artifacts_sync.pull(self.remote, self.a), "CLONED")
         other = None
         if os.name == "nt":

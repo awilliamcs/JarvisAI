@@ -1813,8 +1813,8 @@ def _normalized(x):
     """Tira o que não vem do relógio simulado (horário real de gravação dos artefatos) e a versão do Jarvis."""
     import re
     if isinstance(x, dict):
-        # o tamanho de um artefato não é comparado: o do statistics*.md muda com o comprimento da versão gravada nele,
-        # e o de qualquer arquivo de texto muda com o fim de linha do sistema (CRLF no Windows, LF no Linux)
+        # the size of an artifact is not compared: the one of statistics*.md changes with the length of the version
+        # written in it, and the one of any text file changes with the system's line ending (CRLF on Windows, LF on Linux)
         artifact = bool(x.get("file"))
         return {k: _normalized(v) for k, v in x.items()
                 if k not in ("updated", "jarvis_version", "jarvis_versions", "language") and not (artifact and k == "size")}
