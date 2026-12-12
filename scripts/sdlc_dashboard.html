@@ -1,0 +1,194 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="jarvis-language" content="">
+<title>Jarvis IA · SDLC</title>
+<style>
+  :root { --bg:#f5f6f8; --panel:#fff; --ink:#1b2330; --muted:#5d6878; --line:#dfe3ea; --accent:#2f5fd0;
+          --ok:#1f8a4c; --warn:#b26a00; --bad:#c0392b; --run:#2f5fd0; --idle:#7a8494; }
+  @media (prefers-color-scheme: dark) {
+    :root { --bg:#13161b; --panel:#1c2028; --ink:#e7eaf0; --muted:#98a2b3; --line:#2c323d; --accent:#7ea2ff;
+            --ok:#4cc38a; --warn:#f0b34a; --bad:#ff7b6b; --run:#7ea2ff; --idle:#8b94a3; }
+  }
+  * { box-sizing: border-box; }
+  body { margin:0; font:15px/1.45 system-ui, -apple-system, "Segoe UI", sans-serif; background:var(--bg); color:var(--ink); }
+  header { display:flex; flex-wrap:wrap; gap:12px; align-items:center; padding:14px 20px; border-bottom:1px solid var(--line); background:var(--panel); }
+  header h1 { font-size:18px; margin:0; flex:1; }
+  header select, header button { font:inherit; padding:6px 10px; border:1px solid var(--line); border-radius:8px; background:var(--panel); color:inherit; }
+  header button[aria-pressed="true"] { border-color:var(--accent); color:var(--accent); }
+  main { display:grid; grid-template-columns:minmax(280px, 380px) 1fr; gap:16px; padding:16px 20px; align-items:start; }
+  @media (max-width: 860px) { main { grid-template-columns:1fr; } }
+  .panel { background:var(--panel); border:1px solid var(--line); border-radius:12px; }
+  .cards { list-style:none; margin:0; padding:6px; max-height:calc(100vh - 110px); overflow:auto; }
+  .cards li button { width:100%; text-align:left; font:inherit; color:inherit; background:none; border:0; border-radius:8px; padding:10px 12px; cursor:pointer; display:grid; gap:2px; }
+  .cards li button:hover, .cards li button[aria-current="true"] { background:color-mix(in srgb, var(--accent) 12%, transparent); }
+  .row { display:flex; gap:8px; align-items:center; flex-wrap:wrap; }
+  .key { font-weight:650; }
+  .muted { color:var(--muted); font-size:13px; }
+  .badge { font-size:12px; font-weight:600; padding:2px 8px; border-radius:999px; border:1px solid currentColor; white-space:nowrap; }
+  .s-DONE, .s-done { color:var(--ok); } .s-FAILED, .s-failed { color:var(--bad); }
+  .s-NEEDS_INPUT, .s-AWAITING_APPROVAL, .s-needs_input { color:var(--warn); }
+  .s-RUNNING, .s-running { color:var(--run); } .s-pending, .s-skipped { color:var(--idle); }
+  .detail { padding:18px 20px; min-height:200px; }
+  .detail h2 { margin:0 0 4px; font-size:20px; }
+  .detail h3 { margin:22px 0 8px; font-size:14px; text-transform:uppercase; letter-spacing:.04em; color:var(--muted); }
+  .note { border-left:3px solid var(--warn); padding:8px 12px; margin:12px 0; background:color-mix(in srgb, var(--warn) 10%, transparent); border-radius:0 8px 8px 0; white-space:pre-wrap; }
+  .note.bad { border-color:var(--bad); background:color-mix(in srgb, var(--bad) 10%, transparent); }
+  table { width:100%; border-collapse:collapse; font-size:14px; }
+  th, td { text-align:left; padding:7px 8px; border-bottom:1px solid var(--line); vertical-align:top; }
+  th { color:var(--muted); font-weight:600; font-size:13px; }
+  td.num { text-align:right; font-variant-numeric:tabular-nums; white-space:nowrap; }
+  .events { font:13px/1.5 ui-monospace, Consolas, monospace; max-height:320px; overflow:auto; }
+  .events div { padding:2px 0; border-bottom:1px dashed var(--line); overflow-wrap:anywhere; }
+  a { color:var(--accent); }
+  .empty { padding:40px 20px; text-align:center; color:var(--muted); }
+</style>
+</head>
+<body>
+<header>
+  <h1>Jarvis IA · SDLC</h1>
+  <label class="muted" for="company" data-t="Company"></label>
+  <select id="company"></select>
+  <button type="button" data-lang="en">EN</button>
+  <button type="button" data-lang="pt">PT</button>
+  <span id="live" class="muted"></span>
+</header>
+<main>
+  <section class="panel"><ul id="cards" class="cards"></ul></section>
+  <section class="panel detail" id="detail"></section>
+</main>
+<script>
+(() => {
+  "use strict";
+  const PT = {
+    "Company": "Empresa", "All": "Todas", "No card has reported yet.": "Nenhum card enviou dados ainda.",
+    "Select a card.": "Selecione um card.", "Stage": "Etapa", "Status": "Situação", "Attempts": "Tentativas", "Time": "Tempo",
+    "Tool": "Ferramenta", "Summary": "Resumo", "Stages": "Etapas", "Last events": "Últimos eventos", "Question waiting for an answer": "Pergunta aguardando resposta",
+    "Error": "Erro", "Approval": "Aprovação", "Open the flow (time, tokens, cost)": "Abrir o fluxo (tempo, tokens, custo)", "updated": "atualizado",
+    "started": "iniciado", "command": "comando", "stopped at": "parou em", "Reduced": "Reduzido", "finding(s)": "achado(s)", "accepted by": "aceito por", "Gate": "Gate", "Review": "Revisão",
+    "disconnected - trying again…": "sem conexão - tentando de novo…", "Approved by": "Aprovado por", "Pull request": "Pull request",
+    "RUNNING": "EM EXECUÇÃO", "DONE": "CONCLUÍDO", "FAILED": "FALHOU", "NEEDS_INPUT": "AGUARDA RESPOSTA", "AWAITING_APPROVAL": "AGUARDA APROVAÇÃO",
+    "done": "concluída", "failed": "falhou", "running": "em execução", "pending": "pendente", "skipped": "pulada", "needs_input": "aguarda resposta",
+  };
+  const $ = (id) => document.getElementById(id);
+  const params = new URLSearchParams(location.search);
+  const meta = document.querySelector('meta[name="jarvis-language"]').content;
+  let lang = localStorage.getItem("jarvis.lang") || (meta.toLowerCase().startsWith("pt") ? "pt" : "en");
+  const T = (s) => (lang === "pt" && PT[s]) || s;
+  let cards = [], selected = params.get("card") ? { company: params.get("company") || "", key: params.get("card").toUpperCase() } : null;
+  let company = params.get("company") || "", detail = null, version = -1;
+
+  function el(tag, attrs, ...children) {
+    const node = document.createElement(tag);
+    for (const [k, v] of Object.entries(attrs || {})) {
+      if (v === null || v === undefined || v === false) continue;
+      if (k === "class") node.className = v; else if (k === "onclick") node.addEventListener("click", v); else node.setAttribute(k, v);
+    }
+    for (const c of children.flat()) if (c !== null && c !== undefined && c !== false) node.append(c.nodeType ? c : document.createTextNode(String(c)));
+    return node;
+  }
+  const badge = (status) => el("span", { class: `badge s-${String(status || "pending").replace(/[^A-Za-z_]/g, "")}` }, T(String(status || "pending")));
+  function ago(iso, received) {
+    const ts = received ? received * 1000 : Date.parse(iso || "");
+    if (!ts) return "";
+    const s = Math.max(0, Math.round((Date.now() - ts) / 1000));
+    if (s < 90) return `${s}s`; if (s < 5400) return `${Math.round(s / 60)}min`; if (s < 129600) return `${Math.round(s / 3600)}h`;
+    return `${Math.round(s / 86400)}d`;
+  }
+  function seconds(v) {
+    const s = Math.round(Number(v) || 0);
+    return s < 60 ? `${s}s` : s < 3600 ? `${Math.floor(s / 60)}min ${s % 60}s` : `${Math.floor(s / 3600)}h ${Math.floor((s % 3600) / 60)}min`;
+  }
+  const safeUrl = (u) => (/^https?:\/\//i.test(String(u || "")) ? String(u) : null);
+
+  function renderList() {
+    const companies = [...new Set(cards.map((c) => c.company))].sort();
+    const sel = $("company");
+    sel.replaceChildren(el("option", { value: "" }, T("All")), ...companies.map((c) => el("option", { value: c, selected: c === company ? "" : null }, c)));
+    sel.value = companies.includes(company) ? company : "";
+    const shown = cards.filter((c) => !sel.value || c.company === sel.value);
+    if (!shown.length) { $("cards").replaceChildren(el("li", { class: "empty" }, T("No card has reported yet."))); return; }
+    $("cards").replaceChildren(...shown.map((c) => el("li", null, el("button", {
+      type: "button", "aria-current": selected && selected.key === c.key && (!selected.company || selected.company === c.company) ? "true" : null,
+      onclick: () => { selected = { company: c.company, key: c.key }; history.replaceState(null, "", `?company=${encodeURIComponent(c.company)}&card=${encodeURIComponent(c.key)}`); renderList(); loadDetail(); },
+    },
+      el("span", { class: "row" }, el("span", { class: "key" }, c.key), badge(c.status)),
+      el("span", { class: "muted" }, [c.company, c.stage, c.tool].filter(Boolean).join(" · ")),
+      el("span", { class: "muted" }, `${T("updated")} ${ago(c.updated_at, c.received)}`),
+    ))));
+  }
+
+  function renderDetail() {
+    const box = $("detail");
+    if (!detail) { box.replaceChildren(el("div", { class: "empty" }, T("Select a card."))); return; }
+    const r = detail.result || {}, nodes = [];
+    nodes.push(el("div", { class: "row" }, el("h2", null, detail.key), badge(r.status)));
+    nodes.push(el("div", { class: "muted" }, [detail.company, detail.project, r.tool && `${T("Tool")}: ${r.tool}`, r.command && `${T("command")}: ${r.command}`,
+      r.stage && `${T("Stage")}: ${r.stage}`, r.stop && `${T("stopped at")}: ${r.stop}`].filter(Boolean).join(" · ")));
+    nodes.push(el("div", { class: "muted" }, `${T("started")} ${r.started_at || "-"} · ${T("updated")} ${r.updated_at || "-"}`));
+    if (r.question && r.question.text) nodes.push(el("h3", null, T("Question waiting for an answer")), el("div", { class: "note" }, r.question.text));
+    if (r.error) nodes.push(el("h3", null, T("Error")), el("div", { class: "note bad" }, String(r.error)));
+    const approval = r.approval || detail.approval;
+    if (approval && approval.approver) nodes.push(el("div", { class: "muted" }, `${T("Approved by")} ${approval.approver}${approval.at ? ` · ${approval.at}` : ""}`));
+    const pr = safeUrl(r.pr && (r.pr.url || r.pr.html_url));
+    if (pr) nodes.push(el("div", null, el("a", { href: pr, target: "_blank", rel: "noopener noreferrer" }, T("Pull request"))));
+    if (detail.project) nodes.push(el("div", null, el("a", { href: `/flow?task=${encodeURIComponent(`${detail.project}/${detail.key}`)}` }, T("Open the flow (time, tokens, cost)"))));
+    nodes.push(el("h3", null, T("Stages")));
+    nodes.push(el("table", null,
+      el("thead", null, el("tr", null, ...[T("Stage"), T("Status"), T("Attempts"), T("Time"), T("Tool"), T("Summary")].map((h) => el("th", null, h)))),
+      el("tbody", null, ...(r.stages || []).map((s) => el("tr", null,
+        el("td", null, s.name), el("td", null, badge(s.status)), el("td", { class: "num" }, s.attempts ?? ""), el("td", { class: "num" }, s.seconds ? seconds(s.seconds) : ""),
+        el("td", null, s.tool || ""),
+        el("td", null, s.summary || "", (s.reduced || []).length ? el("div", { class: "muted" }, `${T("Reduced")}: ${s.reduced.join(", ")}`) : null,
+          s.gate && s.gate.command ? el("div", { class: "muted" }, `${T("Gate")}: ${s.gate.command} (exit ${s.gate.exit})`) : null,
+          s.guardrail && s.guardrail.result ? el("div", { class: "muted" }, `Guardrails (${s.guardrail.name || "-"}): ${s.guardrail.result}` +
+            ((s.guardrail.findings || []).length ? ` · ${s.guardrail.findings.length} ${T("finding(s)")}` : "") +
+            (s.guardrail.accepted_by ? ` · ${T("accepted by")} ${s.guardrail.accepted_by}` : "") + (s.guardrail.note ? ` · ${s.guardrail.note}` : "")) : null))))));
+    const events = (detail.events || []).slice(-60).reverse();
+    if (events.length) {
+      nodes.push(el("h3", null, T("Last events")));
+      nodes.push(el("div", { class: "events" }, ...events.map((e) => {
+        const { ts, at, event, ...rest } = e;
+        return el("div", null, `${ts || at || ""} ${event || ""} ${Object.keys(rest).length ? JSON.stringify(rest) : ""}`.trim());
+      })));
+    }
+    box.replaceChildren(...nodes);
+  }
+
+  async function loadDetail() {
+    if (!selected) { detail = null; renderDetail(); return; }
+    const found = cards.find((c) => c.key === selected.key && (!selected.company || c.company === selected.company));
+    if (!found) { detail = null; renderDetail(); return; }
+    try {
+      const resp = await fetch(`/api/card?company=${encodeURIComponent(found.company)}&key=${encodeURIComponent(found.key)}`);
+      detail = resp.ok ? await resp.json() : null;
+    } catch { /* keeps the last one */ }
+    renderDetail();
+  }
+  async function refresh() {
+    try {
+      const resp = await fetch("/api/cards");
+      if (resp.status === 401) { location.reload(); return; }
+      const data = await resp.json();
+      $("live").textContent = "";
+      if (data.version === version) return;
+      version = data.version; cards = data.cards || [];
+      renderList(); await loadDetail();
+    } catch { $("live").textContent = T("disconnected - trying again…"); }
+  }
+  function applyLang() {
+    document.documentElement.lang = lang === "pt" ? "pt-BR" : "en";
+    for (const n of document.querySelectorAll("[data-t]")) n.textContent = T(n.getAttribute("data-t"));
+    for (const b of document.querySelectorAll("[data-lang]")) b.setAttribute("aria-pressed", String(b.dataset.lang === lang));
+  }
+  for (const b of document.querySelectorAll("[data-lang]")) b.addEventListener("click", () => { lang = b.dataset.lang; localStorage.setItem("jarvis.lang", lang); applyLang(); renderList(); renderDetail(); });
+  $("company").addEventListener("change", (e) => { company = e.target.value; renderList(); });
+  applyLang(); renderList(); renderDetail(); refresh();
+  setInterval(refresh, 4000);
+  setInterval(renderList, 30000);
+})();
+</script>
+</body>
+</html>

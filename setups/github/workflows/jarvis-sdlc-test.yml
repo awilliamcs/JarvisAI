@@ -1,0 +1,30 @@
+# jarvis-sdlc - place of the automated tests of a card (jarvis-test), between the agent review and the person's review.
+# Installed by setups/github/install.py of Jarvis IA.
+#
+# jarvis-test does not exist yet: this workflow only holds its place in the pipeline, so that the order of the steps
+# and the name other workflows call do not change when it arrives. It runs nothing and always ends green.
+name: jarvis-sdlc-test
+
+on:
+  workflow_call:
+    inputs:
+      key:
+        description: Key of the Jira card
+        type: string
+        required: true
+  workflow_dispatch:
+    inputs:
+      key:
+        description: Key of the Jira card
+        required: true
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    runs-on: ${{ vars.JARVIS_RUNNER || 'ubuntu-latest' }}
+    timeout-minutes: 5
+    steps:
+      - name: jarvis-test is not available yet
+        run: echo "jarvis-test is not installed - no automated test of the card ran in this step." >> "$GITHUB_STEP_SUMMARY"

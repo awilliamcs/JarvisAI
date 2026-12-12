@@ -1,0 +1,120 @@
+# jarvis-sdlc - one Jira card through the flow (installed by setups/github/install.py of Jarvis IA).
+#
+# Started by a `repository_dispatch` of type `jarvis-sdlc` (the Slack bridge, a Jira automation) or by hand. The
+# payload carries the command and the card; every value goes to the script through the environment, never into a
+# shell command. Variables and secrets this workflow reads: setups/github/README.md in the Jarvis IA repository.
+name: jarvis-sdlc
+
+on:
+  repository_dispatch:
+    types: [jarvis-sdlc]
+  workflow_dispatch:
+    inputs:
+      command:
+        description: What to run
+        type: choice
+        required: true
+        options: [plan, answer, approve, run, resume, review, close]
+      key:
+        description: Key of the Jira card
+        required: true
+      text:
+        description: "answer: the answer"
+      by:
+        description: "answer: who answered"
+      approver:
+        description: "approve: who approved"
+      reference:
+        description: "approve: link or id of the OK message"
+      tool:
+        description: LLM tool (empty = the configuration's)
+
+permissions:
+  contents: write
+  pull-requests: write
+
+# One job per card at a time; a second request for the same card waits instead of cancelling the first.
+concurrency:
+  group: jarvis-sdlc-${{ github.event.client_payload.key || inputs.key }}
+  cancel-in-progress: false
+
+jobs:
+  sdlc:
+    runs-on: ${{ vars.JARVIS_RUNNER || 'ubuntu-latest' }}
+    timeout-minutes: 350
+    outputs:
+      status: ${{ steps.sdlc.outputs.status }}
+    env:
+      SDLC_COMMAND: ${{ github.event.client_payload.command || inputs.command }}
+      SDLC_KEY: ${{ github.event.client_payload.key || inputs.key }}
+      SDLC_TEXT: ${{ github.event.client_payload.text || inputs.text }}
+      SDLC_BY: ${{ github.event.client_payload.by || inputs.by }}
+      SDLC_APPROVER: ${{ github.event.client_payload.approver || inputs.approver }}
+      SDLC_REFERENCE: ${{ github.event.client_payload.reference || inputs.reference }}
+      SDLC_THREAD_CHANNEL: ${{ github.event.client_payload.thread_channel }}
+      SDLC_THREAD_TS: ${{ github.event.client_payload.thread_ts }}
+      SDLC_TOOL: ${{ github.event.client_payload.tool || inputs.tool || vars.JARVIS_TOOL || 'claude' }}
+      SDLC_COMPANY: ${{ vars.JARVIS_COMPANY }}
+      PR_TOKEN: ${{ secrets.JARVIS_PR_TOKEN || github.token }}
+    steps:
+      - name: Code repository
+        uses: actions/checkout@v4
+        with:
+          path: code
+          fetch-depth: 0
+          token: ${{ secrets.JARVIS_PR_TOKEN || github.token }}
+
+      - name: Jarvis IA
+        uses: actions/checkout@v4
+        with:
+          repository: ${{ vars.JARVIS_REPO }}
+          ref: ${{ vars.JARVIS_REF || 'main' }}
+          path: jarvis
+          token: ${{ secrets.JARVIS_REPO_TOKEN || github.token }}
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+
+      - name: LLM tool
+        env:
+          TOOL_INSTALL: ${{ vars.JARVIS_TOOL_INSTALL }}
+        run: |
+          if [ -n "$TOOL_INSTALL" ]; then
+            bash -c "$TOOL_INSTALL"
+          else
+            case "$SDLC_TOOL" in
+              claude) npm install -g @anthropic-ai/claude-code ;;
+              codex) npm install -g @openai/codex ;;
+              copilot) npm install -g @github/copilot ;;
+              *) echo "No install command for '$SDLC_TOOL': set the JARVIS_TOOL_INSTALL variable." >&2; exit 1 ;;
+            esac
+          fi
+
+      - name: Git identity and access to the artifacts repository
+        env:
+          ARTIFACTS_TOKEN: ${{ secrets.JARVIS_PR_TOKEN }}
+        run: |
+          git config --global user.name "${{ vars.JARVIS_GIT_NAME || 'jarvis-sdlc' }}"
+          git config --global user.email "${{ vars.JARVIS_GIT_EMAIL || 'jarvis-sdlc@users.noreply.github.com' }}"
+          if [ -n "$ARTIFACTS_TOKEN" ]; then
+            git config --global url."https://x-access-token:${ARTIFACTS_TOKEN}@github.com/".insteadOf "https://github.com/"
+          fi
+
+      - name: jarvis-sdlc
+        id: sdlc
+        env:
+          SDLC_ROOT: ${{ github.workspace }}/code
+          SDLC_ARTIFACTS_BASE: ${{ runner.temp }}/jarvis-artifacts
+          JARVIS_CONFIG_JSON: ${{ vars.JARVIS_CONFIG_JSON }}
+          JIRA_TOKEN: ${{ secrets.JARVIS_JIRA_TOKEN }}
+          SLACK_TOKEN: ${{ secrets.JARVIS_SLACK_TOKEN }}
+          SLACK_WEBHOOK: ${{ secrets.JARVIS_SLACK_WEBHOOK }}
+          AGENT_CREDENTIALS: ${{ secrets.JARVIS_AGENT_CREDENTIALS }}
+          AGENT_API_KEY: ${{ secrets.JARVIS_AGENT_API_KEY }}
+          JARVIS_DASHBOARD_TOKEN: ${{ secrets.JARVIS_DASHBOARD_TOKEN }}
+        run: python jarvis/scripts/sdlc_ci.py

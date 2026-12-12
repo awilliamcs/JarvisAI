@@ -1,0 +1,83 @@
+# jarvis-sdlc - after the publication: the card goes to its final status and the thread is told.
+# Installed by setups/github/install.py of Jarvis IA.
+#
+# Call it from the end of the deploy pipeline (`uses: ./.github/workflows/jarvis-sdlc-close.yml` with the card key),
+# or let it run when the card's pull request is merged by setting the repository variable JARVIS_CLOSE_ON_MERGE to
+# "true" (use this only where the merge is the publication). No LLM tool is used here.
+name: jarvis-sdlc-close
+
+on:
+  workflow_call:
+    inputs:
+      key:
+        description: Key of the Jira card
+        type: string
+        required: true
+  workflow_dispatch:
+    inputs:
+      key:
+        description: Key of the Jira card
+        required: true
+  pull_request:
+    types: [closed]
+
+permissions:
+  contents: read
+
+jobs:
+  close:
+    if: >-
+      github.event_name != 'pull_request' ||
+      (github.event.pull_request.merged == true && vars.JARVIS_CLOSE_ON_MERGE == 'true' &&
+       startsWith(github.event.pull_request.head.ref, vars.JARVIS_BRANCH_PREFIX || 'feature/'))
+    runs-on: ${{ vars.JARVIS_RUNNER || 'ubuntu-latest' }}
+    timeout-minutes: 15
+    env:
+      SDLC_COMMAND: close
+      SDLC_COMPANY: ${{ vars.JARVIS_COMPANY }}
+      INPUT_KEY: ${{ inputs.key }}
+      HEAD_REF: ${{ github.event.pull_request.head.ref }}
+    steps:
+      - name: Card of this publication
+        run: |
+          # The key given, or the last segment of the pull request's branch (feature/NN-1234 -> NN-1234).
+          # sdlc_ci.py refuses anything that is not a card key.
+          echo "SDLC_KEY=${INPUT_KEY:-${HEAD_REF##*/}}" >> "$GITHUB_ENV"
+
+      - name: Code repository
+        uses: actions/checkout@v4
+        with:
+          path: code
+
+      - name: Jarvis IA
+        uses: actions/checkout@v4
+        with:
+          repository: ${{ vars.JARVIS_REPO }}
+          ref: ${{ vars.JARVIS_REF || 'main' }}
+          path: jarvis
+          token: ${{ secrets.JARVIS_REPO_TOKEN || github.token }}
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Access to the artifacts repository
+        env:
+          ARTIFACTS_TOKEN: ${{ secrets.JARVIS_PR_TOKEN }}
+        run: |
+          git config --global user.name "${{ vars.JARVIS_GIT_NAME || 'jarvis-sdlc' }}"
+          git config --global user.email "${{ vars.JARVIS_GIT_EMAIL || 'jarvis-sdlc@users.noreply.github.com' }}"
+          if [ -n "$ARTIFACTS_TOKEN" ]; then
+            git config --global url."https://x-access-token:${ARTIFACTS_TOKEN}@github.com/".insteadOf "https://github.com/"
+          fi
+
+      - name: jarvis-sdlc
+        env:
+          SDLC_ROOT: ${{ github.workspace }}/code
+          SDLC_ARTIFACTS_BASE: ${{ runner.temp }}/jarvis-artifacts
+          JARVIS_CONFIG_JSON: ${{ vars.JARVIS_CONFIG_JSON }}
+          JIRA_TOKEN: ${{ secrets.JARVIS_JIRA_TOKEN }}
+          SLACK_TOKEN: ${{ secrets.JARVIS_SLACK_TOKEN }}
+          SLACK_WEBHOOK: ${{ secrets.JARVIS_SLACK_WEBHOOK }}
+          JARVIS_DASHBOARD_TOKEN: ${{ secrets.JARVIS_DASHBOARD_TOKEN }}
+        run: python jarvis/scripts/sdlc_ci.py

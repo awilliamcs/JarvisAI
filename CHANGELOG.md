@@ -1,0 +1,442 @@
+# Changelog
+
+> **Versão em português:** [CHANGELOG.pt-BR.md](CHANGELOG.pt-BR.md)
+
+Versions of Jarvis IA. The single source of the version is the [`VERSION`](VERSION) file; to bump the version,
+`python setups/bump_version.py <new>` (writes `VERSION`, `.claude-plugin/plugin.json`, the SKILL.md files and the READMEs
+and opens the section here and in [CHANGELOG.pt-BR.md](CHANGELOG.pt-BR.md)) and reinstall with `python setups/setup.py --non-interactive`. `/jarvis version` shows the installed version.
+
+## [2.2] - 2026-12-12
+
+**OpenAI Codex.** The four skills and the 57 agents can now be installed for Codex, from the same source. Claude Code
+and GitHub Copilot are not affected: the source `SKILL.md` files are unchanged, and the installed copy for Claude Code
+is identical apart from the version. Written from the Codex documentation and not yet exercised against the tool -
+[documents/codex.md](documents/codex.md) lists what is still to be confirmed.
+
+- **Installer:** `--target codex` in `setups/install.py`, `setups/plugin_install.py` and `setups/setup.py` (`--target
+  all` now includes it). Skills go to `.agents/skills` with a frontmatter of only `name` and `description` (the two
+  descriptions over 1024 characters get a short one) and a block of Codex equivalences after the title - invocation as
+  `$skill`, questions in the chat, subagents, hooks, sandbox. Scripts, documents and agent files go next to them.
+- **Agents:** each one is also written as a Codex custom agent (`.codex/agents/<name>.toml`: `name`, `description`,
+  `developer_instructions`). `model`, `color` and `tools` have no equivalent; an agent without Edit/Write gets a
+  read-only line in its instructions, since Codex cannot restrict tools per agent.
+- **Hooks:** statistics and RTK go to Codex's `hooks.json`, merged with the existing hooks (backup first) and replaced
+  on reinstall. They are global to Codex, not scoped to the skill, and run only after `/hooks` trusts them.
+  `--codex-hooks all | stats | none` (`install.codex_hooks` in the configuration file) chooses how much is installed.
+- **Statistics:** `stats.py hook codex` reads the gate result from the exit code of the response (Codex has no
+  `PostToolUseFailure`), opens the run on `$jarvis-dev` / `$jarvis-docs` and takes the tokens from the
+  `PostModelRequest` hook. Cost needs the model's price in `.stats/llm-prices.json` (the built-in table has only the
+  Claude models).
+- **Session of the tool:** new `jarvis_paths.session_id()` - `CLAUDE_CODE_SESSION_ID`, then `JARVIS_SESSION_ID`
+  (neutral override), `CODEX_THREAD_ID` and, last, the most recent session the Codex hooks registered for the folder.
+  With `CLAUDE_CODE_SESSION_ID` set nothing changes.
+- **RTK:** `rtk_bridge.py hook codex` forwards to `rtk hook codex`.
+- **jarvis-sdlc:** the `codex exec` adapter passes the artifacts folders as
+  `-c sandbox_workspace_write.writable_roots=[...]` instead of `--add-dir`, which the documentation does not list for
+  `exec`.
+- **Codex plugin (experimental):** `plugin_install.py --target codex --mode plugin` builds the plugin and a local
+  marketplace; not exercised.
+- New guide [documents/codex.md](documents/codex.md) (Portuguese: [documents/pt-BR/codex.md](documents/pt-BR/codex.md));
+  new tests in `scripts/tests/test_codex.py`.
+
+## [2.1] - 2026-12-12
+
+**Guardrails per company, across every stage.** Each company may point to one guardrails agent - a file with the
+rules that hold in the whole flow (compliance, security, data, what never to do). It is a layer over every stage of
+`jarvis-dev` (full and compact flows) and of `jarvis-sdlc`; `jarvis-docs` and the `/jarvis` router do not use it. With
+nothing configured, nothing changes.
+
+- **Configuration:** new property `guardrails` in each company (path of an agent `.md` - absolute, relative to the
+  folder of the configuration file or starting with `~`; `null` = none). The setup completes it with `null` in an
+  existing file; `setup.py --show` lists it per company.
+- **Two moments in each stage:** the rules are constraints of the work from the start of the stage (and go in the
+  payload of the subagents that write or review); with the stage's gate green, a read-only check compares what the
+  stage produced with the rules and ends with `PASS`, `WARN` or `FAIL`. The check never changes code or artifacts.
+- **`FAIL` is never a gate.** In `jarvis-dev` it goes into the stage's advance question (fix · proceed anyway ·
+  adjust; automatic mode stops and asks) - rule 14 of the SKILL.md and `references/delegation.md › Guardrails of the
+  company`. In `jarvis-sdlc` the card stops as `NEEDS_INPUT` with the new policy marker `guardrail-fail` and the
+  findings in the Slack thread: an answer starting with "proceed" accepts the result, any other answer is the
+  instruction for the fix, and the check runs again. A missing file is a warning (`MISSING`), never a block.
+- **`jarvis_company.py`:** `resolve` shows the `guardrails` line; new `guardrails <id>` (exit 0 = ok, 1 = none,
+  3 = file missing; says when the same file is the custom agent of a stage - there it runs once, as the guardrail).
+- **Statistics and dashboard:** new `stats.py guardrail --stage <stage> --agent <path> --phase start|end --result
+  PASS|WARN|FAIL|MISSING`; `guardrails[]` in `statistics.json`, the "Guardrails" section of `statistics.md` and the
+  stage's card on the dashboard, apart from the custom agents; report in `Plan/<ID_Task>/guardrails/`.
+- **`jarvis-sdlc`:** `sdlc_run.py` runs the check as a step of its own after each stage that produces something
+  (constitution, specify, plan, tasks, execute, validation, delivery and each fix round), in a fresh session of the
+  configured tool (prompt `references/stages/guardrail.md`); the outcome goes to the stage's record in `result.json`,
+  to the events, to the central dashboard and to the end message of the thread.
+- Tests: `scripts/tests/test_company_guardrails.py`.
+- **Documentation:** the READMEs highlight custom agents and guardrails right after the skills, with ideas of what to
+  check per stage, themes and example rules for the guardrails, a comparison of the two and files ready to copy in
+  `documents/examples/` (`custom-agent-example.md`, `guardrails-example.md`).
+
+## [2.0] - 2026-12-11
+
+**jarvis-sdlc: a Jira card from planning to pull request, unattended.** A fourth skill and a set of scripts run the
+`jarvis-dev` flow without a person at the keyboard: people plan the card in a Slack thread, a named approver gives the
+OK, the development runs on a runner and a person reviews the pull request. `jarvis`, `jarvis-dev` and `jarvis-docs`
+behave as before; with nothing configured, nothing of the new skill runs. Guide: [documents/sdlc.md](documents/sdlc.md); step-by-step setup with Jira, Slack and GitHub: [documents/sdlc-setup.md](documents/sdlc-setup.md).
+
+**Diagrams as images.** The flows that were drawn in text in the READMEs and in the jarvis-sdlc guides are now PNG
+images in `documents/assets/` (English and pt-BR), with new ones for the overview of the skills, the stages of
+`jarvis-dev`, the three lanes of the router, the stages of `jarvis-docs` and the states of a card. They are generated by
+`python setups/gen_diagrams.py` (needs matplotlib); run it again after changing a flow.
+
+**Documentation layout.** The READMEs and the guides in `documents/` and `setups/` now have an index, a navigation
+line (README, sibling document, other language), the diagrams embedded as centered images with a caption and, in the
+READMEs, the long reference blocks folded. The indexes live between `<!-- toc -->` markers and are written by
+`python setups/gen_docs_toc.py`; `--check` runs in the CI.
+
+- **Orchestrator outside the LLM:** `scripts/sdlc_run.py` is a state machine (`plan`, `answer`, `approve`, `run`,
+  `resume`, `review`, `close`, `status`, `pending`). It calls the LLM tool once per stage in a fresh session, runs the
+  same gates of `jarvis-dev` between the stages (a red gate sends the stage back, up to `sdlc.attempts`) and keeps the
+  state in files (`result.json`, `events.jsonl`). Exit codes: 0 done, 10 question, 11 waiting for approval, 12 no
+  credential left, 1 failed, 2 configuration.
+- **Tool-neutral:** `scripts/agent_driver.py` runs Claude Code (reference, exercised against the real tool), Codex
+  and GitHub Copilot CLI (both written from the tools' documentation, not yet run against them) behind the same
+  contract. What a tool lacks runs through a neutral path and is reported as `reduced`. The stage prompts
+  (`skills/jarvis-sdlc/references/`) name no tool.
+- **Human approval:** the planning stops for questions and for the OK. Only an approver listed in `sdlc.approvers`
+  starts the development; the approval is written in the checkpoints as `sdlc (OK by <approver>, <reference>)`
+  (`scripts/approval.py`, `scripts/card_ready.py`).
+- **Credential pool:** `scripts/agent_pool.py` rotates the company's subscription tokens (lock per run, cooldown on
+  limit), uses the API key only when every token is at its limit, and falls back to the tools of `agents.order`.
+- **Integrations:** Jira Cloud client in Python (`scripts/jira_client.py`), pull request opened or updated through
+  the GitHub API and never merged (`scripts/open_pr.py`), start and end message of every execution in the card's
+  Slack thread (`scripts/slack_notify.py`), artifacts carried between runners in a git repository
+  (`scripts/artifacts_sync.py`).
+- **Agent review:** `review` runs rounds of review → fix → push on the pull request (`sdlc.review.max_rounds`,
+  blocking levels in `sdlc.review.blocking`), commenting each round.
+- **GitHub Actions:** `setups/github/` (workflows `jarvis-sdlc`, retry, close and the placeholder of the future
+  `jarvis-test`, plus `install.py`); every outside value reaches the scripts through the environment
+  (`scripts/sdlc_ci.py`).
+- **Slack bridge:** `setups/slack/bridge.py` turns mentions to the bot in the card's thread into `plan`, `answer` and
+  `approve` requests; it checks Slack's signature and accepts the OK only from the user ids listed as approvers.
+- **Central dashboard (optional):** `scripts/sdlc_dashboard.py` receives the snapshots of the runs
+  (`scripts/dashboard_client.py`) and shows the cards and the flow page; mandatory token. With `dashboard.url`
+  configured the local dashboard forwards its flows and the printed link is the central one; without it, nothing
+  changes. Deployment in `setups/dashboard/`.
+- **Configuration:** new blocks `agents` and `dashboard` (root) and `sdlc` (per company), all `null` by default; the
+  setup adds them to an existing file without changing any value.
+- **`jarvis-dev` references:** 17 invisible markers (`<!-- stop:<id> -->`) name the points where the interactive flow
+  asks the user, so that the unattended policy can refer to them. The text the skill follows is unchanged.
+- **CI:** the job also runs on Linux (the `jarvis-sdlc` tests are required there; the whole suite reports without
+  failing the job until its first green run).
+- **Not yet exercised:** a card from end to end with a real LLM, the workflows on a real runner, the real Slack,
+  GitHub and Jira services, and the Codex and Copilot drivers against the real tools.
+- Reinstall with `python setups/setup.py --non-interactive`.
+
+## [1.24.0] - 2026-12-11
+
+**Three skills, three names: `jarvis` (router), `jarvis-dev` (development) and `jarvis-docs` (documentation).** The SDD
+skill is now `jarvis-dev`, in every place that names it: the folder `skills/jarvis-dev/`, the `/jarvis-dev` command, the
+router (`/jarvis dev <request>` forwards to it; `/jarvis quick` is unchanged), the `route` option of the JEV, the
+`## Conventions for jarvis-dev tasks` section of the agents, the scripts, the tests, the dashboard (now titled
+"Jarvis IA") and the documentation. The previous name of the skill is not accepted anywhere any more.
+
+- **Compact flow from the skill:** `/jarvis-dev quick <request>` (aliases `compact`, `compacto`, `rapido`) runs
+  `references/quick.md` directly - the same compact flow the router runs with `/jarvis quick`.
+- **Conventions section of the agents:** `agent_conventions.py` accepts only the English title
+  `## Conventions for jarvis-dev tasks`; the Portuguese title of earlier versions is no longer an alias. The
+  `custom_agents` of a company (outside the repository) must rename their section.
+- **Statistics:** `stats.py` recognizes `/jarvis-dev` (typed prompt and Skill tool) and the inline Verifier through
+  `jarvis-dev/references/validate.md`. Runs recorded under the previous name keep their data, but `resumo --recalcular`
+  no longer detects that name in their transcripts, and the old `route` answers of the router show as disagreements
+  until they leave the 30-day window.
+- **Installer:** `setup.py` removes from `~/.claude/skills` the junctions of skills this version no longer has (dangling
+  after the rebuild), so only `/jarvis`, `/jarvis-dev` and `/jarvis-docs` stay registered. Reinstall with
+  `python setups/setup.py --non-interactive`.
+- **History:** the earlier sections of this changelog were rewritten with the new name.
+
+## [1.23.2] - 2026-12-08
+
+**Dashboard: the "Artifacts" list of a `jarvis-docs` run shows its documents.** It used to list only the fixed files of
+`jarvis-dev` (Constitution, state, lessons) from the artifacts directory, and none of the documents, which live in the
+documentation directory (`docs.dir`).
+
+- **What is listed (`docs` profile):** "Documents" - every version of every package of the mode, per service included
+  (e.g. "D1 · As-Is Architecture v1", in the configured language) - and "Diagrams and attachments" (the PNGs and the
+  OpenAPI/AsyncAPI of `assets/`), plus the run's own files (tasks and statistics). The `jarvis-dev` files are left out.
+- **Where the documents are:** `jarvis_docs.py start` and `tasks` write the pointer `Plan/docs-<m>/docs.json` in the
+  artifacts; runs opened before it resolve the directory from the configuration file (company + project).
+- **Links:** `/artifact?...&root=docs` serves `.md`, `.json`, `.txt`, `.yaml`/`.yml` and `.png` (as an image) only from
+  the documentation directory of that run's mode, with the same protection against leaving it; the artifacts root is
+  unchanged (text only).
+- **A `jarvis-docs` run opened without `--profile docs`** (the hook opened it first, or `stats.py start` without the
+  flag) was shown as a `jarvis-dev` run - Specify/Plan cards and the `jarvis-dev` files in the artifacts. A task
+  `docs-as-is` / `docs-to-be` exists only in `jarvis-docs`, so its profile is now always `docs`.
+
+## [1.23.1] - 2026-12-08
+
+**Fixes found in the first real `jarvis-docs` run (D12 of a repository checked out on a diverged branch).**
+
+- **Pinned commit (`jarvis-docs`):** `jarvis_docs.py start --mode <m> --commit <sha>` pins the run to the documented
+  commit. `stamp` records it as `source_commit` (it used to record the HEAD of the checkout) and hashes the cited files
+  at that commit (`git show`); `validate_docs.py` checks the `path:line` evidence there; the writers' payload carries
+  `Code version: <commit>` and they read the code with `git show`, never the checkout.
+- **Divergence detected:** `status` and `start` print a `WARNING` when the checkout does not contain the documented
+  commit (commits ahead and behind); the Scope asks one question - pin the run to it, update to the current branch, or
+  cancel. The hashes of the cited files ignore line endings (`norm` in `.sources.json`), so a git blob and a CRLF
+  checkout compare equal; stamps made before keep comparing as before.
+- **`--root` of `stats.py`:** a `--root` equal to the current folder now counts when the session knows another
+  repository - `cd <repo> && stats.py bind ... --root <repo>` in a session started elsewhere used to keep the old
+  project and write the statistics under it.
+- **`decisions_log.py` without `--root`:** uses the project of the session bound to the ID_Task (the dashboard's), else
+  the current folder with a warning. The `decisions_log` templates of `jarvis-docs` and `jarvis-dev` now carry
+  `--root <repository>`; `jarvis-docs` says every script runs from any folder with `--root`.
+- **UTF-8 in the hooks:** `rtk_bridge.py hook`, the `stats.py` hooks and `check_commit.py` read stdin as UTF-8
+  (`scripts/stdin_text.py`). On Windows it was decoded as cp1252: a command rewritten by RTK came back with "negÃ³cio",
+  and so did texts recorded by the statistics hooks and the commit messages checked from stdin.
+- **RTK in auto mode:** the RTK hook does not rewrite the command when the session is in a permission mode of the new
+  `rtk.skip_permission_modes` (null = `["auto"]`): Claude Code's auto mode refuses to review an input changed by a hook,
+  so every rewritten command was a blocked call. Outside those modes nothing changes. The setup adds the key with null.
+
+## [1.23] - 2026-12-08
+
+**`jarvis-docs`: new As-Is package D12 - Business rules guide, every rule explained in plain language.** D4 (Business
+rules catalog) stays the technical inventory - fields, limits, status codes and `path:line` per rule; D12 is the same
+rules written for business, product, QA and operations readers.
+
+- **D12 (`business-rules-guide`, writer `domain-analyst` in plain-language mode):** how to read it (audience and
+  terms), the business end to end, **every rule of D4 explained** (`#### BR-NNN - <business name>` with what the rule
+  says, why it exists - sourced or marked as an inference -, when it applies, what happens when it is not met, an example
+  that passes and one that does not, and its status: in force, revoked but active, not implemented, implemented
+  differently), calculations explained step by step with a worked example, and divergences and points of attention.
+- **Wave 4 of the As-Is Generation** (after D4, D5 and D6); a selection with D12 and without D4 re-uses the existing D4.
+- **Gate (`validate_docs.py`) for plain-language packages (`plain` in the catalog):** refuses code blocks, inline code,
+  file paths and `path:line`, routes, HTTP status codes and snake_case identifiers; every live `BR` of D4 must have its
+  block (none missing, none that D4 does not define; rows marked removed are exempt) and each block must carry the six
+  required labels. D12 is the one As-Is package without `path:line`: it traces to D4 by the `BR` ID.
+- **Sync:** a package that explains another one (`follows`: D12 → D4) is stale when D4 is affected or was stamped after
+  it. `jarvis_docs.py trace` and the unique-ID check ignore D12 (it defines no ID).
+- **`docs-verifier`:** checks a sample of D12 against D4 and the code - conditions kept, examples that obey the rule
+  (recomputed; a contradicting example is High), purposes marked as inferences, status consistent.
+- **To-Be S1 "Product requirements" (PRD):** besides the IDs, explains in business language every rule the service
+  enforces (what, when, what happens when not met, example, what changes from the As-Is), based on D12 when it exists
+  (`senior-product-owner`).
+- Catalog: 22 packages (As-Is D1-D12). Existing runs: `/jarvis-docs as-is D12` generates only the guide.
+
+## [1.22] - 2026-12-08
+
+**`jarvis-docs`: the documents of the run are its tasks, followed on the dashboard.** The flow no longer carries the
+Specify and Plan stages copied from `jarvis-dev`: Company → Mode → Scope → **Tasks** → Generation → Verification →
+Approval → Publication.
+
+- **New Tasks stage:** `jarvis_docs.py tasks --mode <m> --packages <IDs|all> [--service <s>]...` writes the run's
+  `tasks_vN.md` in the company's artifacts (`<artifacts>/<Project>/Plan/docs-<m>/`, next to the run's statistics) - one
+  task per document, the ID being the package (`D2`, `T3`, `S1-orders`), grouped in the waves of the Generation, with the
+  writer agents, the output path and the sections. The list is presented and confirmed (one question) before the
+  Generation; re-running it keeps what was already done.
+- **The scripts move the tasks:** `jarvis_docs.py path <ID> --write` checks the first box (the task shows as running -
+  a whole wave at once) and `jarvis_docs.py stamp <ID>` the second (finished). Without a `tasks.md` nothing changes for
+  the documents.
+- **Discovery is the first wave of the Generation** (task D2), no longer part of the Scope; `codebase-cartographer`
+  counts in the Generation on the dashboard.
+- **Dashboard (`docs` profile):** Specify and Plan disappear (no more N/A cards); Tasks is a real stage with one card per
+  document; the **Verification is a stage of its own** (it used to be merged into the Generation as its closing step);
+  the Generation card shows "X of Y documents generated (stamped)" instead of commits; `statistics.md` follows (no
+  Specify/Plan rows, "Generation" section with the documents); initial estimate of the Tasks stage: 3 min.
+- Runs opened before this version: the Tasks stage shows as skipped and the task list appears once `jarvis_docs.py
+  tasks` is run for the open run (the documents already written or stamped start checked).
+
+## [1.21] - 2026-12-08
+
+**Custom agents per company at the end of Execute, Validation and Entrega.** Each company can run one agent of its
+own after the exit gate of those three stages, in the full and in the compact flows, with the run recorded in the
+statistics.
+
+- **Configuration:** new `custom_agents` block in each company (`execute`, `validation`, `delivery`; path of an agent
+  `.md` - absolute, relative to the folder of the configuration file or starting with `~`; `null` = none). The setup
+  completes previous installations with the block at `null` and `setup.py --show` lists it; no other stage accepts one.
+- **`jarvis_company.py`:** `resolve` shows the `custom agents` line; new `custom-agent <id> --stage <execute|validation|delivery>`
+  (0 = configured, 1 = none, 3 = file missing; aliases `implement`, `validacao`, `entrega`, `resume`).
+- **Flow (rule 13 of `jarvis-dev`):** once per stage, after the exit gate is green (Execute: after the Verifier PASS -
+  compact: after `validate_state.py`; Validation: before the push; Entrega: after `validate_resume.py`, also on demand
+  in a compact feature), as a generic subagent described as `[custom] <Stage> - <agent>`, read-only in the repository,
+  with the report in `Plan/<ID_Task>/custom/<stage>-<agent>_vN.md`. `PASS`/`WARN` go into the stage summary; `FAIL` is
+  not a gate - it goes into the advance question (fix · proceed anyway · adjust; automatic mode stops and asks) and the
+  fix follows the stage's own mechanism. A missing file is a warning (`MISSING`), never a block. Procedure in
+  `references/delegation.md › Custom agents of the company`.
+- **Statistics:** new `stats.py custom-agent --stage --agent --phase start|end --result PASS|WARN|FAIL|MISSING [--report]`
+  (`start` prints the report path); `custom_agents[]` in `statistics.json` (per run and in the feature's aggregate:
+  stage, name, path, result, mode subagent/inline, duration, tokens, report), the "Custom agents" / "Agentes
+  personalizados" section of `statistics.md`, the `custom:<name>` agent in `agents_used` and a block with the result
+  on the stage card of the dashboard. The custom agent never moves the timeline (its stage is the declared one), and a
+  flow without one produces exactly the same statistics as before.
+- Tests: `scripts/tests/test_custom_agents.py`.
+
+## [1.20] - 2026-12-04
+
+**`jarvis-docs`: documentation of a whole system, independent of how it is developed.** Typical case: an undocumented
+monolith that will be migrated to microservices - first the context base (As-Is), then the target and the migration
+(To-Be), and the update after each delivery, whether it came from `jarvis-dev` or not.
+
+- **New skill `jarvis-docs`** (`/jarvis-docs` or `/jarvis docs`): Company → Mode (`as-is`, `to-be`, `sync`, `publish`,
+  `status`) → Scope (packages + Discovery) → Generation (one specialist agent per package, in waves) → Verification
+  (gate + independent verifier, up to 3 rounds) → Approval → Publication. One question per transition (automatic
+  advance only by a literal request in the prompt), decisions in `decisions_log.py`, dashboard with the new `docs`
+  profile (Scope, Generation, Verification, Approval, Publication).
+- **21 packages instead of 82 documents** (`scripts/docs_catalog.json`, single source of the skeleton, the gate, the
+  titles and the tests): As-Is D1-D11, To-Be T1-T8 and, per service, S1 (specification) and S2 (runbook). Sections in
+  Portuguese and English; the document follows the configured `language` (English by default).
+- **Evidence and traceability:** As-Is facts cite `path:line` (the gate opens each one), stable IDs (`BR-NNN`, `UC-NNN`,
+  `CTX-NNN`, ...), To-Be documents cite the As-Is IDs they cover and T8 is generated (`jarvis_docs.py trace`: migration
+  status per service + traceability matrix with coverage).
+- **Documents outside the repository**, in `docs.dir` (new block of the configuration file; default
+  `<folder of the configuration file>/docs`), versioned per run (`_vN`), with the hash of every cited file - `sync`
+  (`jarvis_docs.py sync-plan`) regenerates only the packages that the changed code affects (cited files changed, plus
+  git changes categorized by path: data, API, events, jobs, auth, tests, infra, domain, configuration).
+- **Publication is a repository, not part of the documentation**, and the destination is **always asked**: Local
+  (`published/` + `index.md`) or Confluence (`publish_docs.py confluence --parent <page URL | SPACE | SPACE/Title/...>`:
+  topic page + one subpage per package, PNG diagrams as attachments, idempotent through `publish.json`, Atlassian
+  e-mail and token of the chosen company only; without a token, the Atlassian MCP). Optional copy into the documented
+  repository, never committed: `docs.repo_copy` (`setup.py --docs-repo-copy on`). Reference:
+  [documents/confluence-api.md](documents/confluence-api.md). Optional Jira issues for the services' implementation tasks
+  through `jira-story`, only when asked.
+- **New scripts:** `jarvis_docs.py` (configuration, catalog, runs, skeleton, stamp, approve, sync-plan, trace,
+  copy-to-repo), `validate_docs.py` (sections pt/en, fill markers, evidence that exists, diagrams, unique IDs, links,
+  `--approved`, `--coverage` of routes, tables and jobs found in the code), `publish_docs.py` (Local, Confluence,
+  Markdown → storage converter).
+- **New agents (57 in total):** `codebase-cartographer` (Discovery, D2/D10/D11), `domain-analyst` (D3, D4, T2),
+  `functional-analyst` (D5, D6), `data-cartographer` (D7), `migration-strategist` (T5), `runbook-writer` (S2) and the
+  internal `docs-verifier`. Fourteen existing agents gained a "Documentation mode (jarvis-docs)" section: writes only
+  to the documentation folder, configured language, evidence; `system-architect` produces the C4 as a structured list and
+  `architecture-diagram` has a C4 mode; `api-contract` design-first + AsyncAPI; `integration-architect` inventory mode;
+  `security-specialist` document mode; `test-plan` regression and equivalence modes; `adr` inside T3.
+- **Router:** `/jarvis docs`, the JEV route `jarvis-docs`, and the rule that documenting a whole system goes to
+  `jarvis-docs` (one document of one area stays with its agent).
+- **Setup:** `docs.dir` and `docs.repo_copy` in the template (`--docs-dir`, `--docs-repo-copy`, `--docs-repo-path`;
+  `--show` lists them). **Reinstall** (`python setups/setup.py --non-interactive`) to get the new skill and agents.
+
+## [1.19] - 2026-12-04
+
+**Scripts at the root, shared by the skills.** No change of behavior: the same scripts, gates and dashboard, in a new place.
+
+- `skills/jarvis-dev/scripts/` moved to `scripts/` at the root of Jarvis. The skills, the references and the agents run
+  them as `python3 <jarvis-root>/scripts/<name>.py`, with `<jarvis-root>` = `<skill-dir>/../..` (the folder that holds
+  `skills/`, `agents/`, `documents/`, `setups/` and `scripts/`). It prepares the second flow skill, `jarvis-docs`, which
+  uses the same scripts without depending on the `jarvis-dev` folder.
+- Hooks of the two skills: the candidates are now `${CLAUDE_SKILL_DIR}/../..`, `${CLAUDE_PLUGIN_ROOT}`,
+  `${CLAUDE_PLUGIN_ROOT}/../..` and the installation base; the RTK hook of the agents points to `<base>/scripts/rtk_bridge.py`.
+- Installers: `install.py` copies `scripts/` to `<base>/scripts` (and removes the old copy inside the skill);
+  `plugin_install.py` puts `scripts/` in the plugin, creates the `~/.claude/scripts` junction in links mode (an old copy
+  goes to the backup; a folder of the user's with that name stops the setup with an error instead of being mixed) and
+  copies it for Copilot. **Reinstall** (`python setups/setup.py --non-interactive`).
+- Tests: `cd scripts && python -m unittest discover -s tests -p "test_*.py"` (CI too).
+
+## [1.18] - 2026-12-04
+
+**Less reading, same review.** In 30 days of flow, the `Read` tool brought 13.5M tokens into context and the feature's
+diff another ~6M; a large part was the same content read twice. The reviewers still read the whole diff and the
+Verifier still reads the spec from scratch: what changes is how and how many times.
+
+- **Diff in blocks (`diff_blocks.py`):** splits the diff of a range into blocks of whole files below ~24k characters
+  (`--show N` prints block N, raw - no summary, no filter, no RTK); a file larger than that is split at hunk
+  boundaries with the header repeated. A Bash output above ~30k characters was saved to a file and reread in pieces
+  (1.4M tokens in 30 days, 39 times in the `feature-code-reviewer` alone). Used by the `feature-code-reviewer`, the
+  Verifier, the `business-validator` and the Entrega writers.
+- **The orchestrator does not read the feature's diff** in the Validation: the surface (`--stat`, `--name-status`,
+  `log`) goes into the payloads; to fix a finding, the cited `arquivo:linha` and, if needed, the diff of that file only.
+- **Do not reread:** an excerpt already read stays in context; no rereading after `Edit`/`Write` to confirm; to go back
+  to a point, `grep -n` + `Read` with `offset`/`limit`; before the commit, `git diff --staged --stat` is the check. In
+  `SKILL.md`, in the worker, in `implement.md`, in the subagents' code graph line and in the `system-architect`
+  review of the Plan. The same excerpt reread was 36% of what the orchestrator read.
+- **Re-verification reads the previous report through a digest:** `validate_state.py --reuse-digest <relatório>`
+  prints only what the incremental re-verification reuses (header, criteria, sensor, edge cases, gate, fix plans),
+  with the lines of the file; task completion, UAT, quality, traceability and summary are re-derived anyway. About a
+  quarter less of the previous report.
+- Tests: `test_reading.py` (11).
+
+## [1.17] - 2026-12-04
+
+**More JEV, fewer LLM turns.**
+
+- **One `spec` call in the Specify:** `jev_decide.py spec --spec-file` answers the 9 implicit dimensions, "is discuss
+  needed?", the sensitive surface and "skip the Plan?" in one call (17 Nouls) instead of three commands and three turns.
+  `dimensions`, `sensitive` and `skip-plan` still exist on their own.
+- **Agents of all the tasks in one call:** `jev_decide.py agent --tasks-file <tasks.md>` (chunks of 12 tasks) brings,
+  per task, the agent or `NONE`, an `atomic_warning`, the code layer and a `gate_hint` (`check`/`quick`/`full`) - the
+  Tasks used to make one call per task (18 per feature on average).
+- **Action per item:** the per-item decisions (`spec`, `agent --tasks-file`, `dimensions`, `sensitive`) carry an
+  `action` per item and `detail.review` with the items in doubt; the global `action` is `act` when nothing is in doubt.
+  Before, `dimensions` came out as `hint` in 90% of the features because the confidence was the minimum of the 9 Nouls,
+  and the prompt redid the whole sweep. New thresholds: `dimensions`/`sensitive`/`spec` act 0.60, hint 0.35.
+- **Gates consult the JEV by themselves:** `validate_spec.py` and `validate_tasks.py` run the JEV lint whenever the
+  company's block is enabled (`--no-jev` turns it off; `--jev` only adds the `INFO` line when unavailable).
+- **Router collects its signals:** `jev_decide.py route --root <repositório>` detects manifests, frameworks, IaC and CI
+  by file names (two levels, no content); 43% of the router decisions came out as `hint`/`defer` for lack of `--signals`.
+- **Measurement loop without shadow mode:** `stats.py` reconciles each `jev` event with its outcome - the scope with the
+  last `stats.py scope`, the agents with the `Agent` lines of the approved `tasks.md`, "skip the Plan?" with the
+  existence of `plan.md`, and the router with the first subagent dispatched in the following 15 minutes of the same
+  session. `--llm-answer --why` records an override (the note goes into the event). The dashboard card reads
+  "concordância LLM×JEV (sombra ou desfecho)".
+- **Compact output:** `jev_decide.py` prints `answer`, `confidence`, `action`, `detail` and `summary`; `--json` adds
+  thresholds, usage, latency and the raw probabilities.
+- **Prompts:** `lessons.py list --status confirmed --for "<resumo>"` is the canonical command in the Specify, Plan,
+  Tasks and compact flow; the sensitive surface runs once in the Specify, goes into the new `**Security**` header of
+  `tasks.md` and is rerun in the Plan only for a new integration, store or channel; the scope always gets
+  `--files-touched` from the code graph and the confirmed scope is recorded again when the user changes it; every
+  transition summary ends with a `JEV:` line (`JEV: off` without the JEV); the compact flow uses `sensitive` on the
+  inline spec as the escalation criterion and `agent --tasks-file` for its tasks; `jev.md` documents the calibration
+  by outcomes and the biases seen in the first 57 features (`scope` leaning towards Large, `skip-plan` towards plan).
+
+## [1.16] - 2026-12-04
+
+**RTK in the subagents.**
+
+- **RTK hook in the agents:** the skills' hook did not reach the subagents, which produce about 2/3 of the tool output of
+  jarvis-dev and used RTK in ~1% of their commands (instruction in the payload). In Claude Code, the installer
+  (`install.py`, `plugin_install.py`) now puts the same PreToolUse hook (`rtk_bridge.py hook`) in the frontmatter of
+  every agent - injected at install time, the 50+ files of `agents/` stay as they are; Copilot gets no hook. It still
+  only rewrites with `rtk.enabled: true` and outside `rtk.exclude` (`git diff`/`git show` stay raw for the reviewers).
+- **Payload line only when needed:** `rtk_bridge.py status` says `agents: hook` or `agents: payload line`. With the
+  agents' hook, the skills add nothing to the payload; installed as a plugin (Claude Code ignores hooks of plugin
+  agents) or in Copilot, the RTK line of `delegation.md` goes into the payload as before.
+- **RTK warning off:** `setup.py --enable rtk` turns on `suppress_hook_warning` in RTK's own config.toml (backup first;
+  `rtk_bridge.py quiet`). Every command through RTK printed "No hook installed - run rtk init -g" into the context -
+  tokens wasted and a suggestion against the design (Jarvis does not use `rtk init -g`).
+- **Dashboard:** the RTK block carries `oversized_excluded` (outputs above the ~30k-character agent cap that
+  `rtk gain` leaves out of its totals); when above zero, the dashboard and `statistics.md` warn that the real savings
+  are higher.
+
+## [1.15] - 2026-12-03
+
+**Compact flow and triage in the router.**
+
+- **Triage in the `jarvis` skill:** a request that changes code of the repository takes one of three lanes - direct
+  (an agent, when no code changes), **compact flow** (`/jarvis quick`, aliases `compacto`, `rapido`) or the full
+  `jarvis-dev`. Hard criteria for the compact lane (up to three files, one sentence, 1-3 tasks, nothing new, no
+  sensitive surface, not a Jira epic), confirmed with the code graph; the JEV `route` decision gained the
+  `jarvis-quick` option. In doubt, the full flow.
+- **Compact flow** (`skills/jarvis-dev/references/quick.md`, run by the router without activating `jarvis-dev`):
+  Specify inline (problem, 1-3 EARS criteria, out of scope) → Tasks (`tasks.md` with `**Profile**: quick`) → Execute
+  (per-task cycle with gate and one commit, no Verifier) → Validation (business validation + code review, 2 rounds at
+  most) → push, with a single question. Constitution read as a digest only (never regenerated); no Plan, no Entrega
+  (documents on demand with `/jarvis dev delivery <ID_Task>`). A change that grows is escalated to the full flow.
+- **Gates:** `validate_state.py` reads the `**Profile**` header of `tasks.md` (`--profile` overrides it): in the
+  quick profile the Verifier report is not required - every task's hash in the range `<first>^..HEAD`, last gate
+  green and clean tree prove the completion. `validate_validation.py` and `push_feature.py` inherit it through the
+  chain. New label pair `Perfil`/`Profile` (`compacto`/`quick`, `completo`/`full`).
+- **Dashboard:** runs carry a profile (`stats.py start --profile quick|full`, `stats.py profile`); a compact run shows
+  only its four stages (Constitution, Plan, Verifier and Entrega as N/A), finishes when the Validation ends, and the
+  general summary gained a `Profile` column and filter. `statistics.md` carries the `Profile` line.
+- **Sizing question of `jarvis-dev`:** a Small scope that fits the compact flow offers it as an option.
+- The `jarvis` skill now carries the same statistics hooks as `jarvis-dev` (they record nothing without an open run).
+
+## [1.14] - 2026-11-30
+
+**First public version.**
+
+- **Agents:** 50 specialists in six categories (development, infrastructure, database, business, design and
+  tools), compatible with Claude Code and GitHub Copilot.
+- **`jarvis` skill:** a router that dispatches the agent named in the request or picks one or more agents for it.
+- **`jarvis-dev` skill:** SDD flow Constitution → Specify → Plan → Tasks → Execute → Validation → Entrega (Delivery), with chained
+  deterministic gates, one commit per task, an independent Verifier, business validation and code review of the whole
+  feature, and a local statistics dashboard (time, tokens and estimated cost).
+- **Configuration:** usage file outside the repository, per company (Jira, artifacts directory and language); the setup
+  completes the new properties of each version without changing what was already filled in.
+- **Language:** everything generated (artifacts, including headings, labels and statuses, `statistics.md` and Jira
+  comments) follows the configured `language`, English by default; with `pt`, the structure is written in Portuguese.
+  The gates accept both forms. Dashboard in Portuguese and English.
+- **Integrations (optional):** Jira, JEV (TypeSafe) and RTK, all disabled until they are configured.

@@ -1,0 +1,126 @@
+{
+  "keys": [
+    [
+      "criado_em",
+      "created_at"
+    ],
+    [
+      "atualizado_em",
+      "updated_at"
+    ],
+    [
+      "fontes_hash",
+      "sources_hash"
+    ],
+    [
+      "documento",
+      "document"
+    ],
+    [
+      "projeto",
+      "project"
+    ]
+  ],
+  "labels": [
+    [
+      "Data",
+      "Date"
+    ],
+    [
+      "Escopo",
+      "Scope"
+    ],
+    [
+      "Empresa",
+      "Company"
+    ],
+    [
+      "Idioma",
+      "Language"
+    ],
+    [
+      "Resumo",
+      "Summary"
+    ],
+    [
+      "Observações",
+      "Notes"
+    ],
+    [
+      "Veredito",
+      "Verdict"
+    ],
+    [
+      "Intervalo do diff",
+      "Diff range"
+    ]
+  ],
+  "values": [
+    [
+      "Aprovado",
+      "Approved"
+    ],
+    [
+      "Pendente",
+      "Pending"
+    ],
+    [
+      "Rascunho",
+      "Draft"
+    ],
+    [
+      "Pequeno",
+      "Small"
+    ],
+    [
+      "Médio",
+      "Medium"
+    ],
+    [
+      "Grande",
+      "Large"
+    ],
+    [
+      "Complexo",
+      "Complex"
+    ],
+    [
+      "Alto",
+      "High"
+    ],
+    [
+      "Baixo",
+      "Low"
+    ],
+    [
+      "Crítico",
+      "Critical"
+    ],
+    [
+      "Sim",
+      "Yes"
+    ],
+    [
+      "Não",
+      "No"
+    ],
+    [
+      "N/A porque",
+      "N/A because"
+    ]
+  ],
+  "phrases": [
+    [
+      "N/A porque",
+      "N/A because"
+    ],
+    [
+      "avanço automático autorizado pelo usuário",
+      "automatic advance authorized by the user"
+    ],
+    [
+      "aprovado pelo usuário",
+      "approved by the user"
+    ]
+  ]
+}

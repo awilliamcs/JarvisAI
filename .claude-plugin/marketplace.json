@@ -1,0 +1,18 @@
+{
+  "name": "jarvis-ia",
+  "owner": {
+    "name": "Jarvis IA"
+  },
+  "metadata": {
+    "description": "Jarvis IA - a team of specialist agents, the jarvis router, the jarvis-dev SDD workflow and the jarvis-docs documentation flow."
+  },
+  "plugins": [
+    {
+      "name": "jarvis",
+      "source": "./",
+      "description": "A team of specialist agents (development, infrastructure, databases, business, design and tooling), the jarvis router skill, the jarvis-dev SDD workflow and the jarvis-docs system documentation flow (As-Is / To-Be, Local or Confluence).",
+      "license": "MIT",
+      "keywords": ["agents", "skills", "sdd", "spec-driven-development"]
+    }
+  ]
+}

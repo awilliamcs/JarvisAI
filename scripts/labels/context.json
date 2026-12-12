@@ -1,0 +1,21 @@
+{
+  "headings": [
+    ["Contexto de", "Context of"],
+    ["Fronteira da Feature", "Feature Boundary"],
+    ["Decisões de Implementação", "Implementation Decisions"],
+    ["Discricionariedade do Agente", "Agent's Discretion"],
+    ["Zonas Cinzentas Recusadas / Não Discutidas → Premissas", "Declined / Undiscussed Gray Areas → Assumptions"],
+    ["Referências Específicas", "Specific References"],
+    ["Ideias Adiadas", "Deferred Ideas"]
+  ],
+  "labels": [
+    ["Coletado em", "Collected on"]
+  ],
+  "values": [
+    ["Pronto para o Plan", "Ready for Plan"]
+  ],
+  "keep": [
+    "Sim",
+    "Não"
+  ]
+}

@@ -1,0 +1,42 @@
+{
+  "headings": [
+    ["Clarify de", "Clarify of"],
+    ["Casos de Borda", "Edge Cases"],
+    ["Estados Vazios", "Empty States"],
+    ["Tratamento de Erros", "Error Handling"],
+    ["Dimensões Implícitas", "Implicit Dimensions"],
+    ["Checkpoint do Desenvolvedor", "Developer Checkpoint"]
+  ],
+  "labels": [
+    ["Executado em", "Run on"],
+    ["Verificado por", "Verified by"]
+  ],
+  "columns": [
+    ["Pergunta / cenário", "Question / scenario"],
+    ["Resposta", "Answer"],
+    ["Registrado na spec", "Recorded in the spec"],
+    ["Dimensão", "Dimension"],
+    ["Resolução", "Resolution"]
+  ],
+  "values": [
+    ["Resolvido", "Resolved"],
+    ["Premissa", "Assumption"],
+    ["Aberto", "Open"],
+    ["Validação de entrada e limites", "Input validation and limits"],
+    ["Estados de falha / falha parcial", "Failure / partial-failure states"],
+    ["Idempotência / retry / tratamento de duplicatas", "Idempotency / retry / duplicate handling"],
+    ["Fronteiras de autenticação e rate limits", "Authentication boundaries and rate limits"],
+    ["Concorrência / ordenação", "Concurrency / ordering"],
+    ["Ciclo de vida / expiração de dados", "Data lifecycle / expiration"],
+    ["Observabilidade", "Observability"],
+    ["Falha de dependência externa", "External dependency failure"],
+    ["Integridade de transições de estado", "State-transition integrity"]
+  ],
+  "phrases": [
+    ["Demais dimensões N/A para este escopo", "Remaining dimensions N/A for this scope"]
+  ],
+  "keep": [
+    "Sim",
+    "Não"
+  ]
+}

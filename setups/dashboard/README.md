@@ -1,0 +1,84 @@
+# Central dashboard
+
+<p align="center"><a href="../../README.md">← README</a> · <a href="../../documents/sdlc.md">How jarvis-sdlc works</a> · <a href="../../documents/sdlc-setup.md">Setup guide</a></p>
+
+Optional. Without it nothing changes: each machine keeps its local dashboard (`stats_dashboard.py`, 127.0.0.1 only).
+With it, the runs **send** their snapshots to one address, so the cards executed by short-lived runners stay visible.
+
+| Page | What it shows |
+| --- | --- |
+| `/` | the cards of jarvis-sdlc: status, stage, the question waiting for an answer, approval, stages, last events |
+| `/flow` | the flow page of the local dashboard (time, tokens, cost, stages), fed by what the runs sent |
+
+It is one file plus two pages (`scripts/sdlc_dashboard.py`, `sdlc_dashboard.html`, `stats_dashboard.html`), standard
+library only, and stores JSON files in a directory.
+
+**Contents**
+
+<!-- toc -->
+
+- [1. Run the server](#1-run-the-server)
+- [2. Point the runs to it](#2-point-the-runs-to-it)
+- [What goes to the server](#what-goes-to-the-server)
+
+<!-- /toc -->
+
+## 1. Run the server
+
+```
+export JARVIS_DASHBOARD_TOKEN="$(python3 -c 'import secrets; print(secrets.token_urlsafe(32))')"
+export JARVIS_DASHBOARD_READ_TOKEN="$(python3 -c 'import secrets; print(secrets.token_urlsafe(24))')"   # optional
+python3 scripts/sdlc_dashboard.py --data /var/lib/jarvis-dashboard --host 127.0.0.1 --port 8780
+```
+
+or with the container:
+
+```
+docker build -f setups/dashboard/Dockerfile -t jarvis-dashboard .
+docker run -d --name jarvis-dashboard -p 127.0.0.1:8780:8780 -v jarvis-dashboard:/data \
+  -e JARVIS_DASHBOARD_TOKEN -e JARVIS_DASHBOARD_READ_TOKEN jarvis-dashboard
+```
+
+- The server **does not start without a token** (16 characters or more).
+- `JARVIS_DASHBOARD_TOKEN` sends and reads; `JARVIS_DASHBOARD_READ_TOKEN`, when set, only reads - that is the one to
+  give to people. The browser signs in once on the page.
+- It speaks plain HTTP. Outside a single machine, put it behind a reverse proxy with TLS that forwards everything to
+  the port and sets `X-Forwarded-Proto: https` (the session cookie is then marked `Secure`). `/events` is a
+  server-sent events stream: disable response buffering for it.
+- Flows not updated for `--keep-days` (default 30) are removed; cards are kept. Back up the data directory if the
+  history matters.
+
+## 2. Point the runs to it
+
+In the Jarvis configuration file (root level):
+
+```json
+"dashboard": { "url": "https://jarvis.example.com", "token": null }
+```
+
+and give the token to each place that runs Jarvis, as the `JARVIS_DASHBOARD_TOKEN` environment variable (in GitHub
+Actions: the `JARVIS_DASHBOARD_TOKEN` secret, already read by the workflows). `dashboard.token` in the file also
+works, but a secret is better kept out of files. Check with:
+
+```
+python3 scripts/dashboard_client.py check
+```
+
+From then on:
+
+- `sdlc_run.py` sends the card at each stage start, stage end, stop and approval;
+- the local dashboard process keeps running and forwards each flow that changes; the link the skills print
+  (`stats.py url`) is the central one (`/flow?sid=...`);
+- at the end of an execution `stats_dashboard.py --push-once --task <KEY>` sends the final statistics.
+
+Sending never holds a run: four-second timeout, errors ignored, and the orchestrator stops trying after two refusals
+in a row. Remove `dashboard.url` and everything is local again.
+
+## What goes to the server
+
+The card's `result.json`, the last 200 lines of its `events.jsonl` and the consolidated statistics of the flow (the
+same data the local page shows, including local paths of the artifacts). No source code, no artifact file, no
+credential. The links to artifact files of the flow page work only on the local dashboard.
+
+One server can receive several companies (each snapshot carries its company id and the cards page filters by it), but
+everyone with a token sees all of them. Companies that must not see each other need one server each.

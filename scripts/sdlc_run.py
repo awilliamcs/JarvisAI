@@ -1,0 +1,1074 @@
+#!/usr/bin/env python3
+"""
+sdlc_run.py - orchestrator of jarvis-sdlc: takes one Jira card through the jarvis-dev flow without a terminal.
+
+The flow is driven HERE, by a state machine, and not by the text of a skill. The LLM tool is called only for the
+work that needs a model, one fresh session per stage, through agent_driver.py (Claude Code, Codex, Copilot...). After
+each stage the orchestrator runs the SAME gate scripts of jarvis-dev; a red gate sends the stage back with the gate's
+output, up to `sdlc.attempts` times. Nothing here depends on one tool: the state is in files.
+
+Two segments, separated by the approval of a person:
+
+  plan segment (people in the loop)   constitution -> specify -> plan (optional)
+      every doubt is a question to a person: the stage stops with NEEDS_INPUT, the answer comes back with `answer`.
+      It ends in AWAITING_APPROVAL.
+
+  -- `approve`: a person of `companies[].sdlc.approvers` gives the OK (who + reference of the message) --
+
+  run segment (unattended)            approve -> tasks -> execute -> validation -> push -> delivery -> pr
+      starts only if card_ready.py says the card is approved. No transition question is asked; what jarvis-dev
+      would stop for becomes NEEDS_INPUT or FAILED (skills/jarvis-sdlc/references/policy.md).
+
+  guardrails (every stage, when the company has them)   `companies[].guardrails`: one agent file with the company's rules
+      the rules go into the prompt of every stage; after the green gate of each stage that produces something, a
+      separate read-only session checks the result against them (PASS / WARN / FAIL). FAIL is never a gate: the card
+      stops with NEEDS_INPUT (`guardrail-fail`) and a person decides - "proceed" accepts, anything else is the fix.
+
+  review (unattended, after the pull request)   review-N -> fix-N -> push-N, up to `sdlc.review.max_rounds`
+      an independent session reviews the whole change; findings of a blocking level (`sdlc.review.blocking`) go back
+      to a fix and are reviewed again. When the last round still has one, a person decides. The flow never merges.
+
+Commands:
+  sdlc_run.py plan    <KEY> --company <id> [--root <repo>]      runs the plan segment
+  sdlc_run.py answer  <KEY> --company <id> --text "..." [--by <name>] [--no-resume]
+  sdlc_run.py approve <KEY> --company <id> --approver <name> --reference <link or id of the OK message>
+  sdlc_run.py run     <KEY> --company <id> [--root <repo>]      runs the run segment (needs the approval)
+  sdlc_run.py resume  <KEY> --company <id>                      continues the segment that stopped
+  sdlc_run.py review  <KEY> --company <id>                      agent review of the pull request, with fix rounds
+  sdlc_run.py close   <KEY> --company <id>                      after the deploy: card to its final status
+  sdlc_run.py status  <KEY> --company <id> [--json]
+  sdlc_run.py pending --company <id> [--root <repo>]            cards that stopped for lack of a credential
+
+Common options: --tool <claude|codex|copilot> (default: agents.default, else claude) · --offline (does not call Jira:
+no status transition, no comment; the card is read from --card-file) · --from <stage> (runs again from a stage).
+
+Exit code: 0 DONE · 10 NEEDS_INPUT · 11 AWAITING_APPROVAL · 12 LIMIT · 1 FAILED · 2 usage or configuration.
+The last line of the output is always `status=<STATUS> key=<KEY> ...`.
+"""
+
+import argparse
+import json
+import os
+import re
+import subprocess
+import sys
+import time
+
+HERE = os.path.dirname(os.path.abspath(__file__))
+if HERE not in sys.path:
+    sys.path.insert(0, HERE)
+
+import agent_driver  # noqa: E402
+import agent_pool  # noqa: E402
+import artifacts_sync  # noqa: E402
+import card_ready  # noqa: E402
+import dashboard_client  # noqa: E402
+import open_pr  # noqa: E402
+import slack_notify  # noqa: E402
+import sdlc_result as sr  # noqa: E402
+
+JARVIS_ROOT = os.path.dirname(HERE)
+REFERENCES = os.path.join(JARVIS_ROOT, "skills", "jarvis-sdlc", "references")
+DEFAULT_ATTEMPTS = 3
+GATE_TIMEOUT = 1800
+FEEDBACK_CHARS = 6000
+DELIVERY_DOCS = "pr,tests,decisions"
+
+# (name, segment, runs the LLM tool, optional)
+STAGES = (
+    ("constitution", "plan", True, False),
+    ("specify", "plan", True, False),
+    ("plan", "plan", True, True),
+    ("approve", "run", True, False),
+    ("tasks", "run", True, False),
+    ("execute", "run", True, False),
+    ("validation", "run", True, False),
+    ("push", "run", False, False),
+    ("delivery", "run", True, False),
+    ("pr", "run", False, False),
+)
+STAGE_NAMES = tuple(s[0] for s in STAGES)
+# features the orchestrator would use natively when the tool has them (agent_driver.CAPABILITIES)
+WANTED = {"execute": ("structured_output", "subagents", "usage"), "validation": ("structured_output", "subagents", "usage")}
+DEFAULT_REVIEW_ROUNDS = 3
+DEFAULT_BLOCKING = ("High",)
+DEFAULT_WANTED = ("structured_output", "usage")
+# stages whose result is checked against the company's guardrails (the ones that produce an artifact or code)
+GUARDRAIL_KINDS = ("constitution", "specify", "plan", "tasks", "execute", "validation", "delivery", "fix")
+GUARDRAIL_STOP = "guardrail-fail"
+# an answer to a guardrail FAIL that starts with one of these accepts the result as it is; any other answer is the fix
+GUARDRAIL_ACCEPT = re.compile(r"^\W*(proceed|accept|go on|go ahead|prosseguir|prossiga|seguir|siga|aceit\w*|continuar|continue)\b", re.I)
+
+
+class UsageError(Exception):
+    pass
+
+
+class Context:
+    def __init__(self, key, company, root, sdlc_dir, cfg=None, tool=None, language="en", offline=False, artifacts_dir=None):
+        self.key = key
+        self.company = company
+        self.root = os.path.abspath(root)
+        self.sdlc_dir = sdlc_dir
+        self.artifacts_dir = artifacts_dir  # project folder of the artifacts: outside the repository, the stages write to it
+        self.cfg = cfg or {}
+        self.block = card_ready.sdlc_block(self.cfg, company)
+        self.tool = (tool or agent_driver.default_tool(self.cfg)).lower()
+        self.language = language
+        self.offline = offline
+        self.pool = None  # agent_pool.Pool: credentials switched on busy / limit; None = the machine's own login
+        self.summary = None  # title of the card, for the messages
+        self.guardrails = None  # the company's guardrails agent: None | {path, name, exists} (jarvis_company)
+        try:
+            self.attempts = max(1, int(self.block.get("attempts") or DEFAULT_ATTEMPTS))
+        except (TypeError, ValueError):
+            self.attempts = DEFAULT_ATTEMPTS
+
+    @property
+    def stage_file(self):
+        return os.path.join(self.sdlc_dir, sr.STAGE_FILE)
+
+    def approval(self):
+        path = os.path.join(self.sdlc_dir, sr.APPROVAL_FILE)
+        if not os.path.isfile(path):
+            return None
+        with open(path, encoding="utf-8-sig") as f:
+            return json.load(f)
+
+
+# --------------------------------------------------------------------------- #
+# Gates: the same scripts of jarvis-dev
+# --------------------------------------------------------------------------- #
+
+def gate_commands(stage, ctx, result):
+    """Gate scripts of a stage, in order: [[script, arg...], ...]. All must exit with 0."""
+    common = ["--company", ctx.company, "--root", ctx.root]
+    key = ctx.key
+    plan_ran = any(s["name"] == "plan" and s["status"] == "done" for s in result["stages"])
+    table = {
+        "constitution": [["validate_constitution.py", "--jira", key]],
+        "specify": [["validate_spec.py", key]],
+        "plan": [["validate_plan.py", key]],
+        "approve": [["validate_spec.py", key, "--checkpoint"]] + ([["validate_plan.py", key, "--checkpoint"]] if plan_ran else []),
+        "tasks": [["validate_tasks.py", key, "--checkpoint"]],
+        "execute": [["validate_state.py", key]],
+        "validation": [["validate_validation.py", key]],
+        "push": [["push_feature.py", key]],
+        "delivery": [["validate_resume.py", key, "--docs", DELIVERY_DOCS]],
+        "pr": [["open_pr.py", "open", key]],
+        "review": [],   # read-only: its result is checked by sdlc_result.check_findings
+        "fix": [["validate_validation.py", key]],
+    }
+    return [cmd + common for cmd in table[stage]]
+
+
+def run_gate(argv, ctx):
+    """Runs one gate script. Returns (exit code, output)."""
+    cmd = [sys.executable, os.path.join(HERE, argv[0])] + list(argv[1:])
+    env = dict(os.environ, PYTHONIOENCODING="utf-8")
+    try:
+        proc = subprocess.run(cmd, cwd=ctx.root, capture_output=True, text=True, encoding="utf-8", errors="replace",
+                              timeout=GATE_TIMEOUT, env=env)
+        return proc.returncode, (proc.stdout or "") + (proc.stderr or "")
+    except subprocess.TimeoutExpired:
+        return 124, f"{argv[0]}: no answer after {GATE_TIMEOUT}s"
+
+
+def run_agent(prompt, stage, ctx):
+    kwargs = dict(cwd=ctx.root, cfg=ctx.cfg, role=stage, wanted=WANTED.get(stage, DEFAULT_WANTED),
+                  dirs=[ctx.artifacts_dir] if ctx.artifacts_dir else [])
+    if ctx.pool is None:
+        return agent_driver.run(ctx.tool, prompt, **kwargs)
+    return agent_pool.run_with_pool(ctx.pool, prompt, first=ctx.tool, **kwargs)
+
+
+# --------------------------------------------------------------------------- #
+# Prompt of a stage: contract + policy + the stage's own instructions
+# --------------------------------------------------------------------------- #
+
+def _read(path):
+    with open(path, encoding="utf-8-sig") as f:
+        return f.read()
+
+
+def render(text, values):
+    for name, value in values.items():
+        text = text.replace("{{" + name + "}}", str(value))
+    return text
+
+
+def build_prompt(stage, ctx, attempt=1, feedback=None, references=REFERENCES, context=None):
+    approval = ctx.approval() or {}
+    values = {
+        "key": ctx.key,
+        "company": ctx.company,
+        "root": ctx.root.replace("\\", "/"),
+        "jarvis_root": JARVIS_ROOT.replace("\\", "/"),
+        "dev_references": os.path.join(JARVIS_ROOT, "skills", "jarvis-dev", "references").replace("\\", "/"),
+        "stage": stage,
+        "stage_file": ctx.stage_file.replace("\\", "/"),
+        "language": ctx.language,
+        "attempt": attempt,
+        "attempts": ctx.attempts,
+        "approver": approval.get("approver") or "",
+        "reference": approval.get("reference") or "",
+        "approval_mark": f"sdlc (OK by {approval.get('approver')}, {approval.get('reference')})" if approval else "",
+        "approved_at": (approval.get("at") or "")[:10],
+        "delivery_docs": DELIVERY_DOCS,
+    }
+    parts = [_read(os.path.join(references, "contract.md")), _read(os.path.join(references, "policy.md")),
+             _read(os.path.join(references, "stages", stage + ".md"))]
+    rules = guardrails_section(ctx, checking=stage == "guardrail")
+    if rules:
+        parts.append(rules)
+    if context:
+        parts.append(context)
+    answers = sr.read_jsonl(ctx.sdlc_dir, sr.ANSWERS_FILE)
+    if answers:
+        lines = ["## Answers already given by people", "",
+                 "Each one is a decision of the person named. Do not ask it again; record it with `decisions_log.py add ... --by user`."]
+        for a in answers:
+            lines += ["", f"- **Stage:** {a.get('stage')} · **Answered by:** {a.get('by') or 'not informed'} · {a.get('at')}",
+                      f"  - **Question:** {a.get('question')}", f"  - **Answer:** {a.get('text')}"]
+        parts.append("\n".join(lines))
+    if feedback:
+        parts.append(f"## Attempt {attempt} of {ctx.attempts}: what stopped the previous one\n\n"
+                     "The previous attempt of this stage did not pass. Fix exactly this and finish the stage again:\n\n"
+                     "```text\n" + feedback[-FEEDBACK_CHARS:].strip() + "\n```")
+    return render("\n\n".join(p.strip() for p in parts) + "\n", values)
+
+
+def guardrails_section(ctx, checking=False):
+    """The company's rules, for the prompt of a stage (constraints of the work) or of the check itself. '' without them."""
+    g = getattr(ctx, "guardrails", None)
+    if not g or not g.get("exists"):
+        return ""
+    import jarvis_company
+    rules = jarvis_company.guardrails_rules(g)
+    if not rules:
+        return ""
+    if checking:
+        head = f"## Rules of the company to check (`{g['name']}`)"
+    else:
+        head = (f"## Guardrails of the company (`{g['name']}`)\n\n"
+                "Rules of the company that hold in every stage. Follow them in this stage as you follow the Constitution. "
+                "After this stage's exit gate the orchestrator checks the result against them in a separate session: do "
+                "not run that check yourself, and do not run the company's custom agent of this stage when its file is "
+                f"`{g['path'].replace(chr(92), '/')}` (it is this same check). A rule this stage cannot satisfy is a "
+                f"decision of a person: `needs_input` with the marker `{GUARDRAIL_STOP}`.")
+    return head + "\n\n" + rules
+
+
+def _guardrail_context(stage, kind):
+    produced = {
+        "constitution": "the Constitution files and the card's history (`jira/<key>`) in the artifacts directory",
+        "specify": "`spec.md`, `clarify.md` and `context.md` of the card",
+        "plan": "`plan.md` of the card",
+        "tasks": "`tasks.md` of the card",
+        "execute": "the commits of the card's branch (`git log`, `git diff <first>^..HEAD`), `tasks.md` and `validation.md`",
+        "validation": "the commits of the card's branch, including the fixes of the rounds, and `final-validation.md`",
+        "delivery": "the delivery documents of the card (`Resume/<key>/`)",
+        "fix": "the commits of the fixes of this review round and `final-validation.md`",
+    }[kind]
+    return (f"## What to check\n\nThe stage `{stage}` has just finished with its gate green. Check only what it produced: "
+            f"{produced}. Get the path of a document with `jarvis_paths.py --doc <name>`, as the contract says.")
+
+
+def _guardrail_question(stage, record):
+    listing = "; ".join(f"{f.get('rule')}" + (f" ({f.get('where')})" if f.get("where") else "") + f": {f.get('detail')}"
+                        for f in record.get("findings") or [])[:1200]
+    return {"text": f"The check of the company's guardrails ({record.get('name')}) found {len(record.get('findings') or [])} "
+                    f"broken rule(s) in the stage {stage}: {listing}. What should be done? Answer starting with "
+                    f"\"proceed\" to accept the result as it is; any other answer is taken as the instruction for the fix.",
+            "options": ["Fix what the check pointed out", "Proceed as it is"], "stop": GUARDRAIL_STOP}
+
+
+def _guardrail_fix_context(record):
+    return "\n".join(["## Guardrails of the company: findings to fix", "",
+                      "The check of the company's guardrails refused the previous result of this stage, and a person asked "
+                      "for the fix (the answer is in the list of answers of this prompt). Fix each finding below with the "
+                      "mechanism of this stage, leave everything else as it is and finish the stage again:", "",
+                      "```json", json.dumps(record.get("findings") or [], ensure_ascii=False, indent=1), "```"])
+
+
+# --------------------------------------------------------------------------- #
+# Jira side effects (never decide the result of a run)
+# --------------------------------------------------------------------------- #
+
+def jira_move(ctx, status_key, comment=None, client_factory=None):
+    """Moves the card to the configured status and comments. Any failure is recorded as an event, never raised."""
+    if ctx.offline:
+        return None
+    statuses = ctx.block.get("jira_status") if isinstance(ctx.block.get("jira_status"), dict) else {}
+    target = str(statuses.get(status_key) or "").strip()
+    if not target and not comment:
+        return None
+    try:
+        import jira_client
+        client = (client_factory or jira_client.from_company)(ctx.company)
+        outcome = client.transition(ctx.key, target) if target else None
+        if comment:
+            client.add_comment(ctx.key, comment)
+        sr.append_jsonl(ctx.sdlc_dir, sr.EVENTS_FILE, {"event": "jira", "status": target or None, "outcome": outcome})
+        return outcome
+    except Exception as e:  # Jira is a side effect: the run goes on
+        sr.append_jsonl(ctx.sdlc_dir, sr.EVENTS_FILE, {"event": "jira_error", "status": target or None, "error": str(e)[:300]})
+        return None
+
+
+# --------------------------------------------------------------------------- #
+# The state machine
+# --------------------------------------------------------------------------- #
+
+REPORTED_EVENTS = ("stage_start", "stage_end", "approved")   # what moves the card on the central dashboard
+
+
+class Orchestrator:
+    def __init__(self, ctx, agent=run_agent, gate=run_gate, jira=jira_move, out=print, notify=None, branch=None, comment=None,
+                 report=None):
+        self.ctx, self.agent, self.gate, self.jira, self.out = ctx, agent, gate, jira, out
+        self.report = report or (lambda: None)        # sends the card's state to the central dashboard; never raises
+        self.comment = comment or (lambda text: None)  # comments on the card's pull request; never raises
+        self.last_data = None
+        self.notify = notify or (lambda text: None)   # sends one message to the card's thread; never raises
+        self.branch = branch or (lambda: None)        # puts the repository on the card's branch; raises on failure
+
+    def _session(self, segment, fn):
+        """One execution of a segment: the start message, the work, the end message - whatever the outcome."""
+        ctx = self.ctx
+        self.notify(slack_notify.start_text(ctx.key, segment, ctx.tool, ctx.language, ctx.summary))
+        try:
+            code = fn()
+        except Exception as e:  # the end message is owed even when the orchestrator itself breaks
+            result = self._load()
+            result.update(status=sr.FAILED, stop="orchestrator", error=f"{type(e).__name__}: {e}")
+            sr.save(ctx.sdlc_dir, result)
+            self.notify(slack_notify.end_text(result, ctx.language))
+            self.report()
+            raise
+        self.notify(slack_notify.end_text(self._load(), ctx.language))
+        self.report()
+        return code
+
+    # -- helpers ------------------------------------------------------------ #
+
+    def _event(self, **record):
+        sr.append_jsonl(self.ctx.sdlc_dir, sr.EVENTS_FILE, record)
+        if record.get("event") in REPORTED_EVENTS:
+            self.report()
+
+    def _load(self):
+        return sr.load(self.ctx.sdlc_dir) or sr.new(self.ctx.key, self.ctx.company, self.ctx.tool)
+
+    def _finish(self, result, status, **fields):
+        result.update(status=status, **fields)
+        sr.save(self.ctx.sdlc_dir, result)
+        self.report()
+        self.out(sr.summary_line(result))
+        return sr.exit_code(result)
+
+    def _run_gates(self, stage, result):
+        """(all green, output of the red gate - or of the last one when all are green -, last command run)."""
+        last, output = None, ""
+        for argv in gate_commands(stage, self.ctx, result):
+            last = " ".join(argv[:3])
+            code, output = self.gate(argv, self.ctx)
+            self._event(event="gate", stage=stage, command=argv[0], exit=code)
+            if code != 0:
+                return False, f"$ {' '.join(argv)}\n(exit {code})\n{output}", {"command": last, "exit": code}
+        return True, output, {"command": last, "exit": 0}
+
+    # -- guardrails of the company ------------------------------------------ #
+
+    def _guardrail(self, stage, kind, entry):
+        """Check of the company's guardrails over what a stage produced: one read-only session of its own, after the
+        stage's green gate. The outcome stays in the stage's record (`guardrail`). Returns the record of a FAIL - a
+        person decides -, else None. It is never a gate: a check that cannot run is a WARN and the card goes on."""
+        ctx = self.ctx
+        g = getattr(ctx, "guardrails", None)
+        if not g or kind not in GUARDRAIL_KINDS:
+            return None
+        record = {"name": g.get("name"), "result": None, "findings": [], "summary": None, "attempts": 0}
+        started = time.time()
+        if not g.get("exists"):
+            record.update(result="MISSING", note=f"file not found: {g.get('path')}")
+        feedback = None
+        while record["result"] is None and record["attempts"] < ctx.attempts:
+            record["attempts"] += 1
+            if os.path.isfile(ctx.stage_file):
+                os.remove(ctx.stage_file)
+            try:
+                run = self.agent(build_prompt("guardrail", ctx, record["attempts"], feedback,
+                                              context=_guardrail_context(stage, kind)), "guardrail", ctx)
+            except agent_driver.DriverError as e:
+                record.update(result="WARN", note=f"the check could not run: {e}")
+                break
+            if run.get("usage"):
+                record["usage"] = _add_usage(record.get("usage"), run["usage"])
+            if run.get("limit"):
+                record.update(result="WARN", note="the check did not run: no credential available")
+                break
+            data, problems = sr.read_stage(ctx.stage_file)
+            problems = problems or sr.check_guardrail(data)
+            if problems:
+                feedback = "The result file of the check is not valid:\n- " + "\n- ".join(problems)
+                continue
+            block = data["guardrail"]
+            record.update(result=block["result"], findings=block["findings"], summary=data.get("summary"))
+        if record["result"] is None:
+            record.update(result="WARN", note="the check did not return a valid result")
+        if os.path.isfile(ctx.stage_file):
+            os.remove(ctx.stage_file)
+        record["seconds"] = round(time.time() - started, 1)
+        if record["result"] == "FAIL":
+            record["asked_at"] = sr.now()
+        entry["guardrail"] = record
+        self._event(event="guardrail", stage=stage, agent=record["name"], result=record["result"],
+                    findings=len(record["findings"]))
+        return record if record["result"] == "FAIL" else None
+
+    def _guardrail_answer(self, stage, entry):
+        """A stage that stopped on a guardrail FAIL and is back: 'accept' (a person said to proceed - the stage is
+        done as it is), 'fix' (run the stage again with the findings) or None (no FAIL pending)."""
+        record = entry.get("guardrail") or {}
+        if record.get("result") != "FAIL" or record.get("accepted_by") is not None:
+            return None
+        answers = [a for a in sr.read_jsonl(self.ctx.sdlc_dir, sr.ANSWERS_FILE)
+                   if a.get("stop") == GUARDRAIL_STOP and a.get("stage") == stage and (a.get("at") or "") >= (record.get("asked_at") or "")]
+        if answers and GUARDRAIL_ACCEPT.match(str(answers[-1].get("text") or "")):
+            record["accepted_by"] = answers[-1].get("by") or "not informed"
+            record["accepted_at"] = answers[-1].get("at")
+            self._event(event="guardrail_accepted", stage=stage, by=record["accepted_by"])
+            return "accept"
+        return "fix"
+
+    # -- one stage ---------------------------------------------------------- #
+
+    def run_stage(self, stage, uses_agent, optional, result, kind=None, context=None):
+        """Runs one stage until its gate is green. Returns None to go on, or the exit code that ends the command.
+
+        kind: the stage whose prompt and gates are used, when `stage` is one round of it (`review-2` is a `review`).
+        context: text of this round, added to the prompt. The stage.json of a finished stage stays in `self.last_data`."""
+        ctx = self.ctx
+        kind = kind or stage
+        self.last_data = None
+        entry = sr.stage_entry(result, stage)
+        pending = self._guardrail_answer(stage, entry) if uses_agent else None
+        if pending == "accept":  # a person accepted the guardrail FAIL: the stage stands as it passed its gate
+            entry["status"] = "done"
+            result.update(stage=stage, status=sr.RUNNING, question=None, error=None, stop=None, limit=False)
+            sr.save(ctx.sdlc_dir, result)
+            self._event(event="stage_end", stage=stage, status="done", attempts=entry["attempts"])
+            return None
+        if pending == "fix":
+            context = "\n\n".join(c for c in (context, _guardrail_fix_context(entry["guardrail"])) if c)
+        entry.update(status="running", tool=ctx.tool if uses_agent else None)
+        result.update(stage=stage, status=sr.RUNNING, question=None, error=None, stop=None, limit=False)
+        sr.save(ctx.sdlc_dir, result)
+        self._event(event="stage_start", stage=stage, tool=entry["tool"])
+        started = time.time()
+        feedback = None
+
+        def close(status, **extra):
+            entry.update(status=status, seconds=round(entry.get("seconds", 0) + time.time() - started, 1), **extra)
+            self._event(event="stage_end", stage=stage, status=status, attempts=entry["attempts"])
+
+        if not uses_agent:  # deterministic stage: the gate script is the stage itself
+            entry["attempts"] += 1
+            ok, output, gate = self._run_gates(kind, result)
+            close("done" if ok else "failed", gate=gate)
+            if ok:
+                url = re.search(r"\burl=(\S+)", output or "")
+                if kind == "pr" and url:
+                    result["pr_url"] = url.group(1)
+                sr.save(ctx.sdlc_dir, result)
+                return None
+            if kind == "push":
+                return self._finish(result, sr.NEEDS_INPUT, stop="push-protected", error=output[-FEEDBACK_CHARS:],
+                                    question={"text": "The push of the feature's commits was refused (protected branch or rejected "
+                                                      "push). What should be done with the branch?", "options": [], "stop": "push-protected"})
+            return self._finish(result, sr.FAILED, stop="pr-open" if kind == "pr" else "gate-red", error=output[-FEEDBACK_CHARS:])
+
+        for attempt in range(1, ctx.attempts + 1):
+            entry["attempts"] += 1
+            if os.path.isfile(ctx.stage_file):
+                os.remove(ctx.stage_file)
+            sr.save(ctx.sdlc_dir, result)
+            try:
+                run = self.agent(build_prompt(kind, ctx, attempt, feedback, context=context), kind, ctx)
+            except agent_driver.DriverError as e:  # the tool cannot be started: nothing a new attempt would fix
+                close("failed")
+                return self._finish(result, sr.FAILED, stop="tool-unavailable", error=str(e))
+            entry["reduced"] = sorted(set(entry.get("reduced") or []) | set(run.get("reduced") or []))
+            entry["tool"] = run.get("tool") or entry["tool"]
+            if run.get("credential"):
+                entry["credential"] = run["credential"]
+            if run.get("usage"):
+                entry["usage"] = _add_usage(entry.get("usage"), run["usage"])
+            if run.get("limit"):
+                close("failed")
+                why = "every credential is in use by another run" if run.get("exhausted") == "busy" else \
+                    "the usage limit was reached and there is no other credential"
+                return self._finish(result, sr.FAILED, limit=True, stop="limit", error=f"stage {stage}: {why}")
+            data, problems = sr.read_stage(ctx.stage_file)
+            if data is None:
+                feedback = "The stage ended without a valid stage.json:\n- " + "\n- ".join(problems)
+                if not run.get("ok"):
+                    feedback += f"\nThe tool ended with exit {run.get('exit')}" + (" (time limit)" if run.get("timeout") else "") + \
+                                (":\n" + run["stderr"] if run.get("stderr") else "")
+                if run.get("denials"):
+                    feedback += f"\nThe tool refused {run['denials']} action(s) for lack of permission."
+                continue
+            entry["summary"] = data.get("summary")
+            if data["status"] == "needs_input":
+                close("needs_input")
+                return self._finish(result, sr.NEEDS_INPUT, question=data["question"], stop=data["question"].get("stop"))
+            if data["status"] == "failed":
+                close("failed")
+                return self._finish(result, sr.FAILED, error=data.get("error"), stop=data.get("stop") or "stage-failed")
+            if data.get("skipped"):
+                if optional:
+                    close("skipped")
+                    sr.save(ctx.sdlc_dir, result)
+                    return None
+                feedback = f"The stage '{stage}' is mandatory and cannot be skipped."
+                continue
+            if kind == "review":
+                problems = sr.check_findings(data)
+                if problems:
+                    feedback = "The result file of the review is not valid:\n- " + "\n- ".join(problems)
+                    continue
+            self.last_data = data
+            ok, output, gate = self._run_gates(kind, result)
+            entry["gate"] = gate
+            if ok:
+                refused = self._guardrail(stage, kind, entry)
+                if refused:
+                    close("needs_input")
+                    return self._finish(result, sr.NEEDS_INPUT, question=_guardrail_question(stage, refused), stop=GUARDRAIL_STOP)
+                close("done")
+                sr.save(ctx.sdlc_dir, result)
+                return None
+            feedback = output
+        close("failed")
+        return self._finish(result, sr.FAILED, stop="gate-red",
+                            error=f"the stage {stage} did not pass after {ctx.attempts} attempt(s):\n{(feedback or '')[-FEEDBACK_CHARS:]}")
+
+    # -- segments ----------------------------------------------------------- #
+
+    def run_segment(self, segment, start=None):
+        result = self._load()
+        result["command"] = segment
+        result["tool"] = self.ctx.tool
+        if start:
+            if start not in STAGE_NAMES:
+                raise UsageError(f"unknown stage: {start} (use {', '.join(STAGE_NAMES)})")
+            reset = False
+            for name in STAGE_NAMES:
+                reset = reset or name == start
+                if reset:
+                    result["stages"] = [s for s in result["stages"] if s["name"] != name]
+        for name, seg, uses_agent, optional in STAGES:
+            if seg != segment or sr.stage_done(result, name):
+                continue
+            code = self.run_stage(name, uses_agent, optional, result)
+            if code is not None:
+                if segment == "run":
+                    self.jira(self.ctx, "blocked", _blocked_comment(result))
+                return code
+        if segment == "plan":
+            return self._finish(result, sr.AWAITING_APPROVAL, stage=None)
+        url = result.get("pr_url")
+        self.jira(self.ctx, "in_review", f"Development finished. Pull request: {url}" if url else None)
+        return self._finish(result, sr.DONE, stage=None)
+
+    def plan(self, start=None):
+        return self._session("plan", lambda: self.run_segment("plan", start))
+
+    def _develop(self, start=None):
+        try:
+            self.branch()
+        except Exception as e:
+            result = self._load()
+            result["command"] = "run"
+            return self._finish(result, sr.FAILED, stage=None, stop="branch", error=str(e))
+        self.jira(self.ctx, "in_progress")
+        return self.run_segment("run", start)
+
+    def run(self, issue=None, start=None):
+        ctx = self.ctx
+        result = sr.load(ctx.sdlc_dir)
+        pending = [n for n, seg, _, _ in STAGES if seg == "plan" and not (result and sr.stage_done(result, n))]
+        if pending:
+            raise UsageError(f"the planning of {ctx.key} is not finished (pending: {', '.join(pending)}): run `plan` first")
+        # The card itself (criteria, status) is checked when the development starts. Once it started, the card has
+        # already left the approved status: a new `run` checks only that the approval is still valid.
+        started = result.get("command") == "run"
+        if issue is None and not ctx.offline and not started:
+            import jira_client
+            issue = jira_client.from_company(ctx.company).get_issue(ctx.key)
+        if isinstance(issue, dict):
+            ctx.summary = issue.get("summary") or None
+        if issue is not None and not started:
+            problems = card_ready.check(ctx.block, ctx.approval(), issue)
+        else:
+            problems = ([] if ctx.block.get("enabled") is True else
+                        ["jarvis-sdlc is not turned on for the company (companies[].sdlc.enabled = true)"]) + \
+                card_ready.check_approval(ctx.block, ctx.approval())
+        if problems:
+            for problem in problems:
+                print(f"sdlc_run: {problem}", file=sys.stderr)
+            return self._finish(result, sr.AWAITING_APPROVAL, stop="card-not-ready", error="; ".join(problems))
+        return self._session("run", lambda: self._develop(start))
+
+    def resume(self):
+        result = sr.load(self.ctx.sdlc_dir)
+        if result is None:
+            raise UsageError(f"{self.ctx.key} never ran: use `plan`")
+        if result.get("command") == "review":
+            return self._session("review", self._review)
+        if result.get("command") == "run":
+            return self._session("run", self._develop)
+        if all(sr.stage_done(result, n) for n, seg, _, _ in STAGES if seg == "plan"):
+            return self._finish(result, sr.AWAITING_APPROVAL, stage=None)
+        return self._session("plan", lambda: self.run_segment("plan"))
+
+    # -- review of the pull request by agents -------------------------------- #
+
+    def _review_settings(self):
+        block = self.ctx.block.get("review") if isinstance(self.ctx.block.get("review"), dict) else {}
+        try:
+            rounds = max(1, int(block.get("max_rounds") or DEFAULT_REVIEW_ROUNDS))
+        except (TypeError, ValueError):
+            rounds = DEFAULT_REVIEW_ROUNDS
+        levels = block.get("blocking")
+        levels = [str(v).strip().capitalize() for v in levels] if isinstance(levels, list) and levels else list(DEFAULT_BLOCKING)
+        return rounds, [v for v in levels if v in sr.FINDING_LEVELS] or list(DEFAULT_BLOCKING)
+
+    def review(self):
+        result = sr.load(self.ctx.sdlc_dir)
+        pending = [n for n, seg, _, _ in STAGES if seg == "run" and not (result and sr.stage_done(result, n))]
+        if pending:
+            raise UsageError(f"the development of {self.ctx.key} is not finished (pending: {', '.join(pending)}): there is nothing to review yet")
+        return self._session("review", self._review)
+
+    def _review(self):
+        """Review rounds: an independent review of the whole pull request; blocking findings go back to a fix and the
+        result is reviewed again. A person is called when the last round still has a blocking finding."""
+        ctx = self.ctx
+        result = self._load()
+        result["command"] = "review"
+        rounds = result.setdefault("review", {"rounds": []})["rounds"]
+        max_rounds, levels = self._review_settings()
+        # each answer of a person to "the rounds are over" buys one more round
+        max_rounds += sum(1 for a in sr.read_jsonl(ctx.sdlc_dir, sr.ANSWERS_FILE) if a.get("stop") == "review-rounds")
+        while True:
+            n = sum(1 for r in rounds if r.get("closed")) + 1
+            if len(rounds) < n:
+                previous = rounds[-1] if rounds else None
+                code = self.run_stage(f"review-{n}", True, False, result, kind="review", context=_review_context(n, previous))
+                if code is not None:
+                    return code
+                findings = (self.last_data or {}).get("findings") or []
+                rounds.append({"round": n, "findings": findings, "closed": False,
+                               "blocking": sum(1 for f in findings if f.get("level") in levels)})
+                sr.save(ctx.sdlc_dir, result)
+                self.comment(_review_comment(rounds[-1], levels))
+            current = rounds[n - 1]
+            blocking = [f for f in current["findings"] if f.get("level") in levels]
+            if not blocking:
+                current["closed"] = True
+                self.jira(ctx, None, f"Agent review finished after {n} round(s): no {' / '.join(levels)} finding left. "
+                                     f"The pull request is waiting for a person's review.")
+                return self._finish(result, sr.DONE, stage=None)
+            if n >= max_rounds:
+                listing = "; ".join(f"{f.get('file')}:{f.get('line') or '?'} {f.get('title')}" for f in blocking)[:900]
+                return self._finish(result, sr.NEEDS_INPUT, stop="review-rounds", question={
+                    "text": f"After {n} review round(s) the pull request still has {len(blocking)} blocking finding(s): {listing}. "
+                            f"What should be done?",
+                    "options": ["Fix and review once more", "Accept as it is: a person reviews from here"], "stop": "review-rounds"})
+            code = self.run_stage(f"fix-{n}", True, False, result, kind="fix", context=_fix_context(n, blocking)) if \
+                not sr.stage_done(result, f"fix-{n}") else None
+            if code is not None:
+                return code
+            code = self.run_stage(f"push-{n}", False, False, result, kind="push") if not sr.stage_done(result, f"push-{n}") else None
+            if code is not None:
+                return code
+            current["closed"] = True
+            sr.save(ctx.sdlc_dir, result)
+
+    def close(self):
+        """After the deploy: the card goes to its final status and the thread is told."""
+        ctx = self.ctx
+        result = sr.load(ctx.sdlc_dir)
+        if result is None:
+            raise UsageError(f"{ctx.key} never ran")
+        self.jira(ctx, "done", "Published. Closed by jarvis-sdlc.")
+        result["closed_at"] = sr.now()
+        sr.save(ctx.sdlc_dir, result)
+        self._event(event="closed")
+        self.notify(slack_notify.closed_text(ctx.key, ctx.language, result.get("pr_url")))
+        self.out(f"result=CLOSED key={ctx.key}")
+        return 0
+
+    # -- people ------------------------------------------------------------- #
+
+    def answer(self, text, by=None):
+        result = sr.load(self.ctx.sdlc_dir)
+        if result is None or result.get("status") != sr.NEEDS_INPUT:
+            raise UsageError(f"{self.ctx.key} is not waiting for an answer (status: {result.get('status') if result else 'never ran'})")
+        if not str(text or "").strip():
+            raise UsageError("the answer is empty")
+        question = result.get("question") or {}
+        sr.append_jsonl(self.ctx.sdlc_dir, sr.ANSWERS_FILE, {"stage": result.get("stage"), "question": question.get("text"),
+                                                             "stop": question.get("stop"), "text": str(text).strip(), "by": by})
+        result.update(status=sr.RUNNING, question=None, stop=None, error=None)
+        sr.save(self.ctx.sdlc_dir, result)
+        return result
+
+    def approve(self, approver, reference):
+        ctx = self.ctx
+        result = sr.load(ctx.sdlc_dir)
+        pending = [n for n, seg, _, _ in STAGES if seg == "plan" and not (result and sr.stage_done(result, n))]
+        if pending:
+            raise UsageError(f"the planning of {ctx.key} is not finished (pending: {', '.join(pending)}): there is nothing to approve yet")
+        record = {"key": ctx.key, "approver": str(approver or "").strip(), "reference": str(reference or "").strip(), "at": sr.now()}
+        problems = card_ready.check_approval(ctx.block, record)
+        if problems:
+            for problem in problems:
+                print(f"sdlc_run: {problem}", file=sys.stderr)
+            self.out("result=REFUSED")
+            return 1
+        sr._write_json(os.path.join(ctx.sdlc_dir, sr.APPROVAL_FILE), record)
+        self._event(event="approved", approver=record["approver"], reference=record["reference"])
+        self.jira(ctx, "approved", f"Approved for development by {record['approver']} ({record['reference']}).")
+        self.out(f"result=APPROVED approver={record['approver']}")
+        return 0
+
+
+def _review_context(n, previous):
+    lines = [f"## Review round {n}"]
+    if previous:
+        lines += ["", "The previous round found the items below and the blocking ones were fixed. Check each fix in the new "
+                  "commits, do not reopen what was settled, and report only what is still wrong or new:", "",
+                  "```json", json.dumps(previous.get("findings") or [], ensure_ascii=False, indent=1), "```"]
+    else:
+        lines += ["", "First round: review the whole change of the card's branch."]
+    return "\n".join(lines)
+
+
+def _fix_context(n, blocking):
+    return "\n".join([f"## Findings to fix (review round {n})", "", "Fix every finding below and nothing else:", "",
+                      "```json", json.dumps(blocking, ensure_ascii=False, indent=1), "```"])
+
+
+def _review_comment(entry, levels):
+    """Text of the pull request comment of one review round (plain Markdown, self-contained)."""
+    findings = entry.get("findings") or []
+    lines = [f"### Agent review - round {entry.get('round')}", ""]
+    if not findings:
+        return "\n".join(lines + ["No findings."])
+    lines += [f"{len(findings)} finding(s), {entry.get('blocking', 0)} blocking ({' / '.join(levels)}).", "",
+              "| Level | Where | Finding |", "| --- | --- | --- |"]
+    for f in findings:
+        where = f"`{f.get('file')}`" + (f":{f.get('line')}" if f.get("line") else "")
+        text = (str(f.get("title") or "") + ". " + str(f.get("detail") or "")).replace("|", "\\|").replace("\n", " ")
+        lines.append(f"| {f.get('level')} | {where} | {text.strip()} |")
+    return "\n".join(lines)
+
+
+def _add_usage(total, usage):
+    total = dict(total or {})
+    for name, value in usage.items():
+        if isinstance(value, (int, float)):
+            total[name] = round((total.get(name) or 0) + value, 6)
+    return total
+
+
+def _blocked_comment(result):
+    if result.get("status") == sr.NEEDS_INPUT:
+        return "jarvis-sdlc stopped in the stage " + str(result.get("stage")) + " and needs an answer: " + \
+            str((result.get("question") or {}).get("text") or "")
+    return "jarvis-sdlc stopped in the stage " + str(result.get("stage")) + ": " + str(result.get("error") or "")[:600]
+
+
+# --------------------------------------------------------------------------- #
+# Lock: one orchestrator per card
+# --------------------------------------------------------------------------- #
+
+class CardLock:
+    def __init__(self, sdlc_dir):
+        self.path = os.path.join(sdlc_dir, "run.lock")
+
+    def __enter__(self):
+        os.makedirs(os.path.dirname(self.path), exist_ok=True)
+        try:
+            fd = os.open(self.path, os.O_CREAT | os.O_EXCL | os.O_WRONLY)
+        except FileExistsError:
+            raise UsageError(f"another run of this card is in progress ({self.path}); if it died, remove the file")
+        with os.fdopen(fd, "w") as f:
+            f.write(f"{os.getpid()} {sr.now()}\n")
+        return self
+
+    def __exit__(self, *exc):
+        try:
+            os.remove(self.path)
+        except OSError:
+            pass
+
+
+# --------------------------------------------------------------------------- #
+# CLI
+# --------------------------------------------------------------------------- #
+
+def make_context(args):
+    import jarvis_company
+    import jarvis_paths as jp
+    if not args.company:
+        raise UsageError("--company is required: the credentials and the artifacts are per company")
+    if getattr(args, "config", None):  # one configuration file for this process and for the gates it starts
+        os.environ[jarvis_company.ENV_CONFIG] = os.path.abspath(args.config)
+    try:
+        _, cfg, _ = jarvis_company.load(getattr(args, "config", None))
+        company = jarvis_company.resolve(args.company, getattr(args, "config", None))
+    except jarvis_company.ConfigError as e:
+        raise UsageError(str(e))
+    paths = jp.from_args(args, "sdlc_run")
+    tool = (args.tool or agent_driver.default_tool(cfg)).lower()
+    if tool not in agent_driver.tools():
+        raise UsageError(f"unknown tool: {tool} (use {', '.join(agent_driver.tools())})")
+    ctx = Context(args.key, company["id"], args.root, os.path.join(paths.task(args.key), "sdlc"), cfg=cfg, tool=tool,
+                  language=company["language"], offline=args.offline, artifacts_dir=paths.project_dir)
+    ctx.base_dir = paths.base
+    ctx.guardrails = company.get("guardrails")
+    ctx.artifacts_repo = str(ctx.block.get("artifacts_repo") or "").strip()
+    # The credential locks must be seen by every runner: refs of the artifacts repository when there is one, else files.
+    locks = agent_pool.GitRefLocks(paths.base) if ctx.artifacts_repo and not ctx.offline else \
+        agent_pool.DirLocks(os.path.join(paths.base, ".sdlc-locks"))
+    ctx.pool = agent_pool.Pool(cfg, locks)
+    return ctx
+
+
+def make_notify(ctx):
+    """Sender of the card's messages: never raises; a refused message is recorded as an event."""
+    settings = slack_notify.settings(ctx.block, ctx.company)
+
+    def notify(text):
+        if ctx.offline:
+            return
+        try:
+            slack_notify.send(settings, text, ctx.sdlc_dir)
+            sr.append_jsonl(ctx.sdlc_dir, sr.EVENTS_FILE, {"event": "slack"})
+        except slack_notify.SlackError as e:
+            sr.append_jsonl(ctx.sdlc_dir, sr.EVENTS_FILE, {"event": "slack_error", "error": str(e)[:300]})
+            print(f"sdlc_run: {e}", file=sys.stderr)
+    return notify
+
+
+def make_report(ctx, send=None, conf=None):
+    """Sends the card's result and the tail of its events to the central dashboard. Without `dashboard.url` (and its
+    token) it does nothing. Never raises; after two refusals in a row it stops trying for this execution, so that a
+    dashboard that is down costs a few seconds and not a few seconds per stage."""
+    conf = dashboard_client.settings(ctx.cfg) if conf is None else conf
+    send = send or dashboard_client.post
+    state = {"failures": 0}
+
+    def report():
+        if ctx.offline or state["failures"] >= 2 or not dashboard_client.enabled(conf):
+            return False
+        try:
+            result = sr.load(ctx.sdlc_dir)
+            if result is None:
+                return False
+            approval = ctx.approval() if callable(getattr(ctx, "approval", None)) else None
+            if approval:
+                result = dict(result, approval={k: approval.get(k) for k in ("approver", "reference", "at")})
+            project = os.path.basename(os.path.normpath(ctx.artifacts_dir)) if ctx.artifacts_dir else None
+            events = sr.read_jsonl(ctx.sdlc_dir, sr.EVENTS_FILE)
+            ok = bool(send(conf, "sdlc", dashboard_client.sdlc_payload(ctx.company, ctx.key, result, events, project)))
+        except Exception:  # noqa: BLE001 - the dashboard is never a reason to stop a card
+            ok = False
+        state["failures"] = 0 if ok else state["failures"] + 1
+        return ok
+    return report
+
+
+def push_stats(ctx, runner=subprocess.run):
+    """End of an execution: the flow statistics of the card go to the central dashboard too (the local dashboard of a
+    runner dies with the job). Best effort."""
+    if ctx.offline or not dashboard_client.enabled(dashboard_client.settings(ctx.cfg)):
+        return False
+    try:
+        runner([sys.executable, os.path.join(HERE, "stats_dashboard.py"), "--push-once", "--task", ctx.key],
+               stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, timeout=90)
+        return True
+    except Exception:  # noqa: BLE001
+        return False
+
+
+def record_thread(ctx, env=None):
+    """The planning started in a Slack thread (the bridge sends its address with the request): the card's messages go
+    into that thread. A thread already recorded for the card is kept."""
+    env = os.environ if env is None else env
+    channel, ts = str(env.get("SDLC_THREAD_CHANNEL") or "").strip(), str(env.get("SDLC_THREAD_TS") or "").strip()
+    if not (re.match(r"^[A-Z0-9]{3,20}$", channel) and re.match(r"^[0-9]{6,12}\.[0-9]{1,9}$", ts)):
+        return False
+    if slack_notify.read_thread(ctx.sdlc_dir).get("ts"):
+        return False
+    slack_notify.write_thread(ctx.sdlc_dir, channel, ts)
+    return True
+
+
+def make_comment(ctx):
+    """Comments on the card's pull request: never raises; a refused comment is recorded as an event."""
+    def comment(text):
+        if ctx.offline:
+            return
+        try:
+            outcome = open_pr.comment(ctx.root, ctx.block, ctx.company, text)
+            sr.append_jsonl(ctx.sdlc_dir, sr.EVENTS_FILE, {"event": "pr_comment", "outcome": outcome})
+        except open_pr.PrError as e:
+            sr.append_jsonl(ctx.sdlc_dir, sr.EVENTS_FILE, {"event": "pr_comment_error", "error": str(e)[:300]})
+    return comment
+
+
+def pending_limit(plan_dir):
+    """Keys of the cards that stopped for lack of a credential (the ones a scheduled retry resumes)."""
+    keys = []
+    if os.path.isdir(plan_dir):
+        for name in sorted(os.listdir(plan_dir)):
+            try:
+                result = sr.load(os.path.join(plan_dir, name, "sdlc"))
+            except (OSError, ValueError):
+                continue
+            if result and result.get("limit") and result.get("status") == sr.FAILED:
+                keys.append(result.get("key") or name)
+    return keys
+
+
+def dispatch(orch, args):
+    if args.cmd == "review":
+        return orch.review()
+    if args.cmd == "close":
+        return orch.close()
+    if args.cmd == "plan":
+        return orch.plan(args.start)
+    if args.cmd == "run":
+        issue = None
+        if args.card_file:
+            with open(args.card_file, encoding="utf-8-sig") as f:
+                issue = json.load(f)
+        return orch.run(issue, args.start)
+    if args.cmd == "resume":
+        return orch.resume()
+    if args.cmd == "approve":
+        return orch.approve(args.approver, args.reference)
+    orch.answer(args.text, args.by)
+    if args.no_resume:
+        print("result=ANSWERED")
+        return 0
+    return orch.resume()
+
+
+def main(argv=None):
+    import jarvis_paths as jp
+    p = argparse.ArgumentParser(prog="sdlc_run.py", description="Orchestrator of jarvis-sdlc: one Jira card through the flow, without a terminal.")
+    sub = p.add_subparsers(dest="cmd", required=True)
+
+    def command(name, help_text):
+        s = sub.add_parser(name, help=help_text)
+        s.add_argument("key", help="key of the Jira card (the ID_Task of the feature)")
+        jp.add_arguments(s)
+        s.add_argument("--tool", default=None, help="LLM tool (default: agents.default, else claude)")
+        s.add_argument("--offline", action="store_true", help="does not call Jira (no transition, no comment)")
+        s.add_argument("--config", default=None, help=argparse.SUPPRESS)
+        return s
+
+    for name, text in (("plan", "runs the plan segment (constitution, specify, plan)"),
+                       ("run", "runs the run segment (needs the approval)")):
+        s = command(name, text)
+        s.add_argument("--from", dest="start", default=None, choices=STAGE_NAMES, help="runs again from this stage")
+        if name == "run":
+            s.add_argument("--card-file", default=None, help="card as JSON instead of calling Jira")
+    command("resume", "continues the segment that stopped")
+    command("review", "agent review of the card's pull request, with fix rounds")
+    command("close", "after the deploy: card to its final status and message in the thread")
+    s = command("answer", "records the answer of a person to the pending question")
+    s.add_argument("--text", required=True)
+    s.add_argument("--by", default=None, help="who answered")
+    s.add_argument("--no-resume", action="store_true", help="only records the answer")
+    s = command("approve", "records the OK of an approver")
+    s.add_argument("--approver", required=True)
+    s.add_argument("--reference", required=True, help="link or id of the OK message")
+    s = command("status", "prints the result of the card")
+    s.add_argument("--json", action="store_true")
+    s = sub.add_parser("pending", help="lists the cards that stopped for lack of a credential")
+    jp.add_arguments(s)
+    s.add_argument("--config", default=None, help=argparse.SUPPRESS)
+    args = p.parse_args(argv)
+
+    if args.cmd == "pending":
+        import jarvis_company
+        if args.config:
+            os.environ[jarvis_company.ENV_CONFIG] = os.path.abspath(args.config)
+        for key in pending_limit(jp.from_args(args, "sdlc_run").plan):
+            print(key)
+        return 0
+    try:
+        ctx = make_context(args)
+        syncing = bool(ctx.artifacts_repo) and not ctx.offline
+        if syncing:  # the state of the card is in the artifacts: bring them before reading anything
+            try:
+                artifacts_sync.pull(ctx.artifacts_repo, ctx.base_dir)
+            except artifacts_sync.SyncError as e:
+                print(f"sdlc_run: {e}", file=sys.stderr)
+                print(f"status=FAILED key={ctx.key} stop=artifacts-sync")
+                return 1
+        if args.cmd == "status":
+            result = sr.load(ctx.sdlc_dir)
+            if result is None:
+                print(f"sdlc_run: {ctx.key} never ran", file=sys.stderr)
+                return 2
+            print(json.dumps(result, ensure_ascii=False, indent=2) if args.json else sr.summary_line(result))
+            return sr.exit_code(result)
+        executes = args.cmd in ("plan", "run", "resume", "review", "close") or (args.cmd == "answer" and not args.no_resume)
+        if executes and not ctx.offline:  # every execution owes its start and end message
+            lack = slack_notify.missing(slack_notify.settings(ctx.block, ctx.company))
+            if lack:
+                raise UsageError(f"Slack is not configured for the company '{ctx.company}' (missing {lack}): every execution "
+                                 f"of a card sends its start and end message. Use --offline only for a local test")
+        report = make_report(ctx)
+        orch = Orchestrator(ctx, notify=make_notify(ctx), branch=lambda: open_pr.ensure_branch(ctx.root, ctx.block, ctx.key),
+                            comment=make_comment(ctx), report=report)
+        try:
+            with CardLock(ctx.sdlc_dir):
+                record_thread(ctx)
+                code = dispatch(orch, args)
+        finally:
+            report()
+            if executes:
+                push_stats(ctx)
+            if syncing:
+                try:
+                    artifacts_sync.push(ctx.artifacts_repo, ctx.base_dir, f"jarvis-sdlc: {ctx.key} {args.cmd}")
+                except artifacts_sync.SyncError as e:
+                    print(f"sdlc_run: the artifacts of this execution were NOT published: {e}", file=sys.stderr)
+                    code = None
+        if code is None:
+            print(f"status=FAILED key={ctx.key} stop=artifacts-sync")
+            return 1
+        return code
+    except UsageError as e:
+        print(f"sdlc_run: {e}", file=sys.stderr)
+        return 2
+    except agent_driver.DriverError as e:
+        print(f"sdlc_run: {e}", file=sys.stderr)
+        return 2
+
+if __name__ == "__main__":
+    try:
+        sys.stdout.reconfigure(encoding="utf-8")
+        sys.stderr.reconfigure(encoding="utf-8")
+    except Exception:
+        pass
+    sys.exit(main())

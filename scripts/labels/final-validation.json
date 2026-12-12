@@ -1,0 +1,45 @@
+{
+  "headings": [
+    ["Validação final de", "Final validation of"],
+    ["Pedido e fontes", "Request and sources"],
+    ["Validação de negócio", "Business validation"],
+    ["Entregue sem ter sido pedido", "Delivered without being requested"],
+    ["Rodada", "Round"],
+    ["Correções", "Fixes"],
+    ["Resumo", "Summary"]
+  ],
+  "labels": [
+    ["Rodadas", "Rounds"],
+    ["Verifier reexecutado", "Verifier re-run"],
+    ["Decisão do usuário", "User decision"],
+    ["Pedido do usuário", "User request"],
+    ["Card do Jira", "Jira card"],
+    ["Decisões", "Decisions"],
+    ["Apontamentos", "Findings"]
+  ],
+  "columns": [
+    ["Item pedido", "Requested item"],
+    ["Origem", "Source"],
+    ["Implementação", "Implementation"],
+    ["Teste", "Test"],
+    ["Nível", "Level"],
+    ["Local", "Location"],
+    ["Princípio", "Principle"],
+    ["Resolução", "Resolution"],
+    ["O que mudou", "What changed"]
+  ],
+  "values": [
+    ["APROVADO", "APPROVED"],
+    ["REPROVADO", "REJECTED"],
+    ["Atendido", "Met"],
+    ["Parcial", "Partial"],
+    ["Não atendido", "Not met"],
+    ["Fora do escopo acordado", "Out of the agreed scope"],
+    ["Corrigido", "Fixed"],
+    ["Descartado", "Discarded"]
+  ],
+  "phrases": [
+    ["Nenhum apontamento", "No findings"]
+  ],
+  "keep": ["Approved"]
+}

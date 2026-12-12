@@ -1,0 +1,11 @@
+{
+  "company": "acme",
+  "repository": "acme-org/acme-app",
+  "channel": "C0123456789",
+  "approvers": {
+    "U0AAAAAAAA": "Maria Silva",
+    "U0BBBBBBBB": "John Doe"
+  },
+  "event_type": "jarvis-sdlc",
+  "language": "en"
+}

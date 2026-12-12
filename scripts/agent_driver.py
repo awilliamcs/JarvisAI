@@ -1,0 +1,354 @@
+#!/usr/bin/env python3
+"""
+agent_driver.py - runs one LLM tool headless for jarvis-sdlc, the same way whatever the tool.
+
+The orchestrator (sdlc_run.py) never calls a tool directly: it hands a prompt to `run()` and gets back the same
+record for every tool. What differs between tools lives here, in two tables:
+
+  DRIVERS       how to call the tool (command, fixed arguments, how the prompt goes in, how the model is chosen,
+                how the answer and the usage are read, what a reached limit looks like)
+  CAPABILITIES  what the tool does natively. The orchestrator uses the native feature when it exists and the neutral
+                path when it does not; every neutral path taken is reported in `reduced`, so the result of a card
+                says which features ran in reduced mode.
+
+Claude Code is the reference driver, exercised against the real tool. The Codex and Copilot drivers were written from
+each tool's documentation and are marked `validated: False` until they run against the real tool; what differs in a
+given installation is corrected in the configuration file (`agents.tools.<tool>.command` / `.args`), not here.
+
+Configuration (block `agents` of the usage file; everything optional):
+  agents.default                 tool used when none is given (null = claude)
+  agents.tools.<tool>.command    executable, string or list (null = the driver's default)
+  agents.tools.<tool>.args       extra arguments, replacing the driver's default ones (permissions, tools)
+  agents.tools.<tool>.timeout_s  limit of one run (null = 3600)
+  agents.tools.<tool>.models     {"default": "...", "<role>": "..."}
+
+Usage:
+  python3 <jarvis-root>/scripts/agent_driver.py capabilities [--tool claude] [--json]
+  python3 <jarvis-root>/scripts/agent_driver.py run --prompt-file <file> [--tool claude] [--role default] [--cwd DIR]
+"""
+
+import argparse
+import json
+import os
+import re
+import shutil
+import subprocess
+import sys
+import time
+
+DEFAULT_TOOL = "claude"
+DEFAULT_TIMEOUT = 3600
+
+# Native features the orchestrator knows how to use. False = the neutral path runs instead.
+#   structured_output  the tool enforces a JSON schema on its answer        (neutral: stage.json checked by sdlc_result)
+#   subagents          separate roles inside one session                    (neutral: one process per role)
+#   resume             continue a previous session                          (neutral: fresh session from the files)
+#   usage              the run reports tokens and cost                      (neutral: "not available")
+#   budget             limit of turns / spend enforced by the tool          (neutral: time limit of the stage)
+#   skills             loads Agent Skills (SKILL.md) by itself              (neutral: the prompt cites the files)
+CAPABILITY_NAMES = ("structured_output", "subagents", "resume", "usage", "budget", "skills")
+CAPABILITIES = {
+    "claude": {"structured_output": True, "subagents": True, "resume": True, "usage": True, "budget": True, "skills": True},
+    "codex": {"structured_output": True, "subagents": False, "resume": True, "usage": True, "budget": False, "skills": False},
+    "copilot": {"structured_output": False, "subagents": False, "resume": False, "usage": False, "budget": False, "skills": False},
+}
+
+# What a reached usage limit looks like in the tool's output. Checked only when the run failed.
+LIMIT_PATTERNS = (r"usage limit", r"rate limit", r"limit reached", r"quota", r"\b429\b", r"overloaded", r"premium requests?",
+                  r"ai credits")
+
+DRIVERS = {
+    "claude": {
+        "command": ["claude"],
+        "base_args": ["-p", "--output-format", "json"],
+        # Headless: file edits accepted, tools named explicitly. Isolation is the runner's job (container, scoped
+        # tokens); replace through agents.tools.claude.args when the runner needs another policy.
+        "args": ["--permission-mode", "acceptEdits", "--allowedTools", "Bash,PowerShell,Read,Edit,Write,Glob,Grep,Agent,Skill"],
+        "model_flag": "--model",
+        "credential_env": "CLAUDE_CODE_OAUTH_TOKEN",   # subscription token (agent_pool.py)
+        "api_key_env": "ANTHROPIC_API_KEY",            # takes precedence when both are set: the pool sets only one
+        "dir_flag": "--add-dir",   # directories outside the repository the stage writes to (the artifacts)
+        "prompt": "stdin",
+        "output": "claude-json",
+        "validated": True,
+    },
+    # Built from the tool's documentation (non-interactive mode); not yet exercised against the real tool.
+    "codex": {
+        "command": ["codex", "exec"],
+        "base_args": ["--json", "--skip-git-repo-check"],
+        # `codex exec` is read-only by default: the stages need to write to the workspace. The sandbox of this mode has
+        # no network (Jira, JEV, git push): allow it in agents.tools.codex.args, e.g.
+        # ["--sandbox", "workspace-write", "-c", "sandbox_workspace_write.network_access=true"]. `skills` and `subagents`
+        # stay off in CAPABILITIES: they exist in Codex only where setups/install.py --target codex was run, which the
+        # driver cannot assume on a runner - the neutral path (prompt cites the files, one process per role) always works.
+        "args": ["--sandbox", "workspace-write"],
+        "model_flag": "--model",
+        # Directories outside the workspace (the artifacts): the documentation lists --add-dir as a global flag but not for
+        # `exec`, so they go as the documented configuration key, in one -c override (values parse as TOML).
+        "dirs_config": "sandbox_workspace_write.writable_roots",
+        "tail_args": ["-"],                 # the prompt comes from stdin
+        "credential_env": None,             # the subscription login is a file (auth.json), not a variable
+        "api_key_env": "CODEX_API_KEY",
+        "prompt": "stdin",
+        "output": "codex-jsonl",
+        "validated": False,
+    },
+    # GitHub Copilot CLI, built from its documentation (programmatic mode); not yet exercised against the real tool.
+    "copilot": {
+        "command": ["copilot"],
+        # The prompt is piped (no length limit of a command line); -s leaves only the answer in the output and
+        # --no-ask-user keeps the run from waiting for somebody: a question goes to stage.json, as in every tool.
+        "base_args": ["-s", "--no-ask-user"],
+        # Without an approval flag every tool request is denied in a non-interactive run. Isolation is the runner's job;
+        # narrow it with --allow-tool=... / --deny-tool=... in agents.tools.copilot.args.
+        "args": ["--allow-all-tools"],
+        "model_flag": "--model=",           # a flag ending in "=" is written joined to its value
+        "dir_flag": "--add-dir=",
+        "credential_env": "COPILOT_GITHUB_TOKEN",   # fine-grained token with "Copilot Requests", of the company's account
+        "api_key_env": None,                # there is no API key for this tool: only the tokens of the list
+        "prompt": "stdin",
+        "output": "text",                   # the answer as text; this mode does not report tokens or cost
+        "validated": False,
+    },
+}
+
+
+class DriverError(Exception):
+    pass
+
+
+def tools():
+    return sorted(DRIVERS)
+
+
+def capabilities(tool):
+    if tool not in CAPABILITIES:
+        raise DriverError(f"unknown tool: {tool} (use {', '.join(tools())})")
+    return dict(CAPABILITIES[tool])
+
+
+def agents_block(cfg):
+    block = cfg.get("agents") if isinstance(cfg, dict) else None
+    return block if isinstance(block, dict) else {}
+
+
+def default_tool(cfg=None):
+    return str(agents_block(cfg).get("default") or "").strip().lower() or DEFAULT_TOOL
+
+
+def tool_config(cfg, tool):
+    block = agents_block(cfg).get("tools")
+    entry = block.get(tool) if isinstance(block, dict) else None
+    return entry if isinstance(entry, dict) else {}
+
+
+def _as_list(value):
+    if value is None:
+        return None
+    if isinstance(value, str):
+        return value.split()
+    if isinstance(value, (list, tuple)):
+        return [str(v) for v in value]
+    raise DriverError(f"expected a string or a list, found {type(value).__name__}")
+
+
+def model_for(tcfg, role):
+    models = tcfg.get("models") if isinstance(tcfg.get("models"), dict) else {}
+    return str(models.get(role) or models.get("default") or "").strip() or None
+
+
+def _flag(flag, value):
+    """A flag and its value as the tool writes them: `--flag value`, or `--flag=value` when the flag ends in "="."""
+    return [flag + value] if flag.endswith("=") else [flag, value]
+
+
+def build_command(tool, tcfg=None, role="default", dirs=()):
+    """argv of one headless run of the tool (the prompt goes through stdin).
+
+    dirs: directories outside the working directory the run must be able to write to; passed with the tool's own
+    flag when it has one (a tool without the flag relies on the runner's isolation or on its `args`)."""
+    if tool not in DRIVERS:
+        raise DriverError(f"unknown tool: {tool} (use {', '.join(tools())})")
+    driver, tcfg = DRIVERS[tool], tcfg or {}
+    command = _as_list(tcfg.get("command")) or driver["command"]
+    if not command:
+        raise DriverError(f"tool '{tool}' has no validated driver yet: fill in agents.tools.{tool}.command (the command that "
+                          f"reads the prompt from stdin and runs without asking) in the configuration file")
+    args = _as_list(tcfg.get("args"))
+    argv = list(command) + list(driver["base_args"]) + (args if args is not None else list(driver["args"]))
+    model = model_for(tcfg, role)
+    if model and driver["model_flag"]:
+        argv += _flag(driver["model_flag"], model)
+    if driver.get("dir_flag"):
+        for extra in dirs:
+            argv += _flag(driver["dir_flag"], str(extra))
+    elif driver.get("dirs_config") and dirs:  # one configuration override with every directory (a TOML array)
+        roots = ", ".join(json.dumps(str(d).replace("\\", "/")) for d in dirs)
+        argv += ["-c", f"{driver['dirs_config']}=[{roots}]"]
+    return argv + list(driver.get("tail_args") or [])
+
+
+def resolve_executable(argv):
+    """argv with the executable resolved in PATH (on Windows the tool is usually a .cmd, which CreateProcess needs whole)."""
+    found = shutil.which(argv[0])
+    if not found:
+        raise DriverError(f"executable not found in PATH: {argv[0]}")
+    return [found] + list(argv[1:])
+
+
+def parse_output(kind, stdout):
+    """(text, usage, tool_error, denials) read from the tool's output. usage None = the tool does not report it;
+    denials = actions the tool refused for lack of permission (0 when it does not report them)."""
+    if kind == "codex-jsonl":
+        return _parse_codex(stdout)
+    if kind != "claude-json":
+        return stdout.strip(), None, False, 0
+    try:
+        data = json.loads(stdout)
+    except (json.JSONDecodeError, TypeError):
+        return (stdout or "").strip(), None, False, 0
+    if isinstance(data, list):  # stream of events: the last `result` one carries the answer
+        data = next((d for d in reversed(data) if isinstance(d, dict) and d.get("type") == "result"), {})
+    if not isinstance(data, dict):
+        return (stdout or "").strip(), None, False, 0
+    raw = data.get("usage") if isinstance(data.get("usage"), dict) else {}
+    usage = {
+        "input_tokens": raw.get("input_tokens"),
+        "output_tokens": raw.get("output_tokens"),
+        "cache_read_tokens": raw.get("cache_read_input_tokens"),
+        "cache_write_tokens": raw.get("cache_creation_input_tokens"),
+        "cost_usd": data.get("total_cost_usd"),
+        "turns": data.get("num_turns"),
+    }
+    if all(v is None for v in usage.values()):
+        usage = None
+    denials = data.get("permission_denials")
+    return str(data.get("result") or "").strip(), usage, bool(data.get("is_error")), len(denials) if isinstance(denials, list) else 0
+
+
+def _parse_codex(stdout):
+    """Events of `codex exec --json`, one JSON per line: the last agent message is the answer, the usage of each turn is
+    added up, and a failed turn or an error event marks the run as failed."""
+    text, error, usage, seen = "", False, {"input_tokens": 0, "output_tokens": 0, "cache_read_tokens": 0}, False
+    for line in (stdout or "").splitlines():
+        line = line.strip()
+        if not line.startswith("{"):
+            continue
+        try:
+            event = json.loads(line)
+        except json.JSONDecodeError:
+            continue
+        kind = event.get("type")
+        if kind in ("turn.failed", "error"):
+            error = True
+            detail = event.get("message") or (event.get("error") or {}).get("message") if isinstance(event.get("error"), dict) else event.get("message")
+            text = text or str(detail or "")
+        elif kind == "item.completed":
+            item = event.get("item") if isinstance(event.get("item"), dict) else {}
+            if item.get("type") == "agent_message" and item.get("text"):
+                text = str(item["text"])
+        elif kind == "turn.completed" and isinstance(event.get("usage"), dict):
+            seen = True
+            raw = event["usage"]
+            usage["input_tokens"] += raw.get("input_tokens") or 0
+            usage["output_tokens"] += raw.get("output_tokens") or 0
+            usage["cache_read_tokens"] += raw.get("cached_input_tokens") or 0
+    return (text.strip() or (stdout or "").strip()), (usage if seen else None), error, 0
+
+
+def limit_reached(text):
+    folded = (text or "").lower()
+    return any(re.search(p, folded) for p in LIMIT_PATTERNS)
+
+
+def reduced_features(tool, wanted):
+    """Features of `wanted` the tool does not have natively: they ran through the neutral path."""
+    caps = capabilities(tool)
+    return [name for name in wanted if not caps.get(name)]
+
+
+def run(tool, prompt, cwd=None, cfg=None, role="default", timeout=None, env=None, wanted=(), popen=None, dirs=()):
+    """Runs the tool once with the prompt and returns the same record for every tool:
+
+    {tool, ok, exit, text, usage, limit, timeout, seconds, reduced, denials, command}
+    `ok` = the process ended with 0 and the tool did not report an error. The stage's own outcome is not here: it is
+    in the stage.json the tool wrote and in the gate the orchestrator runs afterwards.
+    """
+    tcfg = tool_config(cfg, tool)
+    argv = build_command(tool, tcfg, role, dirs)
+    if popen is None:
+        argv = resolve_executable(argv)
+    timeout = timeout or tcfg.get("timeout_s") or DEFAULT_TIMEOUT
+    run_env = dict(os.environ if env is None else env)
+    started = time.time()
+    timed_out = False
+    try:
+        proc = (popen or subprocess.run)(argv, input=prompt, capture_output=True, text=True, encoding="utf-8",
+                                         errors="replace", cwd=cwd, env=run_env, timeout=timeout)
+        code, out, err = proc.returncode, proc.stdout or "", proc.stderr or ""
+    except subprocess.TimeoutExpired as e:
+        timed_out, code = True, 124
+        out = e.stdout if isinstance(e.stdout, str) else (e.stdout or b"").decode("utf-8", "replace")
+        err = e.stderr if isinstance(e.stderr, str) else (e.stderr or b"").decode("utf-8", "replace")
+    text, usage, tool_error, denials = parse_output(DRIVERS[tool]["output"], out)
+    ok = code == 0 and not tool_error and not timed_out
+    return {
+        "tool": tool,
+        "ok": ok,
+        "exit": code,
+        "text": text,
+        "stderr": err.strip()[-2000:],
+        "usage": usage,
+        "limit": (not ok) and limit_reached(text + "\n" + err),
+        "timeout": timed_out,
+        "seconds": round(time.time() - started, 1),
+        "reduced": reduced_features(tool, wanted),
+        "denials": denials,
+        "command": argv[0],
+    }
+
+
+def main(argv=None):
+    p = argparse.ArgumentParser(prog="agent_driver.py", description="Runs one LLM tool headless for jarvis-sdlc.")
+    sub = p.add_subparsers(dest="cmd", required=True)
+    c = sub.add_parser("capabilities", help="what each tool does natively")
+    c.add_argument("--tool", default=None)
+    c.add_argument("--json", action="store_true")
+    r = sub.add_parser("run", help="runs the tool once with a prompt file")
+    r.add_argument("--prompt-file", required=True)
+    r.add_argument("--tool", default=None)
+    r.add_argument("--role", default="default")
+    r.add_argument("--cwd", default=None)
+    r.add_argument("--timeout", type=int, default=None)
+    r.add_argument("--config", default=None)
+    args = p.parse_args(argv)
+    try:
+        if args.cmd == "capabilities":
+            names = [args.tool] if args.tool else tools()
+            table = {n: dict(capabilities(n), validated=DRIVERS[n]["validated"]) for n in names}
+            if args.json:
+                print(json.dumps(table, indent=2))
+            else:
+                for name, caps in table.items():
+                    print(name + ": " + " ".join(f"{k}={'yes' if v else 'no'}" for k, v in caps.items()))
+            return 0
+        cfg = {}
+        try:
+            import jarvis_company
+            _, cfg, _ = jarvis_company.load(args.config)
+        except Exception:  # no configuration file: the driver's defaults
+            cfg = {}
+        with open(args.prompt_file, encoding="utf-8-sig") as f:
+            prompt = f.read()
+        result = run(args.tool or default_tool(cfg), prompt, cwd=args.cwd, cfg=cfg, role=args.role, timeout=args.timeout)
+        print(result["text"])
+        print(f"result={'OK' if result['ok'] else 'LIMIT' if result['limit'] else 'TIMEOUT' if result['timeout'] else 'FAIL'}"
+              f" tool={result['tool']} seconds={result['seconds']}", file=sys.stderr)
+        return 0 if result["ok"] else 12 if result["limit"] else 1
+    except DriverError as e:
+        print(f"agent_driver: {e}", file=sys.stderr)
+        return 2
+
+
+if __name__ == "__main__":
+    sys.exit(main())

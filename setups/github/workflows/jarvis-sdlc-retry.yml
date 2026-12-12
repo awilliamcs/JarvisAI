@@ -1,0 +1,88 @@
+# jarvis-sdlc - resumes the cards that stopped because no credential was left (usage limit, or all in use).
+# Installed by setups/github/install.py of Jarvis IA. Turn it off by removing this file or its schedule.
+name: jarvis-sdlc-retry
+
+on:
+  schedule:
+    - cron: "17,47 * * * *"
+  workflow_dispatch:
+
+permissions:
+  contents: write
+  pull-requests: write
+
+concurrency:
+  group: jarvis-sdlc-retry
+  cancel-in-progress: false
+
+jobs:
+  retry:
+    if: ${{ vars.JARVIS_COMPANY != '' }}
+    runs-on: ${{ vars.JARVIS_RUNNER || 'ubuntu-latest' }}
+    timeout-minutes: 350
+    env:
+      SDLC_COMMAND: retry
+      SDLC_TOOL: ${{ vars.JARVIS_TOOL || 'claude' }}
+      SDLC_COMPANY: ${{ vars.JARVIS_COMPANY }}
+      PR_TOKEN: ${{ secrets.JARVIS_PR_TOKEN || github.token }}
+    steps:
+      - name: Code repository
+        uses: actions/checkout@v4
+        with:
+          path: code
+          fetch-depth: 0
+          token: ${{ secrets.JARVIS_PR_TOKEN || github.token }}
+
+      - name: Jarvis IA
+        uses: actions/checkout@v4
+        with:
+          repository: ${{ vars.JARVIS_REPO }}
+          ref: ${{ vars.JARVIS_REF || 'main' }}
+          path: jarvis
+          token: ${{ secrets.JARVIS_REPO_TOKEN || github.token }}
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+
+      - name: LLM tool
+        env:
+          TOOL_INSTALL: ${{ vars.JARVIS_TOOL_INSTALL }}
+        run: |
+          if [ -n "$TOOL_INSTALL" ]; then
+            bash -c "$TOOL_INSTALL"
+          else
+            case "$SDLC_TOOL" in
+              claude) npm install -g @anthropic-ai/claude-code ;;
+              codex) npm install -g @openai/codex ;;
+              copilot) npm install -g @github/copilot ;;
+              *) echo "No install command for '$SDLC_TOOL': set the JARVIS_TOOL_INSTALL variable." >&2; exit 1 ;;
+            esac
+          fi
+
+      - name: Git identity and access to the artifacts repository
+        env:
+          ARTIFACTS_TOKEN: ${{ secrets.JARVIS_PR_TOKEN }}
+        run: |
+          git config --global user.name "${{ vars.JARVIS_GIT_NAME || 'jarvis-sdlc' }}"
+          git config --global user.email "${{ vars.JARVIS_GIT_EMAIL || 'jarvis-sdlc@users.noreply.github.com' }}"
+          if [ -n "$ARTIFACTS_TOKEN" ]; then
+            git config --global url."https://x-access-token:${ARTIFACTS_TOKEN}@github.com/".insteadOf "https://github.com/"
+          fi
+
+      - name: jarvis-sdlc
+        env:
+          SDLC_ROOT: ${{ github.workspace }}/code
+          SDLC_ARTIFACTS_BASE: ${{ runner.temp }}/jarvis-artifacts
+          JARVIS_CONFIG_JSON: ${{ vars.JARVIS_CONFIG_JSON }}
+          JIRA_TOKEN: ${{ secrets.JARVIS_JIRA_TOKEN }}
+          SLACK_TOKEN: ${{ secrets.JARVIS_SLACK_TOKEN }}
+          SLACK_WEBHOOK: ${{ secrets.JARVIS_SLACK_WEBHOOK }}
+          JARVIS_DASHBOARD_TOKEN: ${{ secrets.JARVIS_DASHBOARD_TOKEN }}
+          AGENT_CREDENTIALS: ${{ secrets.JARVIS_AGENT_CREDENTIALS }}
+          AGENT_API_KEY: ${{ secrets.JARVIS_AGENT_API_KEY }}
+        run: python jarvis/scripts/sdlc_ci.py

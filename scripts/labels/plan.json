@@ -1,0 +1,238 @@
+{
+  "headings": [
+    [
+      "Plan de",
+      "Plan for"
+    ],
+    [
+      "Visão Geral da Arquitetura",
+      "Architecture Overview"
+    ],
+    [
+      "Decisões Arquiteturais",
+      "Architectural Decisions"
+    ],
+    [
+      "Análise de Reúso de Código",
+      "Code Reuse Analysis"
+    ],
+    [
+      "Componentes Existentes a Aproveitar",
+      "Existing Components to Leverage"
+    ],
+    [
+      "Pontos de Integração",
+      "Integration Points"
+    ],
+    [
+      "Componentes",
+      "Components"
+    ],
+    [
+      "Cobertura de Requisitos",
+      "Requirements Coverage"
+    ],
+    [
+      "Modelos de Dados",
+      "Data Models"
+    ],
+    [
+      "Contratos de API",
+      "API Contracts"
+    ],
+    [
+      "Dependências",
+      "Dependencies"
+    ],
+    [
+      "Estratégia de Tratamento de Erros",
+      "Error Handling Strategy"
+    ],
+    [
+      "Riscos e Preocupações",
+      "Risks and Concerns"
+    ],
+    [
+      "Revisão Arquitetural",
+      "Architectural Review"
+    ]
+  ],
+  "labels": [
+    [
+      "Propósito",
+      "Purpose"
+    ],
+    [
+      "Localização",
+      "Location"
+    ],
+    [
+      "Dependências",
+      "Dependencies"
+    ],
+    [
+      "Reutiliza",
+      "Reuses"
+    ],
+    [
+      "Restrições",
+      "Constraints"
+    ],
+    [
+      "Relacionamentos",
+      "Relationships"
+    ],
+    [
+      "Impacto no schema",
+      "Schema impact"
+    ],
+    [
+      "Solidez",
+      "Soundness"
+    ],
+    [
+      "Prevenção de riscos",
+      "Risk prevention"
+    ],
+    [
+      "Achados da revisão",
+      "Review findings"
+    ],
+    [
+      "Revisado por",
+      "Reviewed by"
+    ]
+  ],
+  "columns": [
+    [
+      "Decisão",
+      "Decision"
+    ],
+    [
+      "Escolha",
+      "Choice"
+    ],
+    [
+      "Alternativas descartadas",
+      "Discarded alternatives"
+    ],
+    [
+      "Justificativa",
+      "Rationale"
+    ],
+    [
+      "Componente",
+      "Component"
+    ],
+    [
+      "Localização",
+      "Location"
+    ],
+    [
+      "Como Usar",
+      "How to Use"
+    ],
+    [
+      "Sistema",
+      "System"
+    ],
+    [
+      "Método de Integração",
+      "Integration Method"
+    ],
+    [
+      "Requisito",
+      "Requirement"
+    ],
+    [
+      "Componente(s) / Contrato(s)",
+      "Component(s) / Contract(s)"
+    ],
+    [
+      "Operação",
+      "Operation"
+    ],
+    [
+      "Tipo",
+      "Type"
+    ],
+    [
+      "Entrada",
+      "Input"
+    ],
+    [
+      "Saída",
+      "Output"
+    ],
+    [
+      "Erros",
+      "Errors"
+    ],
+    [
+      "Compatibilidade",
+      "Compatibility"
+    ],
+    [
+      "Dependência",
+      "Dependency"
+    ],
+    [
+      "Nova/Existente",
+      "New/Existing"
+    ],
+    [
+      "Permitida no Constitution",
+      "Allowed by the Constitution"
+    ],
+    [
+      "Observação",
+      "Note"
+    ],
+    [
+      "Cenário de Erro",
+      "Error Scenario"
+    ],
+    [
+      "Tratamento",
+      "Handling"
+    ],
+    [
+      "Impacto no Usuário",
+      "User Impact"
+    ],
+    [
+      "Preocupação",
+      "Concern"
+    ],
+    [
+      "Localização (file:line)",
+      "Location (file:line)"
+    ],
+    [
+      "Impacto",
+      "Impact"
+    ],
+    [
+      "Mitigação",
+      "Mitigation"
+    ]
+  ],
+  "values": [
+    [
+      "Emenda aprovada",
+      "Amendment approved"
+    ],
+    [
+      "Nova",
+      "New"
+    ],
+    [
+      "Existente",
+      "Existing"
+    ],
+    [
+      "Nenhuma encontrada",
+      "None found"
+    ]
+  ]
+}

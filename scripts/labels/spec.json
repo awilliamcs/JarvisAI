@@ -1,0 +1,32 @@
+{
+  "headings": [
+    ["Especificação de", "Specification of"],
+    ["Objetivos", "Goals"],
+    ["Casos de Borda", "Edge Cases"],
+    ["Critérios de Sucesso", "Success Criteria"]
+  ],
+  "labels": [
+    ["História de Usuário", "User Story"],
+    ["Por que P1", "Why P1"],
+    ["Por que P2", "Why P2"],
+    ["Por que P3", "Why P3"],
+    ["Teste Independente", "Independent Test"],
+    ["Formato do ID", "ID format"],
+    ["Valores de status", "Status values"],
+    ["Cobertura", "Coverage"]
+  ],
+  "columns": [
+    ["Motivo", "Reason"],
+    ["Premissa / decisão", "Assumption / decision"],
+    ["Confirmado?", "Confirmed?"],
+    ["História", "Story"],
+    ["Fase", "Phase"]
+  ],
+  "keep": [
+    "Pending",
+    "Sim",
+    "Não",
+    "aprovado pelo usuário",
+    "avanço automático autorizado pelo usuário"
+  ]
+}

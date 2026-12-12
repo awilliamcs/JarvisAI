@@ -1,0 +1,1838 @@
+{
+ "statistics.json": {
+  "agents_used": [
+   {
+    "name": "verifier",
+    "runs": 2,
+    "stages": [
+     "execute",
+     "validation"
+    ],
+    "tokens": {
+     "cache_read": 9000,
+     "cache_write": 400,
+     "cache_write_1h": 0,
+     "input": 10,
+     "messages": 2,
+     "output": 900,
+     "total": 10310
+    }
+   },
+   {
+    "name": "business-validator",
+    "runs": 1,
+    "stages": [
+     "validation"
+    ],
+    "tokens": {
+     "cache_read": 0,
+     "cache_write": 0,
+     "cache_write_1h": 0,
+     "input": 0,
+     "messages": 0,
+     "output": 0,
+     "total": 0
+    }
+   },
+   {
+    "name": "feature-code-reviewer",
+    "runs": 1,
+    "stages": [
+     "validation"
+    ],
+    "tokens": {
+     "cache_read": 0,
+     "cache_write": 0,
+     "cache_write_1h": 0,
+     "input": 0,
+     "messages": 0,
+     "output": 0,
+     "total": 0
+    }
+   },
+   {
+    "name": "phase-batch-worker",
+    "runs": 1,
+    "stages": [
+     "execute"
+    ],
+    "tokens": {
+     "cache_read": 6000,
+     "cache_write": 400,
+     "cache_write_1h": 0,
+     "input": 10,
+     "messages": 2,
+     "output": 420,
+     "total": 6830
+    }
+   },
+   {
+    "name": "pull-request-writer",
+    "runs": 1,
+    "stages": [
+     "resume"
+    ],
+    "tokens": {
+     "cache_read": 0,
+     "cache_write": 0,
+     "cache_write_1h": 0,
+     "input": 0,
+     "messages": 0,
+     "output": 0,
+     "total": 0
+    }
+   }
+  ],
+  "aggregate": true,
+  "artifacts": [
+   {
+    "file": "Plan/NN-1234/tasks.md",
+    "group": "Plan",
+    "name": "Tasks",
+    "path": "<tmp>\\artefatos\\meu-servico\\Plan\\NN-1234\\tasks.md",
+    "size": 48,
+    "version": null
+   },
+   {
+    "file": "Resume/NN-1234/statistics.md",
+    "group": "Resume",
+    "name": "Estatísticas",
+    "path": "<tmp>\\artefatos\\meu-servico\\Resume\\NN-1234\\statistics.md",
+    "size": 4400,
+    "version": null
+   },
+   {
+    "file": "Resume/NN-1234/statistics_v1.md",
+    "group": "Resume",
+    "name": "Estatísticas v1",
+    "path": "<tmp>\\artefatos\\meu-servico\\Resume\\NN-1234\\statistics_v1.md",
+    "size": 4122,
+    "version": 1
+   }
+  ],
+  "company": null,
+  "current_stage": null,
+  "current_step": null,
+  "execucoes_count": 1,
+  "execute": {
+   "commits": 4,
+   "done": 3,
+   "gate_log": null,
+   "rework_commits": 1,
+   "tasks_total": 3
+  },
+  "forecast": {
+   "basis": "concluída",
+   "eta": null,
+   "overrun": [],
+   "per_stage": {},
+   "per_step": {},
+   "remaining_s": 0,
+   "samples": 0
+  },
+  "gates": [
+   {
+    "fails": 1,
+    "last_ok": 1790000100.0,
+    "runs": 2,
+    "script": "validate_constitution"
+   },
+   {
+    "fails": 0,
+    "last_ok": 1790001000.0,
+    "runs": 2,
+    "script": "validate_spec"
+   },
+   {
+    "fails": 0,
+    "last_ok": 1790001600.0,
+    "runs": 2,
+    "script": "validate_tasks"
+   },
+   {
+    "fails": 0,
+    "last_ok": 1790003070.0,
+    "runs": 2,
+    "script": "validate_state"
+   },
+   {
+    "fails": 0,
+    "last_ok": 1790003080.0,
+    "runs": 2,
+    "script": "validate_validation"
+   },
+   {
+    "fails": 0,
+    "last_ok": 1790003500.0,
+    "runs": 1,
+    "script": "validate_resume"
+   }
+  ],
+  "generated": "2026-09-21T12:11:40",
+  "generated_ts": 1790003500.0,
+  "hooks_seen": true,
+  "jev": {
+   "actions": {},
+   "agreed": 0,
+   "api_calls": 0,
+   "by_decision": [],
+   "cached": 0,
+   "compared": 0,
+   "cost_usd": 0.0,
+   "events": 0,
+   "input_tokens": 0,
+   "latency_ms_avg": 0,
+   "models": [],
+   "output_tokens": 0
+  },
+  "key": "meu-servico/NN-1234",
+  "leitura": {
+   "available": false,
+   "code_read": {
+    "calls": 0,
+    "tokens": 0
+   },
+   "diff": {
+    "calls": 0,
+    "tokens": 0
+   },
+   "files": 0,
+   "graph": {
+    "calls": 0,
+    "tokens": 0
+   },
+   "navigation": {
+    "calls": 0,
+    "tokens": 0
+   },
+   "rereads": {
+    "calls": 0,
+    "tokens": 0
+   },
+   "search": {
+    "calls": 0,
+    "tokens": 0
+   },
+   "shell": {
+    "calls": 0,
+    "tokens": 0
+   },
+   "top_files": []
+  },
+  "live": {
+   "sid": "11111111-2222-3333-4444-555555555555",
+   "since": "2026-09-21T12:11:40",
+   "since_ts": 1790003500.0,
+   "stage": "resume",
+   "state": "done",
+   "step": "resume"
+  },
+  "model": "claude-teste-principal",
+  "models": [
+   {
+    "cost": null,
+    "name": "claude-teste-principal",
+    "owners": [
+     "phase-batch-worker",
+     "principal"
+    ],
+    "tokens": {
+     "cache_read": 24000,
+     "cache_write": 4000,
+     "cache_write_1h": 0,
+     "input": 100,
+     "messages": 20,
+     "output": 3170,
+     "total": 31270
+    }
+   },
+   {
+    "cost": null,
+    "name": "claude-teste-haiku",
+    "owners": [
+     "verifier"
+    ],
+    "tokens": {
+     "cache_read": 9000,
+     "cache_write": 400,
+     "cache_write_1h": 0,
+     "input": 10,
+     "messages": 2,
+     "output": 900,
+     "total": 10310
+    }
+   }
+  ],
+  "pending_task": false,
+  "pricing": {
+   "as_of": "2026-09-30",
+   "cache_write_basis": "5 min, salvo os tokens que o transcript informa como cache de 1 h",
+   "models": {
+    "claude-teste-haiku": null,
+    "claude-teste-principal": null
+   },
+   "override_file": "<tmp>\\artefatos\\.stats\\llm-prices.json",
+   "source": "https://platform.claude.com/docs/en/about-claude/pricing"
+  },
+  "progress": {
+   "basis": "concluída",
+   "pct": 100,
+   "stages": {}
+  },
+  "project": "meu-servico",
+  "project_dir": "<tmp>\\artefatos\\meu-servico",
+  "prompt": null,
+  "rtk": {
+   "commands": 0,
+   "cost_avoided_usd": 0.0,
+   "final": true,
+   "input_tokens": 0,
+   "output_tokens": 0,
+   "oversized_excluded": 0,
+   "saved_tokens": 0,
+   "savings_pct": 0.0,
+   "state": "desabilitado"
+  },
+  "scope": "Médio",
+  "scope_source": "informado",
+  "profile": "full",
+  "sessions": [
+   {
+    "active_s": 2830.0,
+    "cost_usd": 0,
+    "execucao": 1,
+    "hooks_seen": true,
+    "jev_events": 0,
+    "key": "meu-servico/NN-1234#v1",
+    "last": "2026-09-21T12:11:40",
+    "live": "done",
+    "model": "claude-teste-principal",
+    "path": [
+     "constitution",
+     "specify",
+     "tasks",
+     "execute",
+     "validation",
+     "resume"
+    ],
+    "rtk_saved": null,
+    "sid": "11111111-2222-3333-4444-555555555555",
+    "stage": "resume",
+    "profile": "full",
+    "stages_done": [
+     "constitution",
+     "specify",
+     "tasks",
+     "execute",
+     "validation",
+     "resume"
+    ],
+    "start": "2026-09-21T11:13:20",
+    "status": "concluída",
+    "tokens": 41580,
+    "waiting_s": 670.0
+   }
+  ],
+  "sessions_count": 1,
+  "sid": null,
+  "stages": [
+   {
+    "active_s": 100.0,
+    "cost_usd": 0.0,
+    "end": "2026-09-21T11:15:00",
+    "end_ts": 1790000100.0,
+    "inherited": false,
+    "key": "constitution",
+    "name": "Constitution",
+    "provisional": false,
+    "segments": 1,
+    "start": "2026-09-21T11:13:20",
+    "start_ts": 1790000000.0,
+    "status": "done",
+    "status_label": "Finalizado",
+    "tokens": {
+     "cache_read": 4000,
+     "cache_write": 800,
+     "cache_write_1h": 0,
+     "input": 20,
+     "messages": 4,
+     "output": 550,
+     "total": 5370
+    },
+    "waiting_s": 0.0,
+    "wall_s": 100.0
+   },
+   {
+    "active_s": 570.0,
+    "cost_usd": 0.0,
+    "end": "2026-09-21T11:30:00",
+    "end_ts": 1790001000.0,
+    "inherited": false,
+    "key": "specify",
+    "name": "Specify",
+    "provisional": false,
+    "segments": 1,
+    "start": "2026-09-21T11:20:00",
+    "start_ts": 1790000400.0,
+    "status": "done",
+    "status_label": "Finalizado",
+    "tokens": {
+     "cache_read": 4000,
+     "cache_write": 800,
+     "cache_write_1h": 0,
+     "input": 20,
+     "messages": 4,
+     "output": 1200,
+     "total": 6020
+    },
+    "waiting_s": 30.0,
+    "wall_s": 600.0
+   },
+   {
+    "active_s": 0,
+    "cost_usd": 0.0,
+    "end": null,
+    "end_ts": null,
+    "inherited": false,
+    "key": "plan",
+    "name": "Plan",
+    "provisional": false,
+    "segments": 0,
+    "start": null,
+    "start_ts": null,
+    "status": "skipped",
+    "status_label": "Pulada",
+    "tokens": {
+     "cache_read": 0,
+     "cache_write": 0,
+     "cache_write_1h": 0,
+     "input": 0,
+     "messages": 0,
+     "output": 0,
+     "total": 0
+    },
+    "waiting_s": 0,
+    "wall_s": 0
+   },
+   {
+    "active_s": 300.0,
+    "cost_usd": 0.0,
+    "end": "2026-09-21T11:40:00",
+    "end_ts": 1790001600.0,
+    "inherited": false,
+    "key": "tasks",
+    "name": "Tasks",
+    "provisional": false,
+    "segments": 1,
+    "start": "2026-09-21T11:35:00",
+    "start_ts": 1790001300.0,
+    "status": "done",
+    "status_label": "Finalizado",
+    "tokens": {
+     "cache_read": 2000,
+     "cache_write": 400,
+     "cache_write_1h": 0,
+     "input": 10,
+     "messages": 2,
+     "output": 200,
+     "total": 2610
+    },
+    "waiting_s": 0.0,
+    "wall_s": 300.0
+   },
+   {
+    "active_s": 1350.0,
+    "cost_usd": 0.0,
+    "end": "2026-09-21T12:03:20",
+    "end_ts": 1790003000.0,
+    "inherited": false,
+    "key": "execute",
+    "name": "Execute",
+    "provisional": false,
+    "segments": 1,
+    "start": "2026-09-21T11:40:50",
+    "start_ts": 1790001650.0,
+    "status": "done",
+    "status_label": "Finalizado",
+    "tokens": {
+     "cache_read": 18000,
+     "cache_write": 1400,
+     "cache_write_1h": 0,
+     "input": 35,
+     "messages": 7,
+     "output": 1620,
+     "total": 21055
+    },
+    "verifier": {
+     "active_s": 400.0,
+     "cost_usd": 0.0,
+     "end": "2026-09-21T12:03:20",
+     "end_ts": 1790003000.0,
+     "segments": 1,
+     "start": "2026-09-21T11:56:40",
+     "start_ts": 1790002600.0,
+     "status": "done",
+     "status_label": "Finalizado",
+     "tokens": {
+      "cache_read": 10000,
+      "cache_write": 600,
+      "cache_write_1h": 0,
+      "input": 15,
+      "messages": 3,
+      "output": 1000,
+      "total": 11615
+     },
+     "waiting_s": 0.0
+    },
+    "waiting_s": 0.0,
+    "wall_s": 1350.0
+   },
+   {
+    "active_s": 60.0,
+    "cost_usd": 0.0,
+    "end": "2026-09-21T12:04:40",
+    "end_ts": 1790003080.0,
+    "inherited": false,
+    "key": "validation",
+    "name": "Validation",
+    "provisional": false,
+    "segments": 1,
+    "start": "2026-09-21T12:03:40",
+    "start_ts": 1790003020.0,
+    "status": "done",
+    "status_label": "Finalizado",
+    "tokens": {
+     "cache_read": 4000,
+     "cache_write": 800,
+     "cache_write_1h": 0,
+     "input": 20,
+     "messages": 4,
+     "output": 400,
+     "total": 5220
+    },
+    "waiting_s": 0.0,
+    "wall_s": 60.0
+   },
+   {
+    "active_s": 400.0,
+    "cost_usd": 0.0,
+    "end": "2026-09-21T12:11:40",
+    "end_ts": 1790003500.0,
+    "inherited": false,
+    "key": "resume",
+    "name": "Resume",
+    "provisional": false,
+    "segments": 1,
+    "start": "2026-09-21T12:05:00",
+    "start_ts": 1790003100.0,
+    "status": "done",
+    "status_label": "Finalizado",
+    "tokens": {
+     "cache_read": 1000,
+     "cache_write": 200,
+     "cache_write_1h": 0,
+     "input": 5,
+     "messages": 1,
+     "output": 100,
+     "total": 1305
+    },
+    "waiting_s": 0.0,
+    "wall_s": 400.0
+   }
+  ],
+  "status": "concluída",
+  "steps": [
+   {
+    "active_s": 100.0,
+    "cost_usd": 0.0,
+    "end": "2026-09-21T11:15:00",
+    "end_ts": 1790000100.0,
+    "inherited": false,
+    "key": "constitution",
+    "name": "Constitution",
+    "provisional": false,
+    "segments": 1,
+    "start": "2026-09-21T11:13:20",
+    "start_ts": 1790000000.0,
+    "status": "done",
+    "status_label": "Finalizado",
+    "tokens": {
+     "cache_read": 4000,
+     "cache_write": 800,
+     "cache_write_1h": 0,
+     "input": 20,
+     "messages": 4,
+     "output": 550,
+     "total": 5370
+    },
+    "waiting_s": 0.0,
+    "wall_s": 100.0
+   },
+   {
+    "active_s": 570.0,
+    "cost_usd": 0.0,
+    "end": "2026-09-21T11:30:00",
+    "end_ts": 1790001000.0,
+    "inherited": false,
+    "key": "specify",
+    "name": "Specify",
+    "provisional": false,
+    "segments": 1,
+    "start": "2026-09-21T11:20:00",
+    "start_ts": 1790000400.0,
+    "status": "done",
+    "status_label": "Finalizado",
+    "tokens": {
+     "cache_read": 4000,
+     "cache_write": 800,
+     "cache_write_1h": 0,
+     "input": 20,
+     "messages": 4,
+     "output": 1200,
+     "total": 6020
+    },
+    "waiting_s": 30.0,
+    "wall_s": 600.0
+   },
+   {
+    "active_s": 0,
+    "cost_usd": 0.0,
+    "end": null,
+    "end_ts": null,
+    "inherited": false,
+    "key": "plan",
+    "name": "Plan",
+    "provisional": false,
+    "segments": 0,
+    "start": null,
+    "start_ts": null,
+    "status": "skipped",
+    "status_label": "Pulada",
+    "tokens": {
+     "cache_read": 0,
+     "cache_write": 0,
+     "cache_write_1h": 0,
+     "input": 0,
+     "messages": 0,
+     "output": 0,
+     "total": 0
+    },
+    "waiting_s": 0,
+    "wall_s": 0
+   },
+   {
+    "active_s": 300.0,
+    "cost_usd": 0.0,
+    "end": "2026-09-21T11:40:00",
+    "end_ts": 1790001600.0,
+    "inherited": false,
+    "key": "tasks",
+    "name": "Tasks",
+    "provisional": false,
+    "segments": 1,
+    "start": "2026-09-21T11:35:00",
+    "start_ts": 1790001300.0,
+    "status": "done",
+    "status_label": "Finalizado",
+    "tokens": {
+     "cache_read": 2000,
+     "cache_write": 400,
+     "cache_write_1h": 0,
+     "input": 10,
+     "messages": 2,
+     "output": 200,
+     "total": 2610
+    },
+    "waiting_s": 0.0,
+    "wall_s": 300.0
+   },
+   {
+    "active_s": 950.0,
+    "cost_usd": 0.0,
+    "end": "2026-09-21T11:56:40",
+    "end_ts": 1790002600.0,
+    "inherited": false,
+    "key": "execute",
+    "name": "Execute",
+    "provisional": false,
+    "segments": 1,
+    "start": "2026-09-21T11:40:50",
+    "start_ts": 1790001650.0,
+    "status": "done",
+    "status_label": "Finalizado",
+    "tokens": {
+     "cache_read": 8000,
+     "cache_write": 800,
+     "cache_write_1h": 0,
+     "input": 20,
+     "messages": 4,
+     "output": 620,
+     "total": 9440
+    },
+    "waiting_s": 0.0,
+    "wall_s": 950.0
+   },
+   {
+    "active_s": 400.0,
+    "cost_usd": 0.0,
+    "end": "2026-09-21T12:03:20",
+    "end_ts": 1790003000.0,
+    "inherited": false,
+    "key": "verifier",
+    "name": "Verifier",
+    "provisional": false,
+    "segments": 1,
+    "start": "2026-09-21T11:56:40",
+    "start_ts": 1790002600.0,
+    "status": "done",
+    "status_label": "Finalizado",
+    "tokens": {
+     "cache_read": 10000,
+     "cache_write": 600,
+     "cache_write_1h": 0,
+     "input": 15,
+     "messages": 3,
+     "output": 1000,
+     "total": 11615
+    },
+    "waiting_s": 0.0,
+    "wall_s": 400.0
+   },
+   {
+    "active_s": 60.0,
+    "cost_usd": 0.0,
+    "end": "2026-09-21T12:04:40",
+    "end_ts": 1790003080.0,
+    "inherited": false,
+    "key": "validation",
+    "name": "Validation",
+    "provisional": false,
+    "segments": 1,
+    "start": "2026-09-21T12:03:40",
+    "start_ts": 1790003020.0,
+    "status": "done",
+    "status_label": "Finalizado",
+    "tokens": {
+     "cache_read": 4000,
+     "cache_write": 800,
+     "cache_write_1h": 0,
+     "input": 20,
+     "messages": 4,
+     "output": 400,
+     "total": 5220
+    },
+    "waiting_s": 0.0,
+    "wall_s": 60.0
+   },
+   {
+    "active_s": 400.0,
+    "cost_usd": 0.0,
+    "end": "2026-09-21T12:11:40",
+    "end_ts": 1790003500.0,
+    "inherited": false,
+    "key": "resume",
+    "name": "Resume",
+    "provisional": false,
+    "segments": 1,
+    "start": "2026-09-21T12:05:00",
+    "start_ts": 1790003100.0,
+    "status": "done",
+    "status_label": "Finalizado",
+    "tokens": {
+     "cache_read": 1000,
+     "cache_write": 200,
+     "cache_write_1h": 0,
+     "input": 5,
+     "messages": 1,
+     "output": 100,
+     "total": 1305
+    },
+    "waiting_s": 0.0,
+    "wall_s": 400.0
+   }
+  ],
+  "subagents": [
+   {
+    "description": "Lote 1",
+    "duration_s": 200.0,
+    "id": "aw1",
+    "sid": "11111111-2222-3333-4444-555555555555",
+    "stage": "execute",
+    "start": "2026-09-21T11:46:50",
+    "status": "concluído",
+    "step": "execute",
+    "tokens": {
+     "cache_read": 6000,
+     "cache_write": 400,
+     "cache_write_1h": 0,
+     "input": 10,
+     "messages": 2,
+     "output": 420,
+     "total": 6830
+    },
+    "type": "jarvis:tools:phase-batch-worker"
+   },
+   {
+    "description": null,
+    "duration_s": 300.0,
+    "id": "av1",
+    "sid": "11111111-2222-3333-4444-555555555555",
+    "stage": "execute",
+    "start": "2026-09-21T11:56:40",
+    "status": "concluído",
+    "step": "verifier",
+    "tokens": {
+     "cache_read": 9000,
+     "cache_write": 400,
+     "cache_write_1h": 0,
+     "input": 10,
+     "messages": 2,
+     "output": 900,
+     "total": 10310
+    },
+    "type": "jarvis:tools:verifier"
+   },
+   {
+    "description": null,
+    "duration_s": 0.0,
+    "id": "ab1",
+    "sid": "11111111-2222-3333-4444-555555555555",
+    "stage": "validation",
+    "start": "2026-09-21T12:03:50",
+    "status": "concluído",
+    "step": "validation",
+    "tokens": {
+     "cache_read": 0,
+     "cache_write": 0,
+     "cache_write_1h": 0,
+     "input": 0,
+     "messages": 0,
+     "output": 0,
+     "total": 0
+    },
+    "type": "jarvis:tools:business-validator"
+   },
+   {
+    "description": null,
+    "duration_s": 0.0,
+    "id": "ar1",
+    "sid": "11111111-2222-3333-4444-555555555555",
+    "stage": "validation",
+    "start": "2026-09-21T12:03:51",
+    "status": "concluído",
+    "step": "validation",
+    "tokens": {
+     "cache_read": 0,
+     "cache_write": 0,
+     "cache_write_1h": 0,
+     "input": 0,
+     "messages": 0,
+     "output": 0,
+     "total": 0
+    },
+    "type": "jarvis:tools:feature-code-reviewer"
+   },
+   {
+    "description": null,
+    "duration_s": 0.0,
+    "id": "av2",
+    "sid": "11111111-2222-3333-4444-555555555555",
+    "stage": "validation",
+    "start": "2026-09-21T12:04:20",
+    "status": "concluído",
+    "step": "validation",
+    "tokens": {
+     "cache_read": 0,
+     "cache_write": 0,
+     "cache_write_1h": 0,
+     "input": 0,
+     "messages": 0,
+     "output": 0,
+     "total": 0
+    },
+    "type": "jarvis:tools:verifier"
+   },
+   {
+    "description": null,
+    "duration_s": 0.0,
+    "id": "ap1",
+    "sid": "11111111-2222-3333-4444-555555555555",
+    "stage": "resume",
+    "start": "2026-09-21T12:05:10",
+    "status": "concluído",
+    "step": "resume",
+    "tokens": {
+     "cache_read": 0,
+     "cache_write": 0,
+     "cache_write_1h": 0,
+     "input": 0,
+     "messages": 0,
+     "output": 0,
+     "total": 0
+    },
+    "type": "jarvis:tools:pull-request-writer"
+   }
+  ],
+  "task": "NN-1234",
+  "task_key": "meu-servico/NN-1234",
+  "tokens_available": true,
+  "totals": {
+   "active_s": 2830.0,
+   "between_stages_s": 640.0,
+   "cost": {
+    "cache_read_usd": 0,
+    "cache_write_1h_tokens": 0,
+    "cache_write_usd": 0,
+    "input_usd": 0,
+    "output_usd": 0,
+    "priced_tokens": 0,
+    "total_usd": 0,
+    "unknown_models": [
+     "claude-teste-haiku",
+     "claude-teste-principal"
+    ],
+    "unpriced_tokens": 41580
+   },
+   "ended": "2026-09-21T12:11:40",
+   "ended_reason": "concluída",
+   "ended_ts": 1790003500.0,
+   "last_activity": "2026-09-21T12:11:40",
+   "last_activity_ts": 1790003500.0,
+   "started": "2026-09-21T11:13:20",
+   "started_ts": 1790000000.0,
+   "tokens": {
+    "cache_read": 33000,
+    "cache_write": 4400,
+    "cache_write_1h": 0,
+    "input": 110,
+    "messages": 22,
+    "output": 4070,
+    "total": 41580
+   },
+   "waiting_s": 670.0,
+   "wall_s": 3500.0
+  },
+  "version": 4
+ },
+ "statistics.md": "---\ntask: NN-1234\nprojeto: meu-servico\natualizado_em: 2026-09-21T12:11:40\nstatus: concluída\nsessoes: 1\njarvis: <versão>\n---\n\n# Estatísticas - NN-1234\n\n> Gerado por `scripts/stats.py` a partir dos hooks e do transcript da sessão. Não edite à mão: o estado canônico fica em `statistics.json`, ao lado deste arquivo.\n\n**Status:** concluída (concluída) · **Etapa atual:** - · **Escopo:** Médio (informado) · **Perfil:** Completo · **Progresso:** 100% do processo (concluída)\n\n**Tempo ativo:** 47m10s · **Aguardando o usuário:** 11m10s (entre etapas: 10m40s) · **Início:** 2026-09-21T11:13:20\n\n**Tokens:** 41.6k - entrada 110 · saída 4.1k · cache lido 33k · cache gravado 4.4k (22 respostas)\n**Fim:** 2026-09-21T12:11:40 (concluída) · **Modelo:** claude-teste-principal (+ claude-teste-haiku) · **Agentes:** verifier ×2, business-validator ×1, feature-code-reviewer ×1, phase-batch-worker ×1, pull-request-writer ×1\n\n**Execuções:** 1 - visão agregada da feature (todas as execuções da skill neste ID_Task); cada execução N tem o seu `statistics_vN.md`, ao lado deste arquivo, e o painel mostra uma execução por vez (tabela no fim).\n\n## Etapas\n\n| Etapa | Status | Início | Fim | Ativo | Aguardando | Tokens (entrada / saída / cache) | Previsão restante |\n| ----- | ------ | ------ | --- | ----- | ---------- | -------------------------------- | ----------------- |\n| Constitution | ✅ concluída | 11:13 | 11:15 | 1m40s | 0s | 20 / 550 / 4.8k | - |\n| Specify | ✅ concluída | 11:20 | 11:30 | 9m30s | 30s | 20 / 1.2k / 4.8k | - |\n| Plan | ⏭ pulada | - | - | - | - | - | - |\n| Tasks | ✅ concluída | 11:35 | 11:40 | 5m00s | 0s | 10 / 200 / 2.4k | - |\n| Execute | ✅ concluída | 11:40 | 12:03 | 22m30s | 0s | 35 / 1.6k / 19.4k | - |\n| Validation | ✅ concluída | 12:03 | 12:04 | 1m00s | 0s | 20 / 400 / 4.8k | - |\n| Resume | ✅ concluída | 12:05 | 12:11 | 6m40s | 0s | 5 / 100 / 1.2k | - |\n\n## Execute\n\n- Tarefas: 3/3 concluídas (commits)\n- Retrabalho: 1 commit(s) depois do Verifier (correções do Verifier e da Validation)\n- Verifier (passo de encerramento do Execute): ✅ concluída - 11:56 → 12:03 · 6m40s ativo · 11.6k tokens\n\n## Subagentes\n\n| Agente | Etapa | Status | Início | Duração | Tokens |\n| ------ | ----- | ------ | ------ | ------- | ------ |\n| phase-batch-worker | Execute | concluído | 11:46 | 3m20s | 6.8k |\n| verifier | Execute | concluído | 11:56 | 5m00s | 10.3k |\n| business-validator | Validation | concluído | 12:03 | 0s | 0 |\n| feature-code-reviewer | Validation | concluído | 12:03 | 0s | 0 |\n| verifier | Validation | concluído | 12:04 | 0s | 0 |\n| pull-request-writer | Resume | concluído | 12:05 | 0s | 0 |\n\n## Gates\n\n| Script | Execuções | Falhas |\n| ------ | --------- | ------ |\n| `validate_constitution.py` | 2 | 1 |\n| `validate_spec.py` | 2 | 0 |\n| `validate_tasks.py` | 2 | 0 |\n| `validate_state.py` | 2 | 0 |\n| `validate_validation.py` | 2 | 0 |\n| `validate_resume.py` | 1 | 0 |\n\n## Prompt inicial\n\nNão registrado (gravado automaticamente quando a execução da skill abre).\n\n## Prompt Final (resumo da skill)\n\nNão registrado (a skill grava o resumo com `stats.py prompt` no início do fluxo).\n\n## Artefatos\n\n| Artefato | Grupo | Arquivo | Atualizado |\n| -------- | ----- | ------- | ---------- |\n| Tasks | Plan | [Plan/NN-1234/tasks.md](Plan/NN-1234/tasks.md) | <hora do arquivo> |\n| Estatísticas | Resume | [Resume/NN-1234/statistics.md](Resume/NN-1234/statistics.md) | <hora do arquivo> |\n| Estatísticas v1 | Resume | [Resume/NN-1234/statistics_v1.md](Resume/NN-1234/statistics_v1.md) | <hora do arquivo> |\n\n## JEV (TypeSafe)\n\nNenhuma decisão assistida pelo JEV nesta feature (JEV desabilitado para a empresa, ou não acionado).\n\n## Leitura de código\n\nSem leitura de código registrada (transcript indisponível).\n\n## RTK\n\nRTK desabilitado na configuração (`rtk.enabled`): sem economia a medir.\n\n## Execuções\n\n| Execução | Sessão | Início | Última atividade | Estado | Ativo | Tokens | Etapas concluídas nela |\n| -------- | ------ | ------ | ---------------- | ------ | ----- | ------ | ---------------------- |\n| v1 | `11111111` | 2026-09-21T11:13:20 | 2026-09-21T12:11:40 | concluída | 47m10s | 41.6k | Constitution, Specify, Tasks, Execute, Validation, Resume |\n",
+ "statistics_v1.json": {
+  "agents_used": [
+   {
+    "name": "verifier",
+    "runs": 2,
+    "stages": [
+     "execute",
+     "validation"
+    ],
+    "tokens": {
+     "cache_read": 9000,
+     "cache_write": 400,
+     "cache_write_1h": 0,
+     "input": 10,
+     "messages": 2,
+     "output": 900,
+     "total": 10310
+    }
+   },
+   {
+    "name": "business-validator",
+    "runs": 1,
+    "stages": [
+     "validation"
+    ],
+    "tokens": {
+     "cache_read": 0,
+     "cache_write": 0,
+     "cache_write_1h": 0,
+     "input": 0,
+     "messages": 0,
+     "output": 0,
+     "total": 0
+    }
+   },
+   {
+    "name": "feature-code-reviewer",
+    "runs": 1,
+    "stages": [
+     "validation"
+    ],
+    "tokens": {
+     "cache_read": 0,
+     "cache_write": 0,
+     "cache_write_1h": 0,
+     "input": 0,
+     "messages": 0,
+     "output": 0,
+     "total": 0
+    }
+   },
+   {
+    "name": "phase-batch-worker",
+    "runs": 1,
+    "stages": [
+     "execute"
+    ],
+    "tokens": {
+     "cache_read": 6000,
+     "cache_write": 400,
+     "cache_write_1h": 0,
+     "input": 10,
+     "messages": 2,
+     "output": 420,
+     "total": 6830
+    }
+   },
+   {
+    "name": "pull-request-writer",
+    "runs": 1,
+    "stages": [
+     "resume"
+    ],
+    "tokens": {
+     "cache_read": 0,
+     "cache_write": 0,
+     "cache_write_1h": 0,
+     "input": 0,
+     "messages": 0,
+     "output": 0,
+     "total": 0
+    }
+   }
+  ],
+  "aggregate": false,
+  "artifacts": [
+   {
+    "file": "Plan/NN-1234/tasks.md",
+    "group": "Plan",
+    "name": "Tasks",
+    "path": "<tmp>\\artefatos\\meu-servico\\Plan\\NN-1234\\tasks.md",
+    "size": 48,
+    "version": null
+   },
+   {
+    "file": "Resume/NN-1234/statistics.md",
+    "group": "Resume",
+    "name": "Estatísticas",
+    "path": "<tmp>\\artefatos\\meu-servico\\Resume\\NN-1234\\statistics.md",
+    "size": 4400,
+    "version": null
+   },
+   {
+    "file": "Resume/NN-1234/statistics_v1.md",
+    "group": "Resume",
+    "name": "Estatísticas v1",
+    "path": "<tmp>\\artefatos\\meu-servico\\Resume\\NN-1234\\statistics_v1.md",
+    "size": 4235,
+    "version": 1
+   }
+  ],
+  "company": null,
+  "current_stage": null,
+  "current_step": null,
+  "ex": "11111111-2222-3333-4444-555555555555#1",
+  "execucao": 1,
+  "execute": {
+   "commits": 4,
+   "done": 3,
+   "gate_log": null,
+   "rework_commits": 1,
+   "tasks": [
+    {
+     "boxes": 0,
+     "checked": 0,
+     "id": "T1",
+     "phase": null,
+     "spec": "",
+     "status": "pending",
+     "status_label": "Na fila",
+     "title": "a"
+    },
+    {
+     "boxes": 0,
+     "checked": 0,
+     "id": "T2",
+     "phase": null,
+     "spec": "",
+     "status": "pending",
+     "status_label": "Na fila",
+     "title": "b"
+    },
+    {
+     "boxes": 0,
+     "checked": 0,
+     "id": "T3",
+     "phase": null,
+     "spec": "",
+     "status": "pending",
+     "status_label": "Na fila",
+     "title": "c"
+    }
+   ],
+   "tasks_total": 3
+  },
+  "forecast": {
+   "basis": "concluída",
+   "eta": null,
+   "overrun": [],
+   "per_stage": {},
+   "per_step": {},
+   "remaining_s": 0,
+   "samples": 0
+  },
+  "gates": [
+   {
+    "fails": 1,
+    "last_ok": 1790000100.0,
+    "runs": 2,
+    "script": "validate_constitution"
+   },
+   {
+    "fails": 0,
+    "last_ok": 1790001000.0,
+    "runs": 2,
+    "script": "validate_spec"
+   },
+   {
+    "fails": 0,
+    "last_ok": 1790001600.0,
+    "runs": 2,
+    "script": "validate_tasks"
+   },
+   {
+    "fails": 0,
+    "last_ok": 1790003070.0,
+    "runs": 2,
+    "script": "validate_state"
+   },
+   {
+    "fails": 0,
+    "last_ok": 1790003080.0,
+    "runs": 2,
+    "script": "validate_validation"
+   },
+   {
+    "fails": 0,
+    "last_ok": 1790003500.0,
+    "runs": 1,
+    "script": "validate_resume"
+   }
+  ],
+  "generated": "2026-09-21T12:11:40",
+  "generated_ts": 1790003500.0,
+  "hooks_seen": true,
+  "jev": {
+   "actions": {},
+   "agreed": 0,
+   "api_calls": 0,
+   "by_decision": [],
+   "cached": 0,
+   "compared": 0,
+   "cost_usd": 0.0,
+   "events": 0,
+   "input_tokens": 0,
+   "latency_ms_avg": 0,
+   "models": [],
+   "output_tokens": 0
+  },
+  "key": "meu-servico/NN-1234#v1",
+  "leitura": {
+   "available": false,
+   "code_read": {
+    "calls": 0,
+    "tokens": 0
+   },
+   "diff": {
+    "calls": 0,
+    "tokens": 0
+   },
+   "files": 0,
+   "graph": {
+    "calls": 0,
+    "tokens": 0
+   },
+   "navigation": {
+    "calls": 0,
+    "tokens": 0
+   },
+   "rereads": {
+    "calls": 0,
+    "tokens": 0
+   },
+   "search": {
+    "calls": 0,
+    "tokens": 0
+   },
+   "shell": {
+    "calls": 0,
+    "tokens": 0
+   },
+   "top_files": []
+  },
+  "live": {
+   "since": "2026-09-21T12:11:40",
+   "stage": "resume",
+   "state": "done",
+   "step": "resume",
+   "subagents_running": 4
+  },
+  "model": "claude-teste-principal",
+  "models": [
+   {
+    "cost": null,
+    "name": "claude-teste-principal",
+    "owners": [
+     "phase-batch-worker",
+     "principal"
+    ],
+    "tokens": {
+     "cache_read": 24000,
+     "cache_write": 4000,
+     "cache_write_1h": 0,
+     "input": 100,
+     "messages": 20,
+     "output": 3170,
+     "total": 31270
+    }
+   },
+   {
+    "cost": null,
+    "name": "claude-teste-haiku",
+    "owners": [
+     "verifier"
+    ],
+    "tokens": {
+     "cache_read": 9000,
+     "cache_write": 400,
+     "cache_write_1h": 0,
+     "input": 10,
+     "messages": 2,
+     "output": 900,
+     "total": 10310
+    }
+   }
+  ],
+  "path": [
+   "constitution",
+   "specify",
+   "tasks",
+   "execute",
+   "validation",
+   "resume"
+  ],
+  "pending_task": false,
+  "pricing": {
+   "as_of": "2026-09-30",
+   "cache_write_basis": "5 min, salvo os tokens que o transcript informa como cache de 1 h",
+   "models": {
+    "claude-teste-haiku": null,
+    "claude-teste-principal": null
+   },
+   "override_file": "<tmp>\\artefatos\\.stats\\llm-prices.json",
+   "source": "https://platform.claude.com/docs/en/about-claude/pricing"
+  },
+  "progress": {
+   "basis": "concluída",
+   "pct": 100,
+   "stages": {}
+  },
+  "project": "meu-servico",
+  "project_dir": "<tmp>\\artefatos\\meu-servico",
+  "prompt": null,
+  "rtk": {
+   "commands": 0,
+   "cost_avoided_usd": 0.0,
+   "final": true,
+   "input_tokens": 0,
+   "output_tokens": 0,
+   "oversized_excluded": 0,
+   "saved_tokens": 0,
+   "savings_pct": 0.0,
+   "state": "desabilitado"
+  },
+  "scope": "Médio",
+  "scope_source": "informado",
+  "profile": "full",
+  "sessions": [
+   {
+    "last": "2026-09-21T12:11:40",
+    "sid": "11111111-2222-3333-4444-555555555555",
+    "start": "2026-09-21T11:13:20"
+   }
+  ],
+  "sid": "11111111-2222-3333-4444-555555555555",
+  "stages": [
+   {
+    "active_s": 100.0,
+    "cost_usd": 0.0,
+    "end": "2026-09-21T11:15:00",
+    "end_ts": 1790000100.0,
+    "inherited": false,
+    "key": "constitution",
+    "name": "Constitution",
+    "provisional": false,
+    "segments": 1,
+    "start": "2026-09-21T11:13:20",
+    "start_ts": 1790000000.0,
+    "status": "done",
+    "status_label": "Finalizado",
+    "tokens": {
+     "cache_read": 4000,
+     "cache_write": 800,
+     "cache_write_1h": 0,
+     "input": 20,
+     "messages": 4,
+     "output": 550,
+     "total": 5370
+    },
+    "waiting_s": 0.0,
+    "wall_s": 100.0
+   },
+   {
+    "active_s": 570.0,
+    "cost_usd": 0.0,
+    "end": "2026-09-21T11:30:00",
+    "end_ts": 1790001000.0,
+    "inherited": false,
+    "key": "specify",
+    "name": "Specify",
+    "provisional": false,
+    "segments": 1,
+    "start": "2026-09-21T11:20:00",
+    "start_ts": 1790000400.0,
+    "status": "done",
+    "status_label": "Finalizado",
+    "tokens": {
+     "cache_read": 4000,
+     "cache_write": 800,
+     "cache_write_1h": 0,
+     "input": 20,
+     "messages": 4,
+     "output": 1200,
+     "total": 6020
+    },
+    "waiting_s": 30.0,
+    "wall_s": 600.0
+   },
+   {
+    "active_s": 0,
+    "cost_usd": 0.0,
+    "end": null,
+    "end_ts": null,
+    "inherited": false,
+    "key": "plan",
+    "name": "Plan",
+    "provisional": false,
+    "segments": 0,
+    "start": null,
+    "start_ts": null,
+    "status": "skipped",
+    "status_label": "Pulada",
+    "tokens": {
+     "cache_read": 0,
+     "cache_write": 0,
+     "cache_write_1h": 0,
+     "input": 0,
+     "messages": 0,
+     "output": 0,
+     "total": 0
+    },
+    "waiting_s": 0,
+    "wall_s": 0
+   },
+   {
+    "active_s": 300.0,
+    "cost_usd": 0.0,
+    "end": "2026-09-21T11:40:00",
+    "end_ts": 1790001600.0,
+    "inherited": false,
+    "key": "tasks",
+    "name": "Tasks",
+    "provisional": false,
+    "segments": 1,
+    "start": "2026-09-21T11:35:00",
+    "start_ts": 1790001300.0,
+    "status": "done",
+    "status_label": "Finalizado",
+    "tokens": {
+     "cache_read": 2000,
+     "cache_write": 400,
+     "cache_write_1h": 0,
+     "input": 10,
+     "messages": 2,
+     "output": 200,
+     "total": 2610
+    },
+    "waiting_s": 0.0,
+    "wall_s": 300.0
+   },
+   {
+    "active_s": 1350.0,
+    "cost_usd": 0.0,
+    "end": "2026-09-21T12:03:20",
+    "end_ts": 1790003000.0,
+    "inherited": false,
+    "key": "execute",
+    "name": "Execute",
+    "provisional": false,
+    "segments": 1,
+    "start": "2026-09-21T11:40:50",
+    "start_ts": 1790001650.0,
+    "status": "done",
+    "status_label": "Finalizado",
+    "tokens": {
+     "cache_read": 18000,
+     "cache_write": 1400,
+     "cache_write_1h": 0,
+     "input": 35,
+     "messages": 7,
+     "output": 1620,
+     "total": 21055
+    },
+    "verifier": {
+     "active_s": 400.0,
+     "cost_usd": 0.0,
+     "end": "2026-09-21T12:03:20",
+     "end_ts": 1790003000.0,
+     "segments": 1,
+     "start": "2026-09-21T11:56:40",
+     "start_ts": 1790002600.0,
+     "status": "done",
+     "status_label": "Finalizado",
+     "tokens": {
+      "cache_read": 10000,
+      "cache_write": 600,
+      "cache_write_1h": 0,
+      "input": 15,
+      "messages": 3,
+      "output": 1000,
+      "total": 11615
+     },
+     "waiting_s": 0.0
+    },
+    "waiting_s": 0.0,
+    "wall_s": 1350.0
+   },
+   {
+    "active_s": 60.0,
+    "cost_usd": 0.0,
+    "end": "2026-09-21T12:04:40",
+    "end_ts": 1790003080.0,
+    "inherited": false,
+    "key": "validation",
+    "name": "Validation",
+    "provisional": false,
+    "segments": 1,
+    "start": "2026-09-21T12:03:40",
+    "start_ts": 1790003020.0,
+    "status": "done",
+    "status_label": "Finalizado",
+    "tokens": {
+     "cache_read": 4000,
+     "cache_write": 800,
+     "cache_write_1h": 0,
+     "input": 20,
+     "messages": 4,
+     "output": 400,
+     "total": 5220
+    },
+    "waiting_s": 0.0,
+    "wall_s": 60.0
+   },
+   {
+    "active_s": 400.0,
+    "cost_usd": 0.0,
+    "end": "2026-09-21T12:11:40",
+    "end_ts": 1790003500.0,
+    "inherited": false,
+    "key": "resume",
+    "name": "Resume",
+    "provisional": false,
+    "segments": 1,
+    "start": "2026-09-21T12:05:00",
+    "start_ts": 1790003100.0,
+    "status": "done",
+    "status_label": "Finalizado",
+    "tokens": {
+     "cache_read": 1000,
+     "cache_write": 200,
+     "cache_write_1h": 0,
+     "input": 5,
+     "messages": 1,
+     "output": 100,
+     "total": 1305
+    },
+    "waiting_s": 0.0,
+    "wall_s": 400.0
+   }
+  ],
+  "status": "concluída",
+  "steps": [
+   {
+    "active_s": 100.0,
+    "cost_usd": 0.0,
+    "end": "2026-09-21T11:15:00",
+    "end_ts": 1790000100.0,
+    "inherited": false,
+    "key": "constitution",
+    "name": "Constitution",
+    "provisional": false,
+    "segments": 1,
+    "start": "2026-09-21T11:13:20",
+    "start_ts": 1790000000.0,
+    "status": "done",
+    "status_label": "Finalizado",
+    "tokens": {
+     "cache_read": 4000,
+     "cache_write": 800,
+     "cache_write_1h": 0,
+     "input": 20,
+     "messages": 4,
+     "output": 550,
+     "total": 5370
+    },
+    "waiting_s": 0.0,
+    "wall_s": 100.0
+   },
+   {
+    "active_s": 570.0,
+    "cost_usd": 0.0,
+    "end": "2026-09-21T11:30:00",
+    "end_ts": 1790001000.0,
+    "inherited": false,
+    "key": "specify",
+    "name": "Specify",
+    "provisional": false,
+    "segments": 1,
+    "start": "2026-09-21T11:20:00",
+    "start_ts": 1790000400.0,
+    "status": "done",
+    "status_label": "Finalizado",
+    "tokens": {
+     "cache_read": 4000,
+     "cache_write": 800,
+     "cache_write_1h": 0,
+     "input": 20,
+     "messages": 4,
+     "output": 1200,
+     "total": 6020
+    },
+    "waiting_s": 30.0,
+    "wall_s": 600.0
+   },
+   {
+    "active_s": 0,
+    "cost_usd": 0.0,
+    "end": null,
+    "end_ts": null,
+    "inherited": false,
+    "key": "plan",
+    "name": "Plan",
+    "provisional": false,
+    "segments": 0,
+    "start": null,
+    "start_ts": null,
+    "status": "skipped",
+    "status_label": "Pulada",
+    "tokens": {
+     "cache_read": 0,
+     "cache_write": 0,
+     "cache_write_1h": 0,
+     "input": 0,
+     "messages": 0,
+     "output": 0,
+     "total": 0
+    },
+    "waiting_s": 0,
+    "wall_s": 0
+   },
+   {
+    "active_s": 300.0,
+    "cost_usd": 0.0,
+    "end": "2026-09-21T11:40:00",
+    "end_ts": 1790001600.0,
+    "inherited": false,
+    "key": "tasks",
+    "name": "Tasks",
+    "provisional": false,
+    "segments": 1,
+    "start": "2026-09-21T11:35:00",
+    "start_ts": 1790001300.0,
+    "status": "done",
+    "status_label": "Finalizado",
+    "tokens": {
+     "cache_read": 2000,
+     "cache_write": 400,
+     "cache_write_1h": 0,
+     "input": 10,
+     "messages": 2,
+     "output": 200,
+     "total": 2610
+    },
+    "waiting_s": 0.0,
+    "wall_s": 300.0
+   },
+   {
+    "active_s": 950.0,
+    "cost_usd": 0.0,
+    "end": "2026-09-21T11:56:40",
+    "end_ts": 1790002600.0,
+    "inherited": false,
+    "key": "execute",
+    "name": "Execute",
+    "provisional": false,
+    "segments": 1,
+    "start": "2026-09-21T11:40:50",
+    "start_ts": 1790001650.0,
+    "status": "done",
+    "status_label": "Finalizado",
+    "tokens": {
+     "cache_read": 8000,
+     "cache_write": 800,
+     "cache_write_1h": 0,
+     "input": 20,
+     "messages": 4,
+     "output": 620,
+     "total": 9440
+    },
+    "waiting_s": 0.0,
+    "wall_s": 950.0
+   },
+   {
+    "active_s": 400.0,
+    "cost_usd": 0.0,
+    "end": "2026-09-21T12:03:20",
+    "end_ts": 1790003000.0,
+    "inherited": false,
+    "key": "verifier",
+    "name": "Verifier",
+    "provisional": false,
+    "segments": 1,
+    "start": "2026-09-21T11:56:40",
+    "start_ts": 1790002600.0,
+    "status": "done",
+    "status_label": "Finalizado",
+    "tokens": {
+     "cache_read": 10000,
+     "cache_write": 600,
+     "cache_write_1h": 0,
+     "input": 15,
+     "messages": 3,
+     "output": 1000,
+     "total": 11615
+    },
+    "waiting_s": 0.0,
+    "wall_s": 400.0
+   },
+   {
+    "active_s": 60.0,
+    "cost_usd": 0.0,
+    "end": "2026-09-21T12:04:40",
+    "end_ts": 1790003080.0,
+    "inherited": false,
+    "key": "validation",
+    "name": "Validation",
+    "provisional": false,
+    "segments": 1,
+    "start": "2026-09-21T12:03:40",
+    "start_ts": 1790003020.0,
+    "status": "done",
+    "status_label": "Finalizado",
+    "tokens": {
+     "cache_read": 4000,
+     "cache_write": 800,
+     "cache_write_1h": 0,
+     "input": 20,
+     "messages": 4,
+     "output": 400,
+     "total": 5220
+    },
+    "waiting_s": 0.0,
+    "wall_s": 60.0
+   },
+   {
+    "active_s": 400.0,
+    "cost_usd": 0.0,
+    "end": "2026-09-21T12:11:40",
+    "end_ts": 1790003500.0,
+    "inherited": false,
+    "key": "resume",
+    "name": "Resume",
+    "provisional": false,
+    "segments": 1,
+    "start": "2026-09-21T12:05:00",
+    "start_ts": 1790003100.0,
+    "status": "done",
+    "status_label": "Finalizado",
+    "tokens": {
+     "cache_read": 1000,
+     "cache_write": 200,
+     "cache_write_1h": 0,
+     "input": 5,
+     "messages": 1,
+     "output": 100,
+     "total": 1305
+    },
+    "waiting_s": 0.0,
+    "wall_s": 400.0
+   }
+  ],
+  "subagents": [
+   {
+    "description": "Lote 1",
+    "duration_s": 200.0,
+    "id": "aw1",
+    "stage": "execute",
+    "start": "2026-09-21T11:46:50",
+    "status": "concluído",
+    "step": "execute",
+    "tokens": {
+     "cache_read": 6000,
+     "cache_write": 400,
+     "cache_write_1h": 0,
+     "input": 10,
+     "messages": 2,
+     "output": 420,
+     "total": 6830
+    },
+    "type": "jarvis:tools:phase-batch-worker"
+   },
+   {
+    "description": null,
+    "duration_s": 300.0,
+    "id": "av1",
+    "stage": "execute",
+    "start": "2026-09-21T11:56:40",
+    "status": "concluído",
+    "step": "verifier",
+    "tokens": {
+     "cache_read": 9000,
+     "cache_write": 400,
+     "cache_write_1h": 0,
+     "input": 10,
+     "messages": 2,
+     "output": 900,
+     "total": 10310
+    },
+    "type": "jarvis:tools:verifier"
+   },
+   {
+    "description": null,
+    "duration_s": 0.0,
+    "id": "ab1",
+    "stage": "validation",
+    "start": "2026-09-21T12:03:50",
+    "status": "concluído",
+    "step": "validation",
+    "tokens": {
+     "cache_read": 0,
+     "cache_write": 0,
+     "cache_write_1h": 0,
+     "input": 0,
+     "messages": 0,
+     "output": 0,
+     "total": 0
+    },
+    "type": "jarvis:tools:business-validator"
+   },
+   {
+    "description": null,
+    "duration_s": 0.0,
+    "id": "ar1",
+    "stage": "validation",
+    "start": "2026-09-21T12:03:51",
+    "status": "concluído",
+    "step": "validation",
+    "tokens": {
+     "cache_read": 0,
+     "cache_write": 0,
+     "cache_write_1h": 0,
+     "input": 0,
+     "messages": 0,
+     "output": 0,
+     "total": 0
+    },
+    "type": "jarvis:tools:feature-code-reviewer"
+   },
+   {
+    "description": null,
+    "duration_s": 0.0,
+    "id": "av2",
+    "stage": "validation",
+    "start": "2026-09-21T12:04:20",
+    "status": "concluído",
+    "step": "validation",
+    "tokens": {
+     "cache_read": 0,
+     "cache_write": 0,
+     "cache_write_1h": 0,
+     "input": 0,
+     "messages": 0,
+     "output": 0,
+     "total": 0
+    },
+    "type": "jarvis:tools:verifier"
+   },
+   {
+    "description": null,
+    "duration_s": 0.0,
+    "id": "ap1",
+    "stage": "resume",
+    "start": "2026-09-21T12:05:10",
+    "status": "concluído",
+    "step": "resume",
+    "tokens": {
+     "cache_read": 0,
+     "cache_write": 0,
+     "cache_write_1h": 0,
+     "input": 0,
+     "messages": 0,
+     "output": 0,
+     "total": 0
+    },
+    "type": "jarvis:tools:pull-request-writer"
+   }
+  ],
+  "superseded_by": null,
+  "task": "NN-1234",
+  "task_key": "meu-servico/NN-1234",
+  "tokens_available": true,
+  "totals": {
+   "active_s": 2830.0,
+   "between_stages_s": 640.0,
+   "cost": {
+    "cache_read_usd": 0,
+    "cache_write_1h_tokens": 0,
+    "cache_write_usd": 0,
+    "input_usd": 0,
+    "output_usd": 0,
+    "priced_tokens": 0,
+    "total_usd": 0,
+    "unknown_models": [
+     "claude-teste-principal",
+     "claude-teste-haiku"
+    ],
+    "unpriced_tokens": 41580
+   },
+   "ended": "2026-09-21T12:11:40",
+   "ended_reason": "concluída",
+   "ended_ts": 1790003500.0,
+   "last_activity": "2026-09-21T12:11:40",
+   "last_activity_ts": 1790003500.0,
+   "started": "2026-09-21T11:13:20",
+   "started_ts": 1790000000.0,
+   "tokens": {
+    "cache_read": 33000,
+    "cache_write": 4400,
+    "cache_write_1h": 0,
+    "input": 110,
+    "messages": 22,
+    "output": 4070,
+    "total": 41580
+   },
+   "waiting_s": 670.0,
+   "wall_s": 3500.0
+  },
+  "version": 4
+ },
+ "statistics_v1.md": "---\ntask: NN-1234\nprojeto: meu-servico\natualizado_em: 2026-09-21T12:11:40\nstatus: concluída\nsessoes: 1\njarvis: <versão>\n---\n\n# Estatísticas - NN-1234 · execução v1\n\n> Gerado por `scripts/stats.py` a partir dos hooks e do transcript da sessão. Não edite à mão: o estado canônico fica em `statistics.json`, ao lado deste arquivo.\n\n**Status:** concluída (concluída) · **Etapa atual:** - · **Escopo:** Médio (informado) · **Perfil:** Completo · **Progresso:** 100% do processo (concluída)\n\n**Tempo ativo:** 47m10s · **Aguardando o usuário:** 11m10s (entre etapas: 10m40s) · **Início:** 2026-09-21T11:13:20\n\n**Tokens:** 41.6k - entrada 110 · saída 4.1k · cache lido 33k · cache gravado 4.4k (22 respostas)\n**Fim:** 2026-09-21T12:11:40 (concluída) · **Modelo:** claude-teste-principal (+ claude-teste-haiku) · **Agentes:** verifier ×2, business-validator ×1, feature-code-reviewer ×1, phase-batch-worker ×1, pull-request-writer ×1\n\n**Execução:** v1 - uma invocação da skill; o agregado de todas as execuções está em `statistics.md`.\n\n## Etapas\n\n| Etapa | Status | Início | Fim | Ativo | Aguardando | Tokens (entrada / saída / cache) | Previsão restante |\n| ----- | ------ | ------ | --- | ----- | ---------- | -------------------------------- | ----------------- |\n| Constitution | ✅ concluída | 11:13 | 11:15 | 1m40s | 0s | 20 / 550 / 4.8k | - |\n| Specify | ✅ concluída | 11:20 | 11:30 | 9m30s | 30s | 20 / 1.2k / 4.8k | - |\n| Plan | ⏭ pulada | - | - | - | - | - | - |\n| Tasks | ✅ concluída | 11:35 | 11:40 | 5m00s | 0s | 10 / 200 / 2.4k | - |\n| Execute | ✅ concluída | 11:40 | 12:03 | 22m30s | 0s | 35 / 1.6k / 19.4k | - |\n| Validation | ✅ concluída | 12:03 | 12:04 | 1m00s | 0s | 20 / 400 / 4.8k | - |\n| Resume | ✅ concluída | 12:05 | 12:11 | 6m40s | 0s | 5 / 100 / 1.2k | - |\n\n## Execute\n\n- Tarefas: 3/3 concluídas (commits)\n- Retrabalho: 1 commit(s) depois do Verifier (correções do Verifier e da Validation)\n- Verifier (passo de encerramento do Execute): ✅ concluída - 11:56 → 12:03 · 6m40s ativo · 11.6k tokens\n\n## Subagentes\n\n| Agente | Etapa | Status | Início | Duração | Tokens |\n| ------ | ----- | ------ | ------ | ------- | ------ |\n| phase-batch-worker | Execute | concluído | 11:46 | 3m20s | 6.8k |\n| verifier | Execute | concluído | 11:56 | 5m00s | 10.3k |\n| business-validator | Validation | concluído | 12:03 | 0s | 0 |\n| feature-code-reviewer | Validation | concluído | 12:03 | 0s | 0 |\n| verifier | Validation | concluído | 12:04 | 0s | 0 |\n| pull-request-writer | Resume | concluído | 12:05 | 0s | 0 |\n\n## Gates\n\n| Script | Execuções | Falhas |\n| ------ | --------- | ------ |\n| `validate_constitution.py` | 2 | 1 |\n| `validate_spec.py` | 2 | 0 |\n| `validate_tasks.py` | 2 | 0 |\n| `validate_state.py` | 2 | 0 |\n| `validate_validation.py` | 2 | 0 |\n| `validate_resume.py` | 1 | 0 |\n\n## Prompt inicial\n\nNão registrado (gravado automaticamente quando a execução da skill abre).\n\n## Prompt Final (resumo da skill)\n\nNão registrado (a skill grava o resumo com `stats.py prompt` no início do fluxo).\n\n## Artefatos\n\n| Artefato | Grupo | Arquivo | Atualizado |\n| -------- | ----- | ------- | ---------- |\n| Tasks | Plan | [Plan/NN-1234/tasks.md](Plan/NN-1234/tasks.md) | <hora do arquivo> |\n| Estatísticas | Resume | [Resume/NN-1234/statistics.md](Resume/NN-1234/statistics.md) | <hora do arquivo> |\n| Estatísticas v1 | Resume | [Resume/NN-1234/statistics_v1.md](Resume/NN-1234/statistics_v1.md) | <hora do arquivo> |\n\n## JEV (TypeSafe)\n\nNenhuma decisão assistida pelo JEV nesta feature (JEV desabilitado para a empresa, ou não acionado).\n\n## Leitura de código\n\nSem leitura de código registrada (transcript indisponível).\n\n## RTK\n\nRTK desabilitado na configuração (`rtk.enabled`): sem economia a medir.\n\n## Execuções\n\n| Execução | Sessão | Início | Última atividade | Estado | Ativo | Tokens | Etapas concluídas nela |\n| -------- | ------ | ------ | ---------------- | ------ | ----- | ------ | ---------------------- |\n| - | `11111111` | 2026-09-21T11:13:20 | 2026-09-21T12:11:40 | - | - | n/d | - |\n"
+}

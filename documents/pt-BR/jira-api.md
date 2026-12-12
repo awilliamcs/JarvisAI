@@ -1,0 +1,141 @@
+# Acesso ao Jira (API REST com e-mail + token, por empresa)
+
+<p align="center"><a href="../../README.pt-BR.md">← README</a> · <a href="../jira-api.md">English</a> · <b>Português</b></p>
+
+Referência compartilhada pelos agentes `jira-history` (somente leitura) e `jira-story` (leitura e escrita). Descreve como conectar no Jira Cloud sem o MCP da Atlassian, usando as credenciais **da empresa** escolhida no primeiro passo do fluxo.
+
+**Índice**
+
+<!-- toc -->
+
+- [Por que "por empresa"](#por-que-por-empresa)
+- [Configuração (uma vez por máquina)](#configuração-uma-vez-por-máquina)
+- [Ordem de acesso para os agentes](#ordem-de-acesso-para-os-agentes)
+- [Cliente `jira.ps1`](#cliente-jiraps1)
+- [Sem PowerShell: `curl`](#sem-powershell-curl)
+- [Regras de escrita](#regras-de-escrita)
+
+<!-- /toc -->
+
+## Por que "por empresa"
+
+O Jarvis IA é usado em projetos de empresas diferentes, e cada uma tem o seu Jira (URL, conta e token). Por isso as credenciais ficam no bloco `companies[]` do arquivo de configuração, uma entrada por empresa, e todo acesso informa qual empresa usar. A skill `jarvis-dev` pergunta a empresa no primeiro passo de cada sessão (`scripts/jarvis_company.py list`) e repassa o id aos agentes.
+
+## Configuração (uma vez por máquina)
+
+O caminho recomendado é o setup unificado, `python setups/setup.py`: ele completa e testa o Jira de cada empresa listada no arquivo de uso (`<install.project_dir>/jarvis.config.json` (ex.: `C:\Users\voce\source\IA\jarvis.config.json`); veja [setup.md](setup.md)) (ou de uma só, com `--company <id>`), e grava a variável `JARVIS_CONFIG` apontando para o arquivo usado.
+
+| Comando | O que faz |
+| --- | --- |
+| `python setups/setup.py` | Completa todas as empresas do arquivo |
+| `python setups/setup.py --company acme --jira-base-url acme --jira-email voce@acme.com` | Uma empresa (cria se não existir); token digitado sem eco |
+| `python setups/setup.py --company acme --company-name "Grupo Acme" --company-group Acme` | Nome e subdiretório dos artefatos |
+| `python setups/setup.py --show` | Empresas e origem de cada token (mascarado) |
+| `python setups/setup.py --enable jira --company globex` | Reabilita o Jira de uma empresa (sem --company: todas) |
+| `python setups/setup.py --remove jira [--company <id>]` | Apaga tokens e credenciais (de todas, ou de uma) |
+
+Formato de cada empresa no arquivo:
+
+```json
+{
+  "id": "acme",
+  "name": "Grupo Acme",
+  "group": "Acme",
+  "jira": {
+    "base_url": "https://acme.atlassian.net",
+    "email": "voce@acme.com",
+    "token": "",
+    "store_token": true
+  }
+}
+```
+
+- `id`: identificador curto, em minúsculas (é o `--company <id>` dos scripts e o `-Company <id>` do `jira.ps1`).
+- `group` (opcional): subdiretório dos artefatos da empresa no diretório padrão (`artifacts.dir`) (`<base>/Acme/<Projeto>`).
+- `store_token: true` guarda o token no arquivo (texto puro); `false` guarda-o só na variável de ambiente `JIRA_API_TOKEN_<ID>` (`<ID>` = id em maiúsculas, com o que não for letra ou número trocado por `_`; ex.: `JIRA_API_TOKEN_ACME`).
+- O token é criado em <https://id.atlassian.com/manage-profile/security/api-tokens>. O setup testa as credenciais em `/rest/api/3/myself` antes de gravar.
+- **Reinicie o terminal e o editor** (VS Code / Claude Code) depois do setup. Processos já abertos não enxergam variáveis novas.
+
+Onde os scripts procuram o arquivo, nesta ordem: `--config`/`-Config`, variável `JARVIS_CONFIG` (o arquivo de uso), `~/.jarvis/config.json`.
+
+## Ordem de acesso para os agentes
+
+1. **MCP da Atlassian**, se estiver disponível e autenticado na sessão.
+2. **API REST com as credenciais da empresa**, pelo cliente `jira.ps1 -Company <id>` (preferido) ou por `curl`.
+3. **Conteúdo colado pelo usuário**, quando nenhum dos dois funcionar.
+
+**Verificar a empresa e as credenciais, sem expor o token:**
+
+| Comando | O que faz |
+| --- | --- |
+| `python3 <jarvis-root>/scripts/jarvis_company.py list` | Empresas, origem do token, sugestão |
+| `python3 <jarvis-root>/scripts/jarvis_company.py resolve acme` | Confirma uma empresa (id, nome ou número) |
+| `pwsh -NoProfile -File "<jarvis-root>/setups/jira/jira.ps1" config -Company acme` | O que o cliente usaria (token mascarado) |
+
+`<skill-dir>` é o diretório da skill `jarvis-dev`. Empresa sem token → o usuário ainda não rodou o setup para ela ou não reiniciou o editor: diga isso e indique `python setups/setup.py --company <id>`. **Nunca imprima, registre ou grave o valor do token** (nem nos artefatos do Jarvis em `$JARVIS_ARTIFACTS_DIR`, nem em comandos exibidos ao usuário), e nunca use as credenciais de outra empresa.
+
+## Cliente `jira.ps1`
+
+Local: `<jarvis-root>/setups/jira/jira.ps1`, onde `<jarvis-root>` é a pasta que contém `agents/`, `documents/` e `setups/`:
+
+- no repositório do Jarvis IA: a raiz do repositório;
+- instalado no projeto: `<projeto>/.claude/` ou `<projeto>/.github/`;
+- instalado no usuário: `~/.claude/` ou `~/.copilot/`.
+
+Todo comando aceita `-Company <id>` (ou a variável `JARVIS_COMPANY`). Sem ele, o cliente usa a única empresa configurada; com várias, sai com código 2 pedindo `-Company`. A saída é JSON em UTF-8. Descrições e comentários (Atlassian Document Format) viram texto na leitura, e o texto enviado é convertido em ADF na escrita (títulos `#`, listas `-`/`1.`, blocos de código). Use `pwsh` quando existir; senão, `powershell -ExecutionPolicy Bypass`.
+
+| Comando | Uso | Tipo |
+| ------- | --- | ---- |
+| `config` | Empresa, URL, e-mail e origem do token que seriam usados (token mascarado); não acessa a rede | leitura |
+| `myself` | Testa a conexão e mostra o usuário autenticado e a empresa | leitura |
+| `get <CHAVE>` | Card normalizado: resumo, tipo, status, prioridade, responsável, pai, labels, descrição, critérios de aceite, subtarefas, vínculos, anexos, comentários e campos customizados preenchidos. Aceita URL do card no lugar da chave. `-Raw` devolve o JSON bruto da API | leitura |
+| `comments <CHAVE>` | Todos os comentários (paginado) | leitura |
+| `search -Jql "<jql>" [-Max 50]` | Busca issues | leitura |
+| `transitions <CHAVE>` | Transições de status disponíveis | leitura |
+| `comment <CHAVE> -Body "<texto>"` ou `-BodyFile <arquivo>` | Adiciona um comentário | **escrita** |
+| `transition <CHAVE> -To "<transição, status ou id>"` | Muda o status | **escrita** |
+| `create -Project <P> -Type Story -Summary "<título>" [-Description/-DescriptionFile] [-Labels a,b] [-Parent <CHAVE>]` | Cria uma issue | **escrita** |
+| `update <CHAVE> [-Summary] [-Description/-DescriptionFile] [-Labels a,b] [-Parent] [-FieldsJson '{...}']` | Atualiza campos | **escrita** |
+
+```bash
+pwsh -NoProfile -File "<jarvis-root>/setups/jira/jira.ps1" get NN-1234 -Company acme
+pwsh -NoProfile -File "<jarvis-root>/setups/jira/jira.ps1" comment NN-1234 -BodyFile /tmp/comentario.md -Company acme
+```
+
+Códigos de saída: `0` ok, `1` erro da API (a mensagem traz o status HTTP e o motivo: 401 credencial, 403 permissão, 404 card inexistente ou sem acesso), `2` erro de uso, empresa não informada/não encontrada ou Jira incompleto para a empresa.
+
+**Textos longos** (descrição, comentário): grave num arquivo temporário e passe `-BodyFile` / `-DescriptionFile`, em vez de montar a string na linha de comando.
+
+## Sem PowerShell: `curl`
+
+Carregue as variáveis da empresa na sessão do shell (o comando imprime o token: use-o só dentro do `eval`, nunca exiba a saída) e chame a API:
+
+```bash
+eval "$(python3 <jarvis-root>/scripts/jarvis_company.py env acme)"        # JIRA_BASE_URL, JIRA_EMAIL, JIRA_API_TOKEN da empresa
+
+curl -sS -u "$JIRA_EMAIL:$JIRA_API_TOKEN" -H "Accept: application/json" \
+  "$JIRA_BASE_URL/rest/api/3/issue/NN-1234?expand=names&fields=*all"
+
+curl -sS -u "$JIRA_EMAIL:$JIRA_API_TOKEN" -H "Content-Type: application/json" -X POST \
+  "$JIRA_BASE_URL/rest/api/3/issue/NN-1234/comment" \
+  -d '{"body":{"type":"doc","version":1,"content":[{"type":"paragraph","content":[{"type":"text","text":"Comentário"}]}]}}'
+```
+
+No PowerShell sem o cliente: `python3 <jarvis-root>/scripts/jarvis_company.py env acme --shell ps | Invoke-Expression`.
+
+| Operação | Endpoint (API v3) |
+| -------- | ----------------- |
+| Usuário autenticado | `GET /rest/api/3/myself` |
+| Card | `GET /rest/api/3/issue/{chave}?expand=names&fields=*all` |
+| Comentários | `GET /rest/api/3/issue/{chave}/comment` · `POST` com `{"body": <ADF>}` |
+| Busca | `POST /rest/api/3/search/jql` com `{"jql": "...", "maxResults": 50, "fields": [...]}` |
+| Transições | `GET` / `POST /rest/api/3/issue/{chave}/transitions` com `{"transition": {"id": "21"}}` |
+| Criar / atualizar | `POST /rest/api/3/issue` · `PUT /rest/api/3/issue/{chave}` com `{"fields": {...}}` |
+
+Na API v3, descrição e comentários usam Atlassian Document Format (JSON), e não texto puro. Os critérios de aceite costumam ficar num campo customizado (`customfield_NNNNN`). Com `expand=names`, a resposta traz o nome legível de cada campo.
+
+## Regras de escrita
+
+- Escrever no Jira (comentar, criar, atualizar, mudar status) é uma ação visível para o time. Só faça com pedido explícito do usuário para aquela ação e mostre o conteúdo antes de enviar.
+- `jira-history` nunca escreve no Jira.
+- Escreva sempre no Jira da empresa escolhida; um card que não existe nela (404) não é motivo para tentar outra empresa - pergunte ao usuário.

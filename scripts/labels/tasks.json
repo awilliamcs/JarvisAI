@@ -1,0 +1,82 @@
+{
+  "headings": [
+    [
+      "Protocolo de Execução (OBRIGATÓRIO -- não pule)",
+      "Execution Protocol (MANDATORY -- do not skip)"
+    ],
+    [
+      "Protocolo de Execução",
+      "Execution Protocol"
+    ],
+    [
+      "Ideias adiadas",
+      "Deferred ideas"
+    ]
+  ],
+  "labels": [
+    [
+      "Aprovado por",
+      "Approved by"
+    ],
+    [
+      "Modo de avanço",
+      "Advance mode"
+    ],
+    [
+      "Execução",
+      "Execution"
+    ],
+    [
+      "Desvio da spec",
+      "Spec deviation"
+    ],
+    [
+      "Agente",
+      "Agent"
+    ],
+    [
+      "Perfil",
+      "Profile"
+    ],
+    [
+      "Segurança",
+      "Security"
+    ]
+  ],
+  "values": [
+    [
+      "lotes",
+      "batches"
+    ],
+    [
+      "confirmado",
+      "confirmed"
+    ],
+    [
+      "automático",
+      "automatic"
+    ],
+    [
+      "compacto",
+      "quick"
+    ],
+    [
+      "completo",
+      "full"
+    ]
+  ],
+  "keep": [
+    "Aprovado",
+    "Pendente",
+    "Rascunho",
+    "Pequeno",
+    "Médio",
+    "Grande",
+    "Complexo",
+    "Alto",
+    "Baixo",
+    "Crítico",
+    "Sim",
+    "Não"
+  ]
+}

@@ -1,0 +1,48 @@
+{
+  "headings": [
+    ["Estilo arquitetural e padrões", "Architectural style and patterns"],
+    ["Componentes e responsabilidades", "Components and responsibilities"],
+    ["Estrutura de pastas e camadas", "Folder structure and layers"],
+    ["Integrações externas e contratos", "External integrations and contracts"],
+    ["Arquitetura de dados", "Data architecture"],
+    ["Requisitos não funcionais", "Non-functional requirements"],
+    ["Ambientes e CI/CD", "Environments and CI/CD"],
+    ["Execução local", "Local execution"],
+    ["Decisões arquiteturais", "Architectural decisions"],
+    ["Dependências permitidas e proibidas", "Allowed and forbidden dependencies"],
+    ["Permitidas", "Allowed"],
+    ["Proibidas", "Forbidden"],
+    ["Histórico de alterações", "Change history"]
+  ],
+  "labels": [
+    ["Fora do mapa", "Off the map"]
+  ],
+  "columns": [
+    ["Camada", "Layer"],
+    ["Tecnologia", "Technology"],
+    ["Versão", "Version"],
+    ["Origem", "Source"],
+    ["Decisão", "Decision"],
+    ["Justificativa", "Rationale"],
+    ["Componente", "Component"],
+    ["Responsabilidade", "Responsibility"],
+    ["Não faz", "Does not do"],
+    ["Sistema", "System"],
+    ["Direção", "Direction"],
+    ["Protocolo / contrato", "Protocol / contract"],
+    ["Autenticação", "Authentication"],
+    ["Falha tratada como", "Failure handled as"],
+    ["Atributo", "Attribute"],
+    ["Meta", "Target"],
+    ["Como é medido", "How it is measured"],
+    ["Ambiente", "Environment"],
+    ["Propósito", "Purpose"],
+    ["Como", "How"],
+    ["Título", "Title"],
+    ["Data", "Date"],
+    ["Dependência", "Dependency"],
+    ["Uso", "Use"],
+    ["Motivo", "Reason"],
+    ["Alternativa", "Alternative"]
+  ]
+}

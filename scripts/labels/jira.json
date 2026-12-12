@@ -1,0 +1,42 @@
+{
+  "keys": [
+    ["chave", "key"]
+  ],
+  "headings": [
+    ["Metadados", "Metadata"],
+    ["Resumo", "Summary"],
+    ["Descrição do card", "Card description"],
+    ["Critérios de aceite", "Acceptance criteria"],
+    ["Informações do prompt", "Prompt information"],
+    ["Enriquecimento pelo código", "Code enrichment"],
+    ["Arquivos e componentes relacionados", "Related files and components"],
+    ["Padrões existentes", "Existing patterns"],
+    ["Riscos técnicos", "Technical risks"],
+    ["Dependências e vínculos", "Dependencies and links"],
+    ["Lacunas e dúvidas", "Gaps and questions"],
+    ["Histórico de coleta", "Collection history"]
+  ],
+  "columns": [
+    ["Campo", "Field"],
+    ["Valor", "Value"]
+  ],
+  "values": [
+    ["Chave", "Key"],
+    ["Tipo", "Type"],
+    ["Prioridade", "Priority"],
+    ["Responsável", "Assignee"],
+    ["Épico / Pai", "Epic / Parent"],
+    ["Empresa", "Company"],
+    ["Origem do card", "Card source"],
+    ["Código-fonte", "Source code"],
+    ["Coletado em", "Collected on"],
+    ["Analisado", "Analyzed"],
+    ["Sem acesso", "No access"],
+    ["Não informado", "Not provided"],
+    ["colado pelo usuário", "pasted by the user"]
+  ],
+  "keep": [
+    "Approved", "Pending", "Draft", "Small", "Medium", "Large", "Complex", "High", "Low", "Critical", "Yes", "No",
+    "N/A because"
+  ]
+}

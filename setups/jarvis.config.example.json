@@ -1,0 +1,87 @@
+{
+  "install": {
+    "enabled": null,
+    "target": null,
+    "scope": null,
+    "project_dir": null,
+    "mode": null,
+    "codex_hooks": null
+  },
+  "artifacts": {
+    "enabled": null,
+    "dir": null,
+    "projects_root": null
+  },
+  "stats": {
+    "dir": null
+  },
+  "language": null,
+  "docs": {
+    "dir": null,
+    "repo_copy": {
+      "enabled": null,
+      "path": null
+    }
+  },
+  "rtk": {
+    "enabled": null,
+    "exclude": [
+      "git diff",
+      "git show"
+    ],
+    "skip_permission_modes": null
+  },
+  "jev": {
+    "enabled": null,
+    "api_key": null,
+    "store_key": null,
+    "model": null,
+    "shadow": null,
+    "base_url": null,
+    "timeout_s": null,
+    "thresholds": {}
+  },
+  "agents": {
+    "default": null,
+    "order": null,
+    "wait_s": null,
+    "cooldown_s": null,
+    "tools": {
+      "claude": {
+        "command": null,
+        "args": null,
+        "credentials": null,
+        "api_key": null,
+        "credential_env": null,
+        "api_key_env": null,
+        "timeout_s": null,
+        "models": {}
+      },
+      "codex": {
+        "command": null,
+        "args": null,
+        "credentials": null,
+        "api_key": null,
+        "credential_env": null,
+        "api_key_env": null,
+        "timeout_s": null,
+        "models": {}
+      },
+      "copilot": {
+        "command": null,
+        "args": null,
+        "credentials": null,
+        "api_key": null,
+        "credential_env": null,
+        "api_key_env": null,
+        "timeout_s": null,
+        "models": {}
+      }
+    }
+  },
+  "dashboard": {
+    "url": null,
+    "token": null
+  },
+  "companies": []
+}

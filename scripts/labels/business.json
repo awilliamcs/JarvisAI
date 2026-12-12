@@ -1,0 +1,37 @@
+{
+  "headings": [
+    ["Visão do produto", "Product vision"],
+    ["Objetivos e métricas de sucesso", "Goals and success metrics"],
+    ["Perfis de usuários e permissões", "User profiles and permissions"],
+    ["Escopo", "Scope"],
+    ["Dentro do escopo", "In scope"],
+    ["Fora do escopo", "Out of scope"],
+    ["Regras de negócio", "Business rules"],
+    ["Glossário do domínio", "Domain glossary"],
+    ["Restrições regulatórias e de compliance", "Regulatory and compliance constraints"],
+    ["Histórico de alterações", "Change history"]
+  ],
+  "labels": [
+    ["Problema", "Problem"],
+    ["Público", "Audience"],
+    ["Proposta de valor", "Value proposition"]
+  ],
+  "columns": [
+    ["Objetivo", "Goal"],
+    ["Métrica", "Metric"],
+    ["Meta", "Target"],
+    ["Prazo", "Deadline"],
+    ["Perfil", "Profile"],
+    ["Descrição", "Description"],
+    ["Pode", "Can"],
+    ["Não pode", "Cannot"],
+    ["Regra", "Rule"],
+    ["Origem", "Source"],
+    ["Termo", "Term"],
+    ["Definição", "Definition"],
+    ["Nome no código", "Name in the code"],
+    ["Papel", "Role"],
+    ["Nome / time", "Name / team"],
+    ["Responsável por", "Responsible for"]
+  ]
+}

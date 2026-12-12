@@ -1,0 +1,480 @@
+# Initial setup and routines of Jarvis IA
+
+<p align="center"><a href="../README.md">← README</a> · <b>English</b> · <a href="pt-BR/setup.md">Português</a></p>
+
+A guide to what needs to be done, once per machine, to use the `jarvis` and `jarvis-dev` skills, and a reference for the setup scripts and for the routines that the skill runs on its own.
+
+**Contents**
+
+<!-- toc -->
+
+- [Unified setup (recommended)](#unified-setup-recommended)
+- [Summary of the steps (what the unified setup covers)](#summary-of-the-steps-what-the-unified-setup-covers)
+- [1. Prerequisites](#1-prerequisites)
+- [2. Install skills and agents](#2-install-skills-and-agents)
+- [3. Artifacts directory](#3-artifacts-directory)
+- [4. Companies and Jira credentials - optional](#4-companies-and-jira-credentials---optional)
+- [4b. JEV (TypeSafe) - optional](#4b-jev-typesafe---optional)
+- [4c. RTK - optional](#4c-rtk---optional)
+- [4d. Custom agents per company - optional](#4d-custom-agents-per-company---optional)
+- [4e. Guardrails per company - optional](#4e-guardrails-per-company---optional)
+- [5. Restart terminal and editor](#5-restart-terminal-and-editor)
+- [6. Check the setup](#6-check-the-setup)
+- [7. Commit hook (optional)](#7-commit-hook-optional)
+- [Automatic routines of `jarvis-dev`](#automatic-routines-of-jarvis-dev)
+- [Common problems](#common-problems)
+
+<!-- /toc -->
+
+## Unified setup (recommended)
+
+A single command takes care of everything - installation, artifacts directory and Jira - driven by a configuration file:
+
+```bash
+python setups/setup.py
+```
+
+**Usage file.** There is a single configuration file, outside the repository, and that is where you adjust the parameters: the skills read it on every run, so **editing a value takes effect right away**, without running the setup or restarting the editor.
+
+- Where it lives: `<install.project_dir>/jarvis.config.json` (e.g. `C:\Users\voce\source\IA\jarvis.config.json`), next to the plugin folder, which each installation moves to `.backup` and builds again (the file is not touched); without `install.project_dir`, `~/.jarvis/config.json`; `--config <caminho>` wins in any case. The `JARVIS_CONFIG` variable points to it.
+- First run: the setup creates the file from the first seed that exists - `JARVIS_CONFIG` (previous installation), `~/.jarvis/config.json` or the template [`setups/jarvis.config.example.json`](../setups/jarvis.config.example.json) (without credentials).
+- Previous installation: the setup adds the properties that the new version brought (template in `setups/config_template.py`), at any level and in each company, with the value `null`; it **never changes an existing value**, keeps the properties it does not know (and lists them in the log) and first writes a backup `<arquivo>.bak-AAAAMMDD-HHMMSS`.
+- `null` = not filled in: the code uses its default and the setup asks, as if the property did not exist. `""` = filled in as empty (e.g. `projects_root: ""` = no grouping).
+- In the repository, `setups/jarvis.config.json` is in `.gitignore`: only the example is versioned.
+
+These still require the setup: the `install` block (target, scope, `project_dir`), a company with `store_token: false` (the token goes to an environment variable) and the Jira/JEV connection test (a manual edit is not tested). Changing `stats.dir` requires restarting the open dashboard.
+
+How it decides, for each tool (installation, artifacts, Jira):
+
+1. **Does it exist (filled in) in the configuration file?** It uses it, without asking.
+2. **Does it not exist, or is it empty (`""`)?** It asks (the Jira token is typed without echo).
+3. **Did you not answer (empty Enter)?** The tool is marked as **disabled** in the file and will not be used - the setup does not ask again. Re-enable it with `python setups/setup.py --enable <install|artifacts|jira>`. For Jira this applies **per company** (`jira.enabled` inside each one; there is no global `jira` block): `--enable jira --company <id>` re-enables one, `--enable jira` re-enables all of them.
+
+**Companies (Jira and artifacts per company).** The `jarvis-dev` skill is used in projects of different companies, each with its own Jira, its own artifacts directory and its own artifact language. The `companies` block of the file lists those companies: step [2/3] asks for the artifacts directory of each one (Enter = uses the default `artifacts.dir`) and step [3/3] completes and tests the Jira of each one (empty Enter disables the Jira of that company only; `--enable jira --company <id>` re-enables it). In the first step of every session the skill shows those companies as options and asks which one to use - the chosen id defines the Jira credentials and the artifacts directory.
+
+```json
+"artifacts": { "dir": "C:/dev/jarvis-artifacts", "projects_root": "C:/dev/Projetos" },
+"language": "pt-BR",
+"companies": [
+  { "id": "acme",    "name": "Acme",    "language": "pt-BR",
+    "artifacts": { "dir": "C:/dev/jarvis-artifacts/Acme",    "projects_root": "C:/dev/Projetos/Acme" },
+    "jira": { "base_url": "https://acme.atlassian.net",    "email": "seu.email@acme.com",    "token": "", "store_token": true } },
+  { "id": "globex", "name": "Globex", "language": "pt-BR",
+    "artifacts": { "dir": "C:/dev/jarvis-artifacts/Globex", "projects_root": "C:/dev/Projetos/Globex" },
+    "jira": { "base_url": "https://globex.atlassian.net", "email": "seu.email@globex.com", "token": "", "store_token": true } }
+]
+```
+
+- The company's `artifacts.dir`: where its artifacts live (`<dir>/<Projeto>`). Empty or absent → uses the `artifacts.dir` of the root.
+- The company's `artifacts.projects_root` (optional): the root of its repositories. A repository inside it makes the skill **suggest** that company automatically, and subfolders between the root and the repository become a subgroup of the artifacts.
+- `group` (optional): a fixed subfolder inside the `dir`, for those who prefer to share a single directory among companies.
+- `language` (optional): the language of the company's artifacts, as a short code (`pt-BR`, `en`, `es`). Absent → the `language` at the root of the file; with neither → `en` (English). It is the language in which the skill writes all the artifacts, including headings, labels and statuses (Portuguese when the code starts with `pt`; English otherwise), and the Jira comments (unless the prompt asks for another language) and the one that `validate_constitution.py` and `validate_jira.py` assume when they do not receive `--language`. `setup.py` asks for the language per company and for the global default (`--company-language`, `--language`); `jarvis_company.py list`/`resolve` show the value in effect.
+
+Useful commands:
+
+| Command | What it does |
+| --- | --- |
+| `python setups/setup.py --show` | Shows the configuration (tokens masked) |
+| `python setups/setup.py --enable jira [--company <id>]` | re-enables the Jira of all the companies (or of one) and asks again |
+| `python setups/setup.py --disable jira [--company <id>]` | Disables Jira without deleting tokens |
+| `python setups/setup.py --remove jira [--company <id>]` | Deletes Jira tokens and credentials |
+| `python setups/setup.py --artifacts-dir D:\jarvis-artifacts --target claude --scope user` | Everything through flags |
+| `python setups/setup.py --company acme --jira-base-url acme --jira-email voce@acme.com` | One company (created if it does not exist); token asked without echo |
+| `python setups/setup.py --company acme --company-name "Grupo Acme"` | Name shown in the options |
+| `python setups/setup.py --company acme --company-artifacts-dir D:\acme\artefatos --company-projects-root C:\Projetos\Acme` | The company's artifacts |
+| `python setups/setup.py --company acme --company-language en` | Language of the company's artifacts (default: language of the root, otherwise en) |
+| `python setups/setup.py --enable jev --company acme` | Enables the company's JEV (TypeSafe) and asks for the key (without echo); tests the API |
+| `python setups/setup.py --enable jev --jev-global` | Enables the JEV of the /jarvis router (`jev` block of the root, separate from the companies) |
+| `python setups/setup.py --company acme --jev-model jev-1.13.0 --jev-shadow on` | Pins the version and enables shadow mode (calibration) |
+| `python setups/setup.py --disable jev [--company acme \| --jev-global]` | Disables without deleting the key |
+| `python setups/setup.py --remove jev [--company acme \| --jev-global]` | Deletes keys and blocks |
+| `python setups/setup.py --enable rtk` | Enables RTK in the skills (`rtk` block of the root; checks that `rtk` is on the PATH) |
+| `python setups/setup.py --disable rtk` | Disables RTK without deleting the block |
+| `python setups/setup.py --non-interactive` | CI/scripts: never asks |
+
+- Each company's token stays in the file when its `store_token` is `true` (with `null`, the setup asks). With `false`, it goes only to the user environment variable `JIRA_API_TOKEN_<ID>` (e.g. `JIRA_API_TOKEN_ACME`). **Warning:** the token is stored in plain text - which is why the usage file lives outside the repository.
+- The setup writes `JARVIS_CONFIG` and the per-company tokens with `store_token: false`. The paths come from the usage file; the `JARVIS_ARTIFACTS_DIR` and `JARVIS_PROJECTS_ROOT` variables, when set, take precedence over the file, as an explicit override (`setup.py --show` warns when they are set).
+- **After the setup, restart the terminal and the editor** (VS Code / Claude Code): environment variables only apply to processes opened afterwards.
+
+Two steps also have a script of their own: [`setups/install.py`](#2-install-skills-and-agents) and [`setups/jarvis/set-artifacts-dir.ps1`](#3-artifacts-directory).
+
+<p align="right"><a href="#top">↑ top</a></p>
+
+## Summary of the steps (what the unified setup covers)
+
+| # | Step | Required? | Tool |
+| - | ---- | --------- | ---- |
+| 1 | Prerequisites | Yes | Python 3 (stdlib), PowerShell 5.1/7+ (only for the Jira client), git |
+| 2 | Install skills and agents | Yes (or use it as a plugin) | `setup.py` → `install.py` |
+| 3 | Artifacts directory (default + one per company) | Yes, for `jarvis-dev` | `setup.py` → `artifacts.dir` + `companies[].artifacts.dir` |
+| 4 | Companies and Jira credentials | No (only with a Jira card and without the Atlassian MCP) | `setup.py` → `companies[]` + `JIRA_API_TOKEN_<ID>` |
+| 4b | JEV (TypeSafe), per company and for the router | No (assisted decisions; never a gate) | `setup.py --enable jev ...` → `companies[].jev` + `jev` of the root + `TYPESAFE_API_KEY[_<ID>]` |
+| 4c | RTK (token savings on command output) | No (never a gate) | `setup.py --enable rtk` → `rtk` block of the root; `rtk` installed separately |
+| 4d | Custom agents per company (end of Execute, Validation and Entrega) | No (never a gate) | edit `companies[].custom_agents` in the usage file |
+| 4e | Guardrails per company (rules of every stage of `jarvis-dev` and `jarvis-sdlc`) | No (never a gate) | edit `companies[].guardrails` in the usage file |
+| 5 | Restart terminal and editor | Yes, after 3 and 4 | - |
+| 6 | Check the setup | Recommended | `setup.py --show` + `jarvis_paths.py` |
+| 7 | `commit-msg` hook | No | [Commit hook](#7-commit-hook-optional) |
+
+The `jarvis` skill (router) only needs step 2. `jarvis-dev` needs steps 2, 3 and 5; step 4 comes in when the feature comes from a Jira card.
+
+<p align="right"><a href="#top">↑ top</a></p>
+
+## 1. Prerequisites
+
+| Tool | What for | Note |
+| ---- | -------- | ---- |
+| Python 3 | `setup.py`, `install.py` and the `jarvis-dev` validators | Standard library only; there is no `pip install`. The skill calls `python3` - on Windows, check that `python3 --version` responds (and does not open the Microsoft Store). |
+| PowerShell 5.1 or 7+ | `jira.ps1` (Jira API client) and the alternative `.ps1` scripts | The examples use `pwsh` (7+). On Windows PowerShell 5.1, replace it with `powershell -ExecutionPolicy Bypass -File ...`. |
+| git | Detecting the project name, completion/Resume gates and the `git diff` | Without git, the project name comes from the current folder (or from `JARVIS_PROJECT`). |
+| Claude Code or GitHub Copilot | Running the skills | VS Code, Copilot CLI or any harness following the Agent Skills standard. |
+
+<p align="right"><a href="#top">↑ top</a></p>
+
+## 2. Install skills and agents
+
+### Recommended - installation directory (`install.project_dir`)
+
+With `install.scope = "user"` and `install.project_dir` filled in in the configuration file, step [1/4] of `setup.py` (or `python setups/plugin_install.py --project-dir <dir> --target claude|copilot|all`) separates the source code from the installation:
+
+1. it copies skills, agents, documents and `setups/{jira,jarvis}` to `<project_dir>\jarvis` (the plugin) and generates the local marketplace `<project_dir>\.claude-plugin\marketplace.json` (`jarvis-local`);
+2. it moves the old copies made by `install.py` in `~/.claude` (only the names of this repository) to `<project_dir>\.backup\<data>\legacy-claude` - nothing is deleted;
+3. Claude Code (`install.mode`): **`links` (default)** creates junctions in `~/.claude` - `skills/jarvis`, `skills/jarvis-dev`, `agents/<categoria>`, `documents` and `setups/{jira,jarvis}` - pointing to `<project_dir>\jarvis`, with the plain names `/jarvis` and `/jarvis-dev` (and removes the `jarvis@jarvis-local` plugin, if it exists); **`plugin`** registers the local marketplace and installs `jarvis@jarvis-local` (the names become `/jarvis:jarvis`, `/jarvis:jarvis-dev`, because Claude Code always prefixes plugin skills).
+4. Copilot: `<project_dir>\jarvis-copilot` (skills without the `hooks:` block), junctions `~/.copilot/skills/<skill>` pointing there and `.agent.md` agents in `~/.copilot/agents`.
+
+Each step is printed to the terminal with the time and goes to `<project_dir>\install.log`. After changing the source code, run `setup.py` again and open a new session. `claude plugin details` shows `Agents (0)` for agents in subfolders, but they do load - check with `/agents` in a new session.
+
+### Option A - as a plugin
+
+Point Claude Code or Copilot at this repository. Both recognize `.claude-plugin/plugin.json`. In Claude Code, the official name becomes `/jarvis:jarvis`; `/jarvis` works as long as no other skill has that name. (In `setup.py`, answer with an empty Enter to the installation question to record that you use the plugin.)
+
+### Option B - without the plugin (`setups/install.py`, or step [1/3] of `setup.py`)
+
+It copies skills, agents, documents and the runtime scripts into the format of each tool.
+
+```bash
+python setups/install.py --target claude  --scope project --project /caminho/do/projeto
+python setups/install.py --target copilot --scope project --project /caminho/do/projeto
+python setups/install.py --target all     --scope user                 # ~/.claude and ~/.copilot
+python setups/install.py --target all     --scope user --dry-run       # only shows what would be written
+```
+
+| Parameter | Values | Default |
+| --------- | ------ | ------- |
+| `--target` | `claude`, `copilot`, `all` | required |
+| `--scope` | `project`, `user` | `project` |
+| `--project` | root of the destination project (with `--scope project`) | current directory |
+| `--dry-run` | lists the files without writing | - |
+
+Destinations:
+
+| Destination | Skills | Agents |
+| ----------- | ------ | ------ |
+| claude / project | `<projeto>/.claude/skills/<skill>/` | `<projeto>/.claude/agents/<categoria>/<agente>.md` |
+| claude / user | `~/.claude/skills/<skill>/` | `~/.claude/agents/<categoria>/<agente>.md` |
+| copilot / project | `<projeto>/.github/skills/<skill>/` | `<projeto>/.github/agents/<agente>.agent.md` |
+| copilot / user | `~/.copilot/skills/<skill>/` | `~/.copilot/agents/<agente>.agent.md` |
+
+In all the destinations, `documents/*.md` goes to `<base>/documents/` (the Portuguese translations in `documents/pt-BR/` are not installed by `install.py`; the plugin copies the whole folder) and `setups/jira/` and `setups/jarvis/` go to `<base>/setups/`, next to `skills/` and `agents/`; the agent templates (`agents/_templates/`) go to `<base>/agents/_templates/`. This way the relative paths that the skills and the agents use resolve the same as in the repository.
+
+What the script does and does not do:
+
+- In Copilot, the agents have no subfolders, use the `.agent.md` extension, have `tools` converted to the Copilot aliases (`execute`, `read`, `search`, `edit`, `web`, `agent`) and have no `model` and `color`. Without `model`, the agent uses the model selected in the chat.
+- The internal agents of `jarvis-dev` (`phase-batch-worker`, `verifier`, `pull-request-writer`, `manual-test-writer`) receive `user-invocable: false` in Copilot: they remain dispatchable as subagents, but leave the menu.
+- It overwrites only the Jarvis IA files; it never deletes other files. Run it again to update.
+- It refuses `--scope project` pointing at the Jarvis repository itself (exits with code 2).
+
+**Do not keep the plugin and a Claude Code `--scope user` installation at the same time.** The copy in `~/.claude/skills/` becomes the owner of `/jarvis`, and the plugin is reachable only through `/jarvis:jarvis`.
+
+<p align="right"><a href="#top">↑ top</a></p>
+
+## 3. Artifacts directory
+
+`jarvis-dev` writes nothing inside the repository. All the artifacts, of all the projects and microservices of a company, live in the artifacts directory **of that company** (`companies[].artifacts.dir`, chosen in the first step of the flow). The directory of the `JARVIS_ARTIFACTS_DIR` environment variable is the **default**: it applies to companies without a directory of their own, to use without a company and to the state of the statistics (`.stats/`). With no directory resolved, the skill stops and asks for this setup.
+
+In the unified setup it is step [2/3] (it asks for the default and, then, for the directory of each company; Enter = default). Individually, only the default:
+
+```powershell
+pwsh -NoProfile -File setups/jarvis/set-artifacts-dir.ps1                     # asks (default: ~/jarvis-artifacts)
+pwsh -NoProfile -File setups/jarvis/set-artifacts-dir.ps1 -Path D:\jarvis-artifacts
+pwsh -NoProfile -File setups/jarvis/set-artifacts-dir.ps1 -Show               # shows the current value
+pwsh -NoProfile -File setups/jarvis/set-artifacts-dir.ps1 -Remove             # deletes the variable (does not delete files)
+```
+
+- It creates the directory if it does not exist. It fails (code 2) if the path exists and is not a directory.
+- Windows: user environment variable (`HKCU\Environment`). Linux/macOS: `# >>> jarvis-artifacts >>>` block in `~/.profile` and in the PowerShell profile.
+- In a monorepo, or to force the project name, also set `JARVIS_PROJECT`. By default the name is the root folder of the git repository.
+
+**Separation per company:** the company chosen in the first step of the flow defines the base directory through its `artifacts.dir` (`--company acme` → `C:\dev\jarvis-artifacts\Acme\<Projeto>`). With `artifacts.projects_root` in the company (e.g. `C:\dev\Projetos\Acme`), a repository inside it makes the skill suggest the company, and subfolders between the root and the repository become a subgroup (`...\Acme\squad\pedidos` → `<dir da empresa>\squad\pedidos`). A company without a directory of its own uses the default and the global root `artifacts.projects_root` (`JARVIS_PROJECTS_ROOT`): the subdirectory between the root and the repository becomes the group, as before (`C:\dev\Projetos\Acme\pedidos` → `<padrão>\Acme\pedidos`) and also serves as the suggestion of the company. `--group`/`JARVIS_GROUP` force a subfolder manually; `--base` forces the directory. With none of that, the structure is flat.
+
+Structure generated by the skill:
+
+```
+<artifacts.dir da empresa>/
+└── [<Empresa>/]<Projeto>/
+    ├── state.md, lessons.md, lessons.json
+    ├── Constitution/
+    ├── Plan/<ID_Task>/
+    └── Resume/<ID_Task>/
+
+<stats>/
+```
+
+| Path | What goes there |
+| --- | --- |
+| `<artifacts.dir da empresa>/` | Or JARVIS\_ARTIFACTS\_DIR (default) for a company without a dir of its own |
+| `Constitution/` | guidelines.md, business.md, architecture.md, jira/&lt;chave&gt;.md |
+| `Plan/<ID_Task>/` | spec.md, clarify.md, context.md, plan.md, tasks.md, validation.md |
+| `Resume/<ID_Task>/` | pull-request.md, qa-tests.md, decisions.md, statistics.\* |
+| `<stats>/` | The SINGLE directory of the statistics and of the dashboard, per session (JARVIS\_STATS\_DIR, `stats.dir` of the file or &lt;JARVIS\_ARTIFACTS\_DIR&gt;/.stats) |
+
+<p align="right"><a href="#top">↑ top</a></p>
+
+## 4. Companies and Jira credentials - optional
+
+The `jira-history` and `jira-story` agents first try the Atlassian MCP. Without it, they use the REST API with the email + API token **of the company** chosen in the first step of the flow. If nothing works, they ask (through the orchestrator) that you paste the content of the card.
+
+In the unified setup it is step [3/3]: for each company in `companies`, it completes what is missing (URL, email, token typed without echo), tests against `/rest/api/3/myself` and saves. For a single company:
+
+| Command | What it does |
+| --- | --- |
+| `python setups/setup.py --company acme --jira-base-url acme --jira-email voce@acme.com` | Creates the company if it does not exist |
+| `python setups/setup.py --company acme --company-name "Grupo Acme" --company-group Acme` | Name and subdirectory of the artifacts |
+| `python setups/setup.py --show` | Companies and source of each token |
+
+1. Create a personal token at <https://id.atlassian.com/manage-profile/security/api-tokens> (one per company, with that company's account).
+2. Run the setup. The URL accepts `empresa`, `empresa.atlassian.net` or a URL pasted from the browser; everything becomes `https://empresa.atlassian.net`.
+3. The setup tests the credentials before saving. If the test fails, nothing is saved for that company (`--skip-test` skips the test).
+4. It saves the URL and the email in the file and the token in the file (`store_token: true`) or in the `JIRA_API_TOKEN_<ID>` variable (`store_token: false`; `# >>> jarvis-jira >>>` block on Linux/macOS).
+
+Security: the token is stored in plain text (in the file or in your user's environment variable). Prefer typing it at the prompt (without `--jira-token`) so that it is not left in the shell history, and revoke it if it leaks.
+
+The client `setups/jira/jira.ps1` (`config`, `myself`, `get`, `comments`, `search`, `comment`, `transitions`, `transition`, `create`, `update`, always with `-Company <id>`) is what the agents use. Output always in JSON; exit codes 0 ok, 1 API error, 2 usage error, company not provided or incomplete configuration. Full reference: [jira-api.md](jira-api.md).
+
+<p align="right"><a href="#top">↑ top</a></p>
+
+## 4b. JEV (TypeSafe) - optional
+
+JEV is TypeSafe's decision model ("System One"): it receives text and typed questions and returns an option, a level or a probability with calibrated confidence, in ~100 ms, charging only for input tokens (US$ 0.042 per million). **It is not an LLM** and writes nothing. In Jarvis it assists small decisions: scope of the feature, agent per task, implicit dimensions, semantic lint of the criteria, task granularity, lesson deduplication, relevance of Constitution rules and, in the `/jarvis` router, the choice of the agent. Everything is documented in [skills/jarvis-dev/references/jev.md](../skills/jarvis-dev/references/jev.md).
+
+Two blocks, **separate**, in the configuration file:
+
+```json
+"jev": { "enabled": false, "api_key": "", "store_key": true, "model": "jev-latest" },
+"companies": [
+  { "id": "acme", ...,
+    "jev": { "enabled": false, "api_key": "", "store_key": true, "model": "jev-latest", "shadow": false } }
+]
+```
+
+- `companies[].jev`: used by `jarvis-dev` after the company is chosen (`--company <id>`); key in `api_key` or in the `TYPESAFE_API_KEY_<ID>` variable (`store_key: false`).
+- `jev` of the root: used only by the `jarvis` skill (router), which runs before a company exists; key in `api_key` or in the default variable `TYPESAFE_API_KEY`. The key of one company is never used in the flow of another.
+- Every block starts with `enabled: false`: the text of the spec, of the card and of the tasks goes to an external API, so enabling it is an explicit decision. `shadow: true` is shadow mode - JEV answers and everything is recorded, but the skill decides as it does today (use it in the first features to calibrate). `model` accepts a pinned version (`jev-1.13.0`).
+
+| Command | What it does |
+| --- | --- |
+| `python setups/setup.py --enable jev --company acme` | Asks for the key without echo, tests with a minimal question and saves |
+| `python setups/setup.py --enable jev --jev-global` | Same for the /jarvis router |
+| `python setups/setup.py --show` | State per company and of the root (key masked) |
+| `python scripts/jev.py status --company acme` | available? model, source of the key, shadow (exit 3 = no) |
+| `python scripts/jev.py test --company acme` | One minimal real call |
+| `python scripts/jev_decide.py catalog` | Decisions and thresholds |
+
+1. Create the key at <https://console.typesafe.ai/keys> (one per company that will use it, plus one for the router, if you want).
+2. Run `--enable jev` for the target (`--company <id>` or `--jev-global`). The setup tests the key before saving (`--skip-test` skips it).
+3. Key in the file (`store_key: true`, plain text) or in the user environment variable (`store_key: false`; `# >>> jarvis-jev >>>` block on Linux/macOS). Restart the editor if it went to a variable.
+
+Session variables: `JARVIS_JEV=0` turns everything off; `JARVIS_JEV_SHADOW=1` forces shadow mode; `JARVIS_JEV_CACHE=0` turns off the answer cache (`<JARVIS_ARTIFACTS_DIR>/.stats/jev-cache/`); `TYPESAFE_BASE_URL` changes the URL when the block does not define `base_url` (e.g. a LiteLLM proxy).
+
+Security and privacy: the key is stored in plain text, like the Jira token; `list`, `resolve`, `--show` and the statistics only show the source. Only text from artifacts and from the request goes to JEV - never source code, diffs or secrets. The dashboard and the feature's `statistics.md` show tokens, estimated cost and what the skill did with each decision.
+
+<p align="right"><a href="#top">↑ top</a></p>
+
+## 4c. RTK - optional
+
+[RTK](https://github.com/rtk-ai/rtk) is a command-line proxy that summarizes the output of git, grep, find, tests and builds before it reaches the LLM. Jarvis **does not install** RTK: install it separately (the `rtk` executable must be on the PATH) and enable its use through the configuration file:
+
+```json
+"rtk": {
+  "enabled": true,                     // turns on/off the use by the jarvis and jarvis-dev skills (without the block: off)
+  "exclude": ["git diff", "git show"], // never go through RTK (the reviewers read the whole diff)
+  "skip_permission_modes": null        // session modes where the hook does not rewrite; null = ["auto"] (auto mode refuses a rewritten command)
+}
+```
+
+- Step [5/5] of `setup.py` only checks the block and whether `rtk` exists. Without the block, it asks whether you want to use RTK (only when it finds it on the PATH); with `--non-interactive`, the block starts disabled.
+- The RTK hook lives in the frontmatter of the skills and, put there by the installer, of every Jarvis agent (installed as a plugin, Claude Code ignores hooks of agents and the skills put the RTK instruction in the subagents' prompt); it only applies to them: **do not run `rtk init -g`** for Jarvis (it turns RTK on in all Claude Code sessions, including outside Jarvis, and ignores `rtk.enabled`).
+- Enabled, the setup turns off RTK's "No hook installed - run rtk init -g" warning (`suppress_hook_warning = true` in RTK's own config.toml, with a backup; `rtk_bridge.py quiet` does the same).
+- `JARVIS_RTK=0` turns it off immediately; `JARVIS_RTK_BIN` points to another executable.
+- To check: `python scripts/rtk_bridge.py status`. The savings appear in the dashboard, per run, and in the general summary.
+
+<p align="right"><a href="#top">↑ top</a></p>
+
+## 4d. Custom agents per company - optional
+
+Each company may point to one agent of its own for the end of **Execute**, **Validation** and **Entrega** (full and compact flows) - no other stage accepts one. Edit the company's block in the usage file (it applies on the next run; the setup does not ask):
+
+```json
+"companies": [
+  { "id": "acme", ...,
+    "custom_agents": { "execute": "agents/acme-standards.md", "validation": null, "delivery": null } }
+]
+```
+
+- The value is the path of an agent file (`.md`, with or without frontmatter): absolute, relative to the folder of the configuration file or starting with `~`. `null` = no agent in the stage. Other keys inside the block are ignored (`resolve` lists them).
+- The agent runs after the stage's exit gate, does not change the code nor commit, and its run (result, duration, tokens, report) goes to the statistics. A missing file is a warning, never a block.
+
+```bash
+python scripts/jarvis_company.py resolve acme                          # line "custom agents"
+python scripts/jarvis_company.py custom-agent acme --stage execute     # 0 = ok · 1 = none · 3 = file missing
+python setups/setup.py --show                                          # "agents" block, per company
+```
+
+**What to put in it:** a security review at the Validation, the company's coding standards at the Execute, the delivery checklist at the Entrega. Ideas per stage are in the [README](../README.md#custom-agents-per-company), and a file ready to copy in [examples/custom-agent-example.md](examples/custom-agent-example.md). Keep the company's file outside this repository.
+
+Full procedure: [delegation.md › Custom agents of the company](../skills/jarvis-dev/references/delegation.md#custom-agents-of-the-company).
+
+<p align="right"><a href="#top">↑ top</a></p>
+
+## 4e. Guardrails per company - optional
+
+Each company may point to **one guardrails agent**: a file with the rules that hold in every stage of `jarvis-dev` (full and compact flows) and of `jarvis-sdlc`. Edit the company's block in the usage file (it applies on the next run; the setup does not ask):
+
+```json
+"companies": [
+  { "id": "acme", ...,
+    "guardrails": "agents/acme-guardrails.md" }
+]
+```
+
+- The value is the path of an agent file (`.md`, with or without frontmatter): absolute, relative to the folder of the configuration file or starting with `~`. `null` = no guardrails. The body of the file is the rules, in plain text.
+- The rules are followed in every stage, and a read-only check runs after each stage's gate (`PASS` / `WARN` / `FAIL`). `FAIL` is a question to a person, never a gate. A missing file is a warning, never a block.
+
+| Command | What it does |
+| --- | --- |
+| `python scripts/jarvis_company.py resolve acme` | Line "guardrails" |
+| `python scripts/jarvis_company.py guardrails acme` | 0 = ok · 1 = none · 3 = file missing |
+| `python setups/setup.py --show` | "guardrails" block, per company |
+
+**What to put in it:** short, numbered rules that must always hold, each one saying what breaks it - "no personal data in logs", "every query filters by tenant", "no new dependency without a recorded decision", "migrations keep the previous version working". Themes and examples are in the [README](../README.md#guardrails-per-company), and a file ready to copy in [examples/guardrails-example.md](examples/guardrails-example.md). The file goes into the prompt of every stage: keep it short and never put a secret in it.
+
+Full procedure: [delegation.md › Guardrails of the company](../skills/jarvis-dev/references/delegation.md#guardrails-of-the-company).
+
+<p align="right"><a href="#top">↑ top</a></p>
+
+## 5. Restart terminal and editor
+
+Environment variables only apply to processes opened **after** the setup. Close and reopen the terminal, VS Code and Claude Code after steps 3 and 4.
+
+<p align="right"><a href="#top">↑ top</a></p>
+
+## 6. Check the setup
+
+| Command | What it does |
+| --- | --- |
+| `python setups/setup.py --show` | Configuration, companies and variables |
+| `python scripts/jarvis_company.py list` | Companies (options of the first step) and suggestion |
+| `python scripts/jarvis_paths.py --company acme` | The company's directory, project and resolved folders |
+| `python scripts/jarvis_paths.py --company acme --task NN-1234` | Includes Plan/NN-1234 and Resume/NN-1234 |
+| `pwsh -NoProfile -File setups/jira/jira.ps1 config -Company acme` | Credentials that the client would use (token masked) |
+| `pwsh -NoProfile -File setups/jira/jira.ps1 myself -Company acme` | Tests the connection: returns your user |
+| `pwsh -NoProfile -File setups/jira/jira.ps1 get NN-1234 -Company acme` | Reads a card |
+
+Run `jarvis_paths.py` with the terminal inside the project's repository (that is where the `<Projeto>` name comes from) or pass `--root <repositório>`. Installed without the plugin, the scripts live in `<base>/scripts/` and `<base>/setups/`.
+
+Finally, test the skill: `/jarvis agents` lists the agents; `/jarvis dev specify feature <nome>` starts the SDD flow.
+
+<p align="right"><a href="#top">↑ top</a></p>
+
+## 7. Commit hook (optional)
+
+`check_commit.py` validates Conventional Commits (messages generated by git - merge, revert, fixup - pass straight through in hook mode). The skill already runs it on every commit; as a git hook, it applies to any commit, made by a person or an agent. At the root of the project's repository:
+
+```bash
+# Linux/macOS
+ln -sf <jarvis-root>/scripts/check_commit.py .git/hooks/commit-msg && chmod +x .git/hooks/commit-msg
+
+# Windows (Git Bash): a wrapper instead of a symlink
+printf '#!/bin/sh\npython "%s" "$1"\n' "<jarvis-root>/scripts/check_commit.py" > .git/hooks/commit-msg
+```
+
+`<skill-dir>` is the directory that contains the `SKILL.md` of `jarvis-dev`. Skip this if the project already manages hooks (e.g. pre-commit).
+
+<p align="right"><a href="#top">↑ top</a></p>
+
+## Automatic routines of `jarvis-dev`
+
+After the setup, you do not run these scripts by hand: the skill calls them as gates between the stages. All of them live in `scripts/`, use only the standard library, operate only on the markdown artifacts and accept `--root`, `--project` and `--base` (the latter replaces `JARVIS_ARTIFACTS_DIR`).
+
+| When | Script | What it guarantees |
+| ---- | ------ | ------------------ |
+| First step of the session | `jarvis_company.py list` / `resolve <id>` | Lists the companies of the configuration file (options of the question) and confirms the chosen one. Exits with 2 with no company configured or a nonexistent id. The id goes in `--company` for all the scripts below. |
+| Before writing any artifact | `jarvis_paths.py --company ID [--task ID] [--mkdir]` | Resolves and creates the folders in the company's `artifacts.dir` (or in the default). Exits with 2 with no directory resolved or with a nonexistent company. |
+| Start of the Constitution | `validate_constitution.py --plan [--jira CHAVE] [--min-age 4]` | Decides GENERATE, UPDATE (the sources of that document - files and the structure of the code, through the graph - changed since the recorded `fontes_hash` and it is more than 4 days old, or more than 45 days old) or KEEP for each document; on UPDATE, it lists the files that changed and the sections to review. It migrates the hash from the old format on its own when the sources did not change. |
+| On finishing each Constitution document | `validate_constitution.py --stamp <doc>.md` | Writes `atualizado_em` = today and the document's `fontes_hash` in the frontmatter, and the hash of each source file in `Constitution/.sources.json` (old Constitutions without `fontes_hash` need one `--stamp` once). |
+| Start of each phase | `validate_constitution.py --digest <fase>` | Prints only the sections of the Constitution that the phase uses (context economy); `testes` is the one for the manual test script. |
+| After `jira-history` | `validate_jira.py <CHAVE>` | Structure of `Constitution/jira/<chave>.md` (lowercase name). |
+| Before the Specify | `validate_constitution.py [--jira CHAVE]` | Constitution gate: headers, dates and mandatory sections. When resuming a feature in progress, `--resuming` freezes the Constitution (outdated becomes a warning). |
+| End of the Specify | `validate_spec.py <feature> [--checkpoint]` | ACs in EARS, `clarify.md` with no open items, checkpoint `Aprovado`; with `--checkpoint`, open questions fail. |
+| End of the Plan | `validate_plan.py <feature> --checkpoint` | Complete blueprint, every requirement with a destination, architectural review approved. |
+| Before approving the tasks | `validate_tasks.py <feature>` | At least one task, granularity, dependencies only backwards, `Tests` + `Gate` + `Requirement` in every task, Matrix and Gate Commands with no placeholder, spec → tasks traceability. |
+| Before the Execute | `validate_tasks.py <feature> --checkpoint` | `tasks.md` approved by the user **and the previous gates chained** (spec and, if the Plan ran, plan). |
+| On every task (gate) | `run_gate.py <feature> --level check\|quick\|full\|build\|sensor [--task T[N]] [--stage <etapa>]` | Executes the command from the Gate Check Commands of `tasks.md`, records `Plan/<ID>/gate-log.jsonl` (exit, total, passed, failed, skipped, stage, HEAD, tree) and fails a lower test count (`--allow-decrease "<motivo>"` for an intentional drop). Before running, it normalizes the line endings (LF/CRLF) of the changed files (`--no-eol` turns it off); it does not repeat a gate that already passed for the same tree (`--no-cache` forces it); it kills the command at the timeout of the level (`--timeout <s>` or `JARVIS_GATE_TIMEOUT`; defaults: check/quick/sensor 15 min, full 30 min, build 45 min). `{changed...}` in the command = changed files; ` +++ ` = parts in parallel. |
+| Line endings, by hand | `check_eol.py [--staged] [--fix] [--root <repo>]` | LF/CRLF of the changed files (or of the stage). `run_gate.py` and `check_commit.py` already call it; run it only when the commit reports `line ending`. |
+| Task with `Agente` | `agent_conventions.py <agente>` | Prints only the agent's `## Conventions for jarvis-dev tasks` section, for the worker's payload. |
+| Verifier and Validation | `diff_blocks.py <intervalo> [--show N]` | Splits the feature's diff into blocks of whole files below ~24k characters, so that the reviewers read the whole diff without an output that is saved to a file and reread in pieces. |
+| Re-verification | `validate_state.py --reuse-digest <validation.md anterior>` | Prints only what the incremental re-verification reuses from the previous report (header, criteria, sensor, edge cases, gate, fix plans). |
+| On every commit | `check_commit.py --message "<msg>" --task T[N] [--jira <CHAVE>]` | Conventional Commits 1.0.0; fails a reference to the task, to the spec or to artifacts; with `--jira`, requires the `Refs: <CHAVE>` footer. `--task` only informs the dashboard. |
+| End of the Execute | `validate_state.py <feature> --root <repo>` | The Verifier's `validation.md` is consistent: `**Veredito**: PASS`, zero ❌/GAP, sensor with ≥1 killed mutation and 0 survivors, gate with no failures, real `arquivo:linha` evidence, diff range in HEAD, tasks.md 100% completed.; `arquivo:linha` evidence with a real assertion, last gate-log green and with no drop in the count, `**Hash**` of each task in a commit of the range, clean tree (`--allow-dirty` downgrades it to a warning); warns about a signal without a lesson. |
+| Distillation / Specify / Plan / Tasks | `lessons.py add\|list\|status\|prune` | Lessons layer (`lessons.json` is the canonical state; do not edit it by hand). With JEV: `add --dedup` merges equivalent lessons; `list --for "<resumo>"` keeps only the relevant ones. |
+| First step (company announcement) | `jev.py status --company ID` | Says whether the decisions assisted by JEV apply in the session (exit 3 = no; the skill carries on as it does today). |
+| Constitution, Specify, Tasks, Execute | `jev_decide.py scope\|dimensions\|sensitive\|skip-plan\|agent\|uat --company ID ...` | Classification decisions by JEV with `action` act/hint/defer/shadow; never a gate ([jev.md](../skills/jarvis-dev/references/jev.md)). |
+| Specify and Tasks gates | `validate_spec.py ... --jev`, `validate_tasks.py ... --jev` | Semantic lint of the criteria and granularity/layer of the tasks as warnings (`--strict-jev` = errors; shadow = INFO). |
+| Constitution digest | `validate_constitution.py --digest specify\|resume --for "<resumo>"` | Omits BR rules and glossary terms irrelevant to the feature (lists what was left out). |
+| Resume | `validate_tasks.py <feature> --commits` | Task ↔ commit table through the task's `**Hash**`, plus unrecorded commits with the probable task (through the `Where`); exits 1 when there is a divergence to reconcile. |
+| After the Validation is approved | `push_feature.py <feature>` | Publishes the commits of the feature (`git push` to the branch of the same name, without `--force`); chains `validate_validation`; stops on a protected branch (exit 3) or a rejected push (exit 4). |
+| Every answered question | `decisions_log.py add <feature> --stage ... --kind gap\|flow ...` | Records context, question, options, recommendation and decision in `Plan/<ID_Task>/questions.jsonl`; `list --md` prints the tables of `decisions.md`. |
+| End of the Entrega (Resume) | `validate_resume.py <feature> --docs <pr,tests,decisions\|...\|none>` | Chains `validate_validation` and validates only the selected documents, all of them without a reference to artifacts of the flow: `pull-request.md` (commit range mandatory, files matching the `git diff`), `qa-tests.md` (business rules, endpoints with example request/response, script, scenarios and coverage) and `decisions.md` (the two tables, with all the recorded questions). |
+
+Common exit codes: 0 approved, 1 violation (or API error in `jira.ps1`), 2 usage or configuration error.
+
+### Statistics and dashboard (automatic in Claude Code)
+
+While `jarvis-dev` is in use, hooks declared in the frontmatter of `SKILL.md` call `stats.py hook` in the background and record the events per session in `<stats>/sessions/<sid>.events.jsonl` (single directory: `stats.dir` in the configuration file, `JARVIS_STATS_DIR` or `<JARVIS_ARTIFACTS_DIR>/.stats`; several sessions can work at the same time on the same ID_Task) and, in `<artefatos>/Resume/<ID_Task>/`, the `statistics.json` (the dashboard's source: start and end, input and output tokens, LLM model, agents, stages with status and tokens, summary of the initial prompt recorded by the skill, artifacts with links, gates and forecast), the `statistics.md` (the same information for reading) and the `events.jsonl`. A local dashboard (`stats_dashboard.py`) starts on its own at `http://127.0.0.1:8765` and the skill shows the URL in the chat. It is not a gate: if something fails, the flow carries on the same.
+
+It needs no setup beyond step 3. With JEV enabled (step 4b), the dashboard and `statistics.md` gain the **JEV (TypeSafe)** block: assisted decisions, tokens, estimated cost, actions (followed, hints, deferred, shadow) and LLM×JEV agreement in shadow mode. The hook command looks for `scripts/stats.py` (shared by the skills, at the root of Jarvis) in `${CLAUDE_SKILL_DIR}/../..`, `${CLAUDE_PLUGIN_ROOT}` (as a plugin, the root of the plugin), `${CLAUDE_PLUGIN_ROOT}/../..` (in a standalone installation Claude Code points this variable to the skill's own directory) and, finally, in the installation base that `install.py` writes into the command (run `install.py` again after changing the installation folder). The `jarvis-docs` skill has the same hooks (`docs` profile on the dashboard). If no hook arrives, `stats.py prompt` warns and the dashboard shows "sem hooks nesta sessão" (no hooks in this session). In Copilot the hooks are removed from the frontmatter and the stages are marked with `stats.py mark` (without tokens).
+
+| Variable | Effect |
+| -------- | ------ |
+| `JARVIS_STATS=0` | Turns off the collection |
+| `JARVIS_STATS_DIR` (or `stats.dir` in the configuration file) | Single directory of the statistics and of the dashboard, indexed by Claude Code session; default `<JARVIS_ARTIFACTS_DIR>\.stats`. `python setups/setup.py --stats-dir <dir>` writes it to the file |
+| `JARVIS_DOCS_DIR` (or `docs.dir` in the configuration file) | Documentation directory of `jarvis-docs` (As-Is / To-Be documents, outside the repository); default `<folder of the configuration file>\docs`. `python setups/setup.py --docs-dir <dir>` writes it to the file; `--docs-repo-copy on` (+ `--docs-repo-path <dir>`, default `docs`) also copies the published documents into the documented repository (`docs.repo_copy`, never committed) |
+| `JARVIS_STATS_DASHBOARD=0` | Turns off only the dashboard |
+| `JARVIS_STATS_PORT` | Initial port of the dashboard (default 8765; tries the next 19) |
+
+Details, forecast formula and commands: [skills/jarvis-dev/references/statistics.md](../skills/jarvis-dev/references/statistics.md).
+
+<p align="right"><a href="#top">↑ top</a></p>
+
+## Common problems
+
+| Symptom | Probable cause | Solution |
+| ------- | -------------- | -------- |
+| "base directory of the artifacts not configured" | Company without `artifacts.dir` and no `artifacts.dir` at the root of the usage file | Fill in `artifacts.dir` in the usage file (takes effect right away) or run `python setups/setup.py` (or `--company <id> --company-artifacts-dir <dir>`). |
+| Artifacts went to the default directory instead of the company's | Script run without `--company` (or company without `artifacts.dir`) | Pass `--company <id>` to all the scripts; check with `jarvis_company.py resolve <id>` and `jarvis_paths.py --company <id>`. |
+| "no company configured" (jarvis_company.py / jira.ps1) | Empty `companies` block or file not found (`JARVIS_CONFIG` absent because the editor was opened before the setup) | Fill in `companies` in the usage file (`python setups/setup.py --show` shows where it is) or run `python setups/setup.py --company <id>`; if `JARVIS_CONFIG` does not exist yet in the editor, restart it once. |
+| "several companies configured ... pass -Company" | An agent called `jira.ps1` without the company | The skill chooses the company in the first step and passes the id along; run it again providing it (or set `JARVIS_COMPANY`). |
+| "company 'x' with incomplete Jira" / missing token | Step 4 not done for that company or editor opened before it | `python setups/setup.py --company x` and restart the editor. |
+| HTTP 401 from Jira | Invalid/revoked email or token | Generate another token and run the setup again. |
+| HTTP 404 from Jira | Nonexistent card or no read permission | Check the key and the access to the project in Jira. |
+| `.ps1` script blocked | ExecutionPolicy of Windows PowerShell 5.1 | `powershell -ExecutionPolicy Bypass -File <script>` or use `pwsh`. |
+| `python3` not found on Windows | Only `python` exists / Store alias | Install Python from python.org or turn off the alias in "App execution aliases" ("Aliases de execução de aplicativo"). |
+| Artifacts in the wrong project | Terminal outside the repository, or monorepo | Pass `--root` / `--project` or set `JARVIS_PROJECT`. |
+| `/jarvis` opens the old version | Plugin and copy in `~/.claude/skills/` at the same time | Keep only one form of installation. |
+| A tool stopped being offered in the setup | It became `enabled: false` in the configuration file (empty Enter in a previous run) | `python setups/setup.py --enable <ferramenta>`; for Jira, per company: `--enable jira --company <id>`. |
+| Dashboard does not open / `statistics.md` does not appear | `JARVIS_ARTIFACTS_DIR` outside Claude Code's environment, port in use or error swallowed by the hook | `python3 scripts/stats.py url` and look at `$JARVIS_ARTIFACTS_DIR/.stats/errors.log` and `dashboard.log`. |
+| "JEV disabled" / "JEV enabled, no key" in the company announcement | The company's `jev` block with `enabled: false`, or key absent from the file and from the `TYPESAFE_API_KEY_<ID>` variable | `python setups/setup.py --enable jev --company <id>` and restart the editor if the key went to a variable. The flow works the same without JEV. |
+| `jev_decide.py route` exits with 3 in the router, even with the company enabled | The router uses the `jev` block of the **root**, separate from the companies | `python setups/setup.py --enable jev --jev-global`. |
+| HTTP 401 from JEV | Invalid or revoked key | Generate another one at <https://console.typesafe.ai/keys> and run `--enable jev` again. |
+| Repeated HTTP 429 / 529 from JEV | Rate limit or overloaded service (TypeSafe's limits are dynamic) | The client already tries 3 times; the skill carries on without JEV. Try again later. |
+| JEV answers, but the skill "does nothing" with the answer | Block in shadow mode (`shadow: true` or `JARVIS_JEV_SHADOW=1`) | This is expected during calibration; `--jev-shadow off` when the agreement in the dashboard is good. |

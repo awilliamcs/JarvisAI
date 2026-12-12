@@ -1,0 +1,31 @@
+{
+  "headings": [
+    ["Detalhes de negócio", "Business details"],
+    ["Detalhes técnicos", "Technical details"],
+    ["Arquivos alterados", "Changed files"],
+    ["Testes", "Tests"],
+    ["Riscos e rollback", "Risks and rollback"],
+    ["Como revisar", "How to review"]
+  ],
+  "labels": [
+    ["Regras de negócio", "Business rules"],
+    ["Comportamentos entregues", "Delivered behaviors"],
+    ["Impacto para o usuário", "User impact"],
+    ["Fora de escopo", "Out of scope"],
+    ["Abordagem", "Approach"],
+    ["Decisões", "Decisions"],
+    ["Contratos de API", "API contracts"],
+    ["Dados e migrações", "Data and migrations"],
+    ["Configuração", "Configuration"],
+    ["Dependências", "Dependencies"],
+    ["Observabilidade", "Observability"],
+    ["Automatizados", "Automated"],
+    ["O que os testes cobrem", "What the tests cover"],
+    ["Como testar manualmente", "How to test manually"],
+    ["Riscos", "Risks"]
+  ],
+  "columns": [
+    ["Arquivo", "File"],
+    ["O que mudou", "What changed"]
+  ]
+}

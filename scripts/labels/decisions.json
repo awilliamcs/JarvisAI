@@ -1,0 +1,22 @@
+{
+  "headings": [
+    ["Decisões por falta de informação na história", "Decisions for lack of information in the story"],
+    ["Perguntas do fluxo", "Flow questions"],
+    ["Decisões", "Decisions"]
+  ],
+  "columns": [
+    ["Etapa", "Stage"],
+    ["Contexto", "Context"],
+    ["Pergunta", "Question"],
+    ["Opções", "Options"],
+    ["Recomendação", "Recommendation"],
+    ["Decisão tomada", "Decision taken"]
+  ],
+  "phrases": [
+    ["premissa assumida, sem pergunta", "assumption made, no question asked"],
+    ["avanço automático", "automatic advance"],
+    ["pergunta aberta", "open question"],
+    ["não registradas", "not recorded"],
+    ["nenhuma pergunta deste tipo foi registrada", "no question of this kind was recorded"]
+  ]
+}

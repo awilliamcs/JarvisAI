@@ -1,0 +1,217 @@
+#!/usr/bin/env python3
+"""
+config_template.py - template of the properties of the Jarvis IA configuration file (jarvis.config.json).
+
+Single source of the properties the setup and the skills know. The setup uses this template to:
+  - create the usage file on the first installation, when there is no other file to copy from
+    (setups/jarvis.config.example.json is this template written to disk);
+  - complete the file of a previous installation: every template property that is missing is added,
+    at any level and in each company of `companies`, without changing any value that already exists.
+
+Value convention:
+  null  = not filled in. The code uses its default and the setup asks, exactly as if the property
+          did not exist (so adding a property never changes the behaviour).
+  ""    = filled in as empty (the user's decision: "none", e.g. no projects root).
+  {}    = free-form block (e.g. jev.thresholds, per decision): it is not completed nor checked inside.
+
+When you create a new property in the code, add it here with null and rewrite the example:
+  python setups/config_template.py --write-example
+"""
+
+import copy
+import json
+import os
+import sys
+
+HERE = os.path.dirname(os.path.abspath(__file__))
+EXAMPLE_PATH = os.path.join(HERE, "jarvis.config.example.json")
+
+# rtk.exclude: the rtk_bridge default (commands that never go through RTK). A list instead of null because the
+# setup shows the list; the effect is the same as when it is absent.
+RTK_DEFAULT_EXCLUDE = ["git diff", "git show"]
+
+JEV = {
+    "enabled": None,      # null/false = off (the text goes to an external API: turning it on is an explicit decision)
+    "api_key": None,      # filled in when store_key = true
+    "store_key": None,    # false: the key stays only in the TYPESAFE_API_KEY[_<ID>] variable; null = the setup asks
+    "model": None,        # null = jev-latest
+    "shadow": None,       # null = false (shadow mode off)
+    "base_url": None,     # null = https://api.typesafe.ai (or TYPESAFE_BASE_URL)
+    "timeout_s": None,    # null = 10
+    "thresholds": {},     # thresholds per decision (free form): {"<decisão>": {"act": 0.9, "hint": 0.7}}
+}
+
+# One LLM tool the jarvis-sdlc orchestrator can run headless (agent_driver.py). Everything null = the driver's default.
+AGENT_TOOL = {
+    "command": None,      # executable (string or list of arguments); null = the driver's default (e.g. claude)
+    "args": None,         # list of extra arguments (permission mode, allowed tools...); null = the driver's default
+    "credentials": None,  # list of subscription tokens, used in order and switched on busy / limit reached
+    "api_key": None,      # API key: last option, only when every credential reached its limit; null = none
+    "credential_env": None,  # variable the tool reads its token from; null = the driver's default
+    "api_key_env": None,  # variable the tool reads its API key from; null = the driver's default
+    "timeout_s": None,    # limit of one stage in seconds; null = 3600
+    "models": {},         # model per role (free form): {"default": "...", "review": "..."}
+}
+
+# jarvis-sdlc of one company (unattended flow after the human OK). Everything null = the flow is off for the company.
+SDLC = {
+    "enabled": None,      # null/false = off; turning it on is an explicit decision
+    "approvers": None,    # list of names (or Slack / Jira ids) whose OK approves the card; null/[] = nobody can approve
+    "attempts": None,     # attempts of one stage until its gate is green; null = 3
+    "artifacts_repo": None,  # git repository that carries the artifacts between runners; null = local artifacts only
+    "branch": None,       # branch of a card, with {key}; null = feature/{key}
+    "pr": {
+        "enabled": None,  # null/true = opens the pull request after the Delivery; false = stops at the push
+        "base": None,     # target branch; null = the remote's default branch
+        "draft": None,    # true = opens as a draft; null = false
+        "token": None,    # token of the forge; null = JARVIS_GITHUB_TOKEN_<ID>, then GITHUB_TOKEN / GH_TOKEN
+    },
+    "slack": {            # start and end message of every execution of a card (mandatory when the flow is on)
+        "channel": None,  # channel id or name
+        "token": None,    # bot token (chat:write); null = JARVIS_SLACK_TOKEN_<ID>
+        "webhook": None,  # incoming webhook, instead of the token (no thread); null = JARVIS_SLACK_WEBHOOK_<ID>
+    },
+    "review": {
+        "max_rounds": None,  # rounds of agent review on the PR; null = 3
+        "blocking": None,    # levels that send the PR back to the fix; null = ["High"]
+    },
+    "jira_status": {      # names of the statuses of the company's board (exactly as in Jira); null = no transition
+        "approved": None,
+        "in_progress": None,
+        "in_review": None,
+        "blocked": None,
+        "done": None,
+    },
+}
+
+COMPANY = {
+    "id": None,
+    "name": None,
+    "group": None,        # subfolder inside the artifacts dir (optional)
+    "language": None,     # null = the root `language`; without it, en (English)
+    "artifacts": {
+        "dir": None,            # null = the root artifacts.dir; null = the setup asks
+        "projects_root": None,  # root of the company's repositories (suggests the company and the group)
+    },
+    "jira": {
+        "enabled": None,      # null = on (only false turns it off)
+        "base_url": None,
+        "email": None,
+        "token": None,        # filled in when store_token = true
+        "store_token": None,  # false: the token stays only in the JIRA_API_TOKEN_<ID> variable; null = the setup asks
+    },
+    "jev": JEV,
+    # Extra agent of the company run at the end of a jarvis-dev stage (full and compact flows): path of an agent file
+    # (.md) - absolute, relative to the folder of this file or starting with ~. null = no agent in that stage.
+    # Only these three stages; the agent runs after the stage's exit gate and its run goes to the statistics.
+    "custom_agents": {
+        "execute": None,      # after the Verifier PASS (compact flow: after the gate of the last task)
+        "validation": None,   # after validate_validation is green, before the push
+        "delivery": None,     # after validate_resume is green (Entrega)
+    },
+    # Guardrails agent of the company: path of ONE agent file (.md), same path rules. Its body is the company's rules:
+    # they apply to every stage of jarvis-dev (full and compact) and of jarvis-sdlc, and a read-only check runs after
+    # each stage's exit gate (PASS / WARN / FAIL; FAIL becomes a question to a person, never a gate). null = none.
+    "guardrails": None,
+    "sdlc": SDLC,
+}
+
+ROOT = {
+    "install": {
+        "enabled": None,      # false = does not install (use as a plugin)
+        "target": None,       # claude | copilot | codex | all
+        "scope": None,        # user | project
+        "project_dir": None,  # user scope: installation folder (the usage file lives in it)
+        "mode": None,         # null = links
+        "codex_hooks": None,  # codex target: all | stats (no RTK hook) | none; null = all
+    },
+    "artifacts": {
+        "enabled": None,
+        "dir": None,            # default artifacts directory (companies without a dir of their own)
+        "projects_root": None,  # projects root: groups the artifacts by company; "" = no grouping
+    },
+    "stats": {
+        "dir": None,          # single directory of the statistics and the dashboard; "" = <artefatos>/.stats
+    },
+    "language": None,         # default language of the artifacts; null = en (English)
+    "docs": {                 # jarvis-docs (system documentation, as-is/to-be); written in `language`
+        "dir": None,          # documentation directory; null/"" = <folder of this file>/docs
+        "repo_copy": {        # extra copy of the published documents into the documented repository
+            "enabled": None,  # null = false (the documentation stays only outside the repository)
+            "path": None,     # null = docs (relative to the repository root)
+        },
+    },
+    "rtk": {
+        "enabled": None,      # null = the setup asks (off until then)
+        "exclude": RTK_DEFAULT_EXCLUDE,
+        # permission modes of the Claude Code session in which the hook does NOT rewrite the command: the auto mode
+        # refuses to review an input changed by a hook (each rewritten command would be blocked). null = ["auto"]
+        "skip_permission_modes": None,
+    },
+    "jev": JEV,               # block of the /jarvis router (it runs before a company exists)
+    "agents": {               # LLM tools of jarvis-sdlc (the interactive skills do not read this block)
+        "default": None,      # claude | codex | copilot; null = claude
+        "order": None,        # tools tried in order when the current one has no credential left; null = never changes tool
+        "wait_s": None,       # seconds to wait for a free credential before failing; null = 0
+        "cooldown_s": None,   # seconds a credential stays aside after reaching its limit; null = 3600
+        "tools": {
+            "claude": AGENT_TOOL,
+            "codex": AGENT_TOOL,
+            "copilot": AGENT_TOOL,
+        },
+    },
+    "dashboard": {            # central dashboard (optional): with a url, the runs report to it instead of the local one
+        "url": None,
+        "token": None,
+    },
+    "companies": [],          # each company follows the COMPANY template
+}
+
+
+def template():
+    """Copy of the root template (the content of jarvis.config.example.json)."""
+    return copy.deepcopy(ROOT)
+
+
+def _merge(target, model, prefix, added, unknown):
+    for key, value in model.items():
+        if key not in target:
+            target[key] = copy.deepcopy(value)
+            added.append(prefix + key)
+        elif isinstance(value, dict) and value and isinstance(target[key], dict):
+            _merge(target[key], value, f"{prefix}{key}.", added, unknown)
+    for key in target:
+        if key not in model:
+            unknown.append(prefix + key)
+
+
+def upgrade(cfg):
+    """Completes `cfg` (in place) with the template properties that are missing; never changes an existing value.
+
+    Returns (added, unknown): lists of paths such as "rtk.exclude" or "companies[acme].jev.model".
+    The unknown ones stay in the file; they are only listed.
+    """
+    added, unknown = [], []
+    if not isinstance(cfg, dict):
+        return added, unknown
+    _merge(cfg, ROOT, "", added, unknown)
+    companies = cfg.get("companies")
+    if isinstance(companies, list):
+        for i, company in enumerate(companies):
+            if isinstance(company, dict):
+                _merge(company, COMPANY, f"companies[{company.get('id') or i}].", added, unknown)
+    return added, unknown
+
+
+def write_example(path=EXAMPLE_PATH):
+    with open(path, "w", encoding="utf-8", newline="\n") as f:
+        json.dump(template(), f, ensure_ascii=False, indent=2)
+        f.write("\n")
+    return path
+
+
+if __name__ == "__main__":
+    if sys.argv[1:] == ["--write-example"]:
+        print(write_example())
+    else:
+        print(__doc__)

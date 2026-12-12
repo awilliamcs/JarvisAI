@@ -1,0 +1,81 @@
+# Publicação no Confluence (API REST com e-mail + token, por empresa)
+
+<p align="center"><a href="../../README.pt-BR.md">← README</a> · <a href="../confluence-api.md">English</a> · <b>Português</b></p>
+
+Referência da publicação no Confluence da skill `jarvis-docs` (`scripts/publish_docs.py confluence`). A publicação é só um repositório para a documentação: os documentos canônicos ficam no diretório de documentação (`docs.dir`) e são convertidos e enviados daqui; nada neles depende do Confluence.
+
+**Índice**
+
+<!-- toc -->
+
+- [Credenciais](#credenciais)
+- [Caminho base (`--parent`)](#caminho-base---parent)
+- [Páginas](#páginas)
+- [Comandos](#comandos)
+- [Chamadas da API (REST v1)](#chamadas-da-api-rest-v1)
+- [Conversão (Markdown → formato storage)](#conversão-markdown--formato-storage)
+
+<!-- /toc -->
+
+## Credenciais
+
+Confluence Cloud e Jira Cloud compartilham o site e a conta Atlassian, por isso a publicação usa o **bloco `jira` da empresa escolhida no primeiro passo** (`base_url`, `email` e o token de API - no arquivo ou na variável de ambiente `JIRA_API_TOKEN_<ID>`). Nunca as credenciais de outra empresa; o token nunca é pedido no chat nem gravado em documento. Configure ou teste com `python setups/setup.py --company <id>`; confira com `python scripts/jarvis_company.py resolve <id>`.
+
+Sem token (ou sem empresa), a skill publica pelo **MCP da Atlassian** quando ele está disponível (`publish_docs.py convert <arquivo>` gera o formato storage; os diagramas são anexados à parte), ou oferece Local.
+
+## Caminho base (`--parent`)
+
+| Forma | Exemplo | A página do tópico fica sob |
+| ----- | ------- | --------------------------- |
+| URL de página | `https://acme.atlassian.net/wiki/spaces/ENG/pages/123456/Arquitetura` | a página 123456 |
+| URL do espaço | `https://acme.atlassian.net/wiki/spaces/ENG/overview` | a página inicial do espaço |
+| Chave do espaço | `ENG` | a página inicial do espaço |
+| Caminho de títulos | `ENG/Arquitetura/Legado` | a página `Legado`, filha de `Arquitetura`, sob a página inicial; títulos que faltam só são criados com `--create-path` |
+
+## Páginas
+
+```
+<caminho base>
+└── <Projeto> - Documentação As-Is
+    ├── <Projeto> - As-Is - Arquitetura As-Is
+    ├── <Projeto> - As-Is - Catálogo de regras de negócio
+    └── ...
+```
+
+| Página | O que é |
+| --- | --- |
+| `<Projeto> - Documentação As-Is` | Tópico: tabela-índice dos pacotes |
+| `<Projeto> - As-Is - Arquitetura As-Is` | Uma subpágina por pacote; diagramas PNG e anexos da página |
+
+To-Be: o mesmo, mais uma página por serviço (`<Projeto> - To-Be - <serviço>`) com a especificação e o runbook como filhas. Os títulos seguem o idioma configurado (`As-Is Documentation`, `Business rules catalog` em inglês).
+
+O `publish.json` (na pasta do modo) guarda, por site e espaço, o id da página e o hash do conteúdo de cada pacote: republicar atualiza as mesmas páginas (nova versão no Confluence) e pula as que não mudaram; uma página renomeada ou movida à mão continua sendo encontrada pelo id.
+
+## Comandos
+
+```bash
+python scripts/publish_docs.py confluence as-is --parent "ENG/Arquitetura" --create-path --dry-run --company acme --root <repo>
+python scripts/publish_docs.py confluence as-is --parent "https://acme.atlassian.net/wiki/spaces/ENG/pages/123456" --company acme --root <repo>
+python scripts/publish_docs.py confluence to-be --parent ENG --title "Pedidos - Arquitetura alvo" --company acme --root <repo>
+python scripts/publish_docs.py convert <documento.md>      # formato storage de um documento (inspeção / MCP)
+```
+
+Só documentos aprovados são publicados (`jarvis_docs.py approve`); `--allow-draft` apenas quando rascunhos forem pedidos explicitamente.
+
+## Chamadas da API (REST v1)
+
+| Para quê | Chamada |
+| -------- | ------- |
+| Página pelo id | `GET /wiki/rest/api/content/{id}?expand=version,space,ancestors` |
+| Página pelo título | `GET /wiki/rest/api/content?spaceKey={KEY}&title={título}&type=page&expand=version,ancestors` |
+| Filhas | `GET /wiki/rest/api/content/{id}/child/page?limit=250` |
+| Página inicial do espaço | `GET /wiki/rest/api/space/{KEY}?expand=homepage` |
+| Criar página | `POST /wiki/rest/api/content` (`type: page`, `space.key`, `ancestors[{id}]`, `body.storage`) |
+| Atualizar página | `PUT /wiki/rest/api/content/{id}` (`version.number` + 1) |
+| Anexo (criar ou nova versão) | `PUT /wiki/rest/api/content/{id}/child/attachment` (multipart `file`, cabeçalho `X-Atlassian-Token: nocheck`) |
+
+Autenticação: HTTP Basic com `email:token` (base64). Erros: `401` → e-mail/token da empresa recusado; `403` → sem permissão no espaço ou na página; `404` no caminho base → página ou espaço não encontrado (confira o caminho ou use `--create-path`).
+
+## Conversão (Markdown → formato storage)
+
+Títulos, parágrafos, negrito/itálico/tachado, código inline, links, listas (aninhadas, numeradas), citações, linhas horizontais, tabelas (linha de cabeçalho) e blocos de código (macro `code`, com a linguagem). Imagens locais (`![..](assets/x.png)`) viram `<ac:image><ri:attachment/></ac:image>` e o arquivo sobe como anexo da página; links para arquivos locais (`assets/openapi.yaml`) viram links de anexo; links para o arquivo de outro pacote viram texto simples (as páginas têm outros títulos). Comentários HTML e o front matter são removidos.

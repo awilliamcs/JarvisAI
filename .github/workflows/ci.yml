@@ -1,0 +1,53 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    name: test (${{ matrix.os }})
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [windows-latest, ubuntu-latest]
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.x"
+
+      # The tests create real git repositories in temporary folders.
+      - name: Git identity of the tests
+        run: |
+          git config --global user.name "jarvis-ci"
+          git config --global user.email "jarvis-ci@users.noreply.github.com"
+          git config --global init.defaultBranch main
+
+      - name: Same version everywhere
+        run: python setups/bump_version.py --check
+
+      - name: Agent catalog up to date
+        run: python setups/gen_agents_doc.py --check
+
+      - name: Documentation indexes up to date
+        run: python setups/gen_docs_toc.py --check
+
+      # jarvis-sdlc runs on Linux runners: its tests are required on both systems.
+      - name: Tests of jarvis-sdlc
+        working-directory: scripts
+        run: python -m unittest discover -s tests -p "test_sdlc*.py"
+
+      # The whole suite is required on Windows, where the interactive skills are developed. On Linux it runs and
+      # reports without failing the job until its first green run; then remove `continue-on-error`.
+      - name: Tests (whole suite)
+        working-directory: scripts
+        continue-on-error: ${{ matrix.os != 'windows-latest' }}
+        run: python -m unittest discover -s tests -p "test_*.py"

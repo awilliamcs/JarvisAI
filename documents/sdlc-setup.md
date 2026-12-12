@@ -1,0 +1,352 @@
+# Setting up jarvis-sdlc: Jira + Slack + GitHub
+
+<p align="center"><a href="../README.md">← README</a> · <a href="sdlc.md">How jarvis-sdlc works</a> · <b>English</b> · <a href="pt-BR/sdlc-setup.md">Português</a></p>
+
+This guide takes one company from nothing to its first card running through `jarvis-sdlc`. What the flow is and how
+it behaves is in [sdlc.md](sdlc.md); this file is only the setup, in the order that lets you test each piece before
+adding the next.
+
+Do the whole setup **once per company**. Nothing here is shared between companies: each has its own Jira account, its
+own Slack app, its own repositories and its own secrets.
+
+**Contents**
+
+<!-- toc -->
+
+- [What talks to what](#what-talks-to-what)
+- [What you need before starting](#what-you-need-before-starting)
+- [Step 1 - Jira](#step-1---jira)
+- [Step 2 - Artifacts repository](#step-2---artifacts-repository)
+- [Step 3 - Slack app](#step-3---slack-app)
+- [Step 4 - Turn the flow on and try it on your machine](#step-4---turn-the-flow-on-and-try-it-on-your-machine)
+- [Step 5 - GitHub: tokens, workflows, variables and secrets](#step-5---github-tokens-workflows-variables-and-secrets)
+- [Step 6 - First run on the runner, by hand](#step-6---first-run-on-the-runner-by-hand)
+- [Step 7 - Slack bridge](#step-7---slack-bridge)
+- [Step 8 - Central dashboard (optional)](#step-8---central-dashboard-optional)
+- [The first card, end to end](#the-first-card-end-to-end)
+- [Where each credential goes](#where-each-credential-goes)
+- [Troubleshooting](#troubleshooting)
+- [Security checklist](#security-checklist)
+
+<!-- /toc -->
+
+<!-- steps -->
+
+<p align="center"><sub>
+<a href="#step-1---jira"><b>1</b> Jira</a> →
+<a href="#step-2---artifacts-repository"><b>2</b> Artifacts repository</a> →
+<a href="#step-3---slack-app"><b>3</b> Slack app</a> →
+<a href="#step-4---turn-the-flow-on-and-try-it-on-your-machine"><b>4</b> Turn the flow on</a> →
+<a href="#step-5---github-tokens-workflows-variables-and-secrets"><b>5</b> GitHub</a> →
+<a href="#step-6---first-run-on-the-runner-by-hand"><b>6</b> First run on the runner</a> →
+<a href="#step-7---slack-bridge"><b>7</b> Slack bridge</a> →
+<a href="#step-8---central-dashboard-optional"><b>8</b> Central dashboard</a>
+</sub></p>
+
+<!-- /steps -->
+
+## What talks to what
+
+<p align="center">
+  <img src="assets/sdlc-integrations.png" alt="jarvis-sdlc: what talks to what" width="880">
+  <br><sub><em>jarvis-sdlc: what talks to what</em></sub>
+</p>
+
+| Piece | What it is for | Where it runs |
+| --- | --- | --- |
+| Jira | Source of the card; receives comments and status changes | Jira Cloud of the company |
+| Slack app | The thread where people plan and approve; start and end message of every execution | Workspace of the company |
+| Slack bridge | Turns mentions to the bot into requests to the workflow; checks who approved | A small server you host (HTTPS) |
+| Code repository | Where the workflows run, the branch is pushed and the pull request is opened | GitHub |
+| Artifacts repository | Carries spec, plan, tasks and the state of each card from one job to the next | GitHub (private) |
+| LLM tool | Runs each stage | Installed by the workflow on the runner |
+| Central dashboard | Optional: one page with every card | A small server you host |
+
+<p align="right"><a href="#top">↑ top</a></p>
+
+## What you need before starting
+
+| # | Item | Who usually provides it |
+| --- | --- | --- |
+| 1 | A Jira **service account** of the company (e-mail + API token) that can read the project, comment and move cards | Jira admin |
+| 2 | The exact names of five statuses of the board: approved, in progress, in review, blocked, done | Whoever owns the board |
+| 3 | A Slack app in the company's workspace, and the channel where the cards will be discussed | Slack admin |
+| 4 | The people who may approve a card: name and Slack user id of each | Tech lead |
+| 5 | The code repository, with permission to add workflows, variables and secrets | Repository admin |
+| 6 | An empty **private** repository for the artifacts | Repository admin |
+| 7 | A GitHub token (GitHub App or fine-grained) for the pull request and the artifacts repository | Repository admin |
+| 8 | Credentials of the LLM tool: subscription tokens of the company's development accounts and, optionally, an API key | Whoever manages the accounts |
+| 9 | A host with HTTPS for the Slack bridge (and for the dashboard, if used) | Infrastructure |
+| 10 | The Jarvis IA repository reachable by the runner | Repository admin |
+
+<p align="right"><a href="#top">↑ top</a></p>
+
+## Step 1 - Jira
+
+1. Create the API token of the service account at <https://id.atlassian.com/manage-profile/security/api-tokens>,
+   signed in **as the service account**.
+2. Make sure the board has the five statuses and that the workflow of the project allows the transitions the flow
+   makes: approved → in progress → in review → done, and any of them → blocked.
+3. Fill in the company in the usage file (`jarvis.config.json`):
+
+```json
+{
+  "id": "acme",
+  "jira": { "enabled": true, "base_url": "https://acme.atlassian.net", "email": "jarvis-bot@acme.com", "token": "", "store_token": false },
+  "sdlc": {
+    "jira_status": { "approved": "Approved", "in_progress": "In Progress", "in_review": "In Review", "blocked": "Blocked", "done": "Done" }
+  }
+}
+```
+
+4. Put the token in the variable `JIRA_API_TOKEN_ACME` (company id in upper case) and test:
+
+```bash
+python scripts/jira_client.py --company acme get ABC-123          # reads the card
+python scripts/jira_client.py --company acme transitions ABC-123  # the transitions available from where it is
+```
+
+A status name that matches no available transition is recorded in the card's events (`jira_error`) and the flow goes
+on without moving the card; a `jira_status` left `null` means "do not move the card at that point".
+
+**What a card needs** to go through the flow: a description with acceptance criteria (a section called "Acceptance
+criteria" / "Critérios de aceite", a Given/When/Then, or a checklist) and, at the moment the development starts, the
+status configured as `approved`.
+
+<p align="right"><a href="#top">↑ top</a></p>
+
+## Step 2 - Artifacts repository
+
+Create an empty private repository (for example `acme-org/acme-jarvis-artifacts`) and set it in the company:
+
+```json
+"sdlc": { "artifacts_repo": "https://github.com/acme-org/acme-jarvis-artifacts.git" }
+```
+
+Each job clones it at the start and pushes at the end. Without it a card planned in one job cannot be developed in the
+next, because runners keep nothing. The credential locks of the LLM tokens also live there, as git refs
+(`refs/jarvis-sdlc/*`). The specifications of the company are in this repository: keep it private and give write
+access only to the token of step 5.
+
+<p align="right"><a href="#top">↑ top</a></p>
+
+## Step 3 - Slack app
+
+1. Create an app at <https://api.slack.com/apps> ("From scratch") in the company's workspace.
+2. **OAuth & Permissions** → bot token scopes: `chat:write` and `app_mentions:read`. Install the app and copy the bot
+   token (`xoxb-...`).
+3. **Basic Information** → copy the **Signing Secret** (used by the bridge in step 7).
+4. Invite the bot to the channel (`/invite @jarvis`) and copy the **channel id** (channel details → bottom of the
+   window; it starts with `C`).
+5. Configure and test:
+
+```json
+"sdlc": { "slack": { "channel": "C0123456789", "token": null, "webhook": null } }
+```
+
+```bash
+export JARVIS_SLACK_TOKEN_ACME=xoxb-...
+python scripts/slack_notify.py check --company acme
+```
+
+Slack is mandatory: every execution of a card posts a start and an end message, and the flow refuses to run without
+it. An incoming webhook (`sdlc.slack.webhook`) also works, but it cannot reply in a thread - each message becomes a
+new one in the channel - and the bridge needs the bot token anyway.
+
+<p align="right"><a href="#top">↑ top</a></p>
+
+## Step 4 - Turn the flow on and try it on your machine
+
+Complete the `sdlc` block:
+
+```json
+"sdlc": {
+  "enabled": true,
+  "approvers": ["Maria Silva", "John Doe"],
+  "attempts": 3,
+  "artifacts_repo": "https://github.com/acme-org/acme-jarvis-artifacts.git",
+  "branch": "feature/{key}",
+  "pr": { "enabled": true, "base": "main", "draft": false, "token": null },
+  "slack": { "channel": "C0123456789", "token": null, "webhook": null },
+  "review": { "max_rounds": 3, "blocking": ["High"] },
+  "jira_status": { "approved": "Approved", "in_progress": "In Progress", "in_review": "In Review", "blocked": "Blocked", "done": "Done" }
+}
+```
+
+`approvers` holds the names exactly as they will be written in the approval. An empty list approves nobody.
+
+Then, inside a clone of the code repository, with the LLM tool installed and signed in on your machine:
+
+```bash
+# planning only: the orchestrator sends nothing to Slack, does not move or comment on the card and does not use the artifacts repository
+python <jarvis>/scripts/sdlc_run.py plan ABC-123 --company acme --root . --offline
+python <jarvis>/scripts/sdlc_run.py status ABC-123 --company acme --root . --json
+```
+
+The first stage still reads the card from Jira, so keep `JIRA_API_TOKEN_ACME` set. The planning ends in
+`AWAITING_APPROVAL` or in `NEEDS_INPUT` with a question; answer with `sdlc_run.py answer ... --text "..."`. This run
+spends tokens of the LLM tool - use a small card.
+
+<p align="right"><a href="#top">↑ top</a></p>
+
+## Step 5 - GitHub: tokens, workflows, variables and secrets
+
+**Tokens.** Create them from a service account or a GitHub App of the company, never a personal account.
+
+| Token | Permissions | Used as |
+| --- | --- | --- |
+| Pull request and artifacts | Fine-grained or GitHub App: **Contents** and **Pull requests** read/write on the code repository; **Contents** read/write on the artifacts repository | secret `JARVIS_PR_TOKEN` |
+| Dispatch (for the bridge) | Fine-grained: **Contents** read/write on the code repository only | `GITHUB_DISPATCH_TOKEN` of the bridge |
+| Jarvis IA (only if its repository is private) | **Contents** read on the Jarvis IA repository | secret `JARVIS_REPO_TOKEN` |
+
+**Workflows.** From a clone of Jarvis IA:
+
+```bash
+python setups/github/install.py --repo <path of the code repository> --dry-run   # shows what would be written
+python setups/github/install.py --repo <path of the code repository>
+```
+
+Commit the four files it writes under `.github/workflows/` to the default branch of the code repository.
+
+**Repository variables** (Settings → Secrets and variables → Actions → Variables):
+
+| Variable | Value |
+| --- | --- |
+| `JARVIS_COMPANY` | `acme` |
+| `JARVIS_REPO` | `owner/name` of the Jarvis IA repository |
+| `JARVIS_CONFIG_JSON` | The usage file as text, **without any secret**: keep `token`, `api_key`, `credentials` as `null` |
+| `JARVIS_TOOL` | `claude` (default), `codex` or `copilot` |
+| `JARVIS_REF`, `JARVIS_RUNNER`, `JARVIS_TOOL_INSTALL`, `JARVIS_BRANCH_PREFIX`, `JARVIS_CLOSE_ON_MERGE` | Optional - see [setups/github/README.md](../setups/github/README.md) |
+
+`JARVIS_CONFIG_JSON` needs, for the company: `jira.base_url`, `jira.email`, and the `sdlc` block of step 4. The
+`artifacts.dir` values are replaced by a directory of the runner.
+
+**Repository secrets:**
+
+| Secret | Value |
+| --- | --- |
+| `JARVIS_JIRA_TOKEN` | API token of the Jira service account (step 1) |
+| `JARVIS_SLACK_TOKEN` | Bot token of the Slack app (step 3) |
+| `JARVIS_PR_TOKEN` | Token of the pull request and of the artifacts repository |
+| `JARVIS_AGENT_CREDENTIALS` | Subscription tokens of the LLM tool, one per line or a JSON list |
+| `JARVIS_AGENT_API_KEY` | API key of the LLM tool - optional, used only when every token is at its limit |
+| `JARVIS_REPO_TOKEN` | Only when the Jarvis IA repository is private |
+| `JARVIS_DASHBOARD_TOKEN` | Only with the central dashboard (step 8) |
+
+For Claude Code, each subscription token is created with `claude setup-token`, signed in as one of the company's
+development accounts. For Copilot the tokens are fine-grained personal access tokens with the "Copilot Requests"
+permission; for Codex only the API key is supported. Details per tool: [setups/github/README.md](../setups/github/README.md).
+
+**Branch protection.** Protect the default branch (pull request required, at least one human review). The flow
+never merges, and this makes sure nobody else's automation does either.
+
+<p align="right"><a href="#top">↑ top</a></p>
+
+## Step 6 - First run on the runner, by hand
+
+In the code repository: Actions → **jarvis-sdlc** → Run workflow → command `plan`, key `ABC-123`.
+
+Expect, in order: a start message in the Slack channel; the job running the stages; an end message in the same
+thread ("planning finished, waiting for the OK of an approver", or the question); a commit in the artifacts
+repository; a green job. A job that ends red means a failed stage or a configuration error - the reason is in the
+last lines of the step and in the Slack message.
+
+<p align="right"><a href="#top">↑ top</a></p>
+
+## Step 7 - Slack bridge
+
+The bridge is what lets people drive the flow from the thread. Full guide: [setups/slack/README.md](../setups/slack/README.md).
+
+```bash
+cp setups/slack/config.example.json bridge.json     # outside the repository, or it is ignored by .gitignore inside setups/slack/
+export SLACK_SIGNING_SECRET=...  SLACK_BOT_TOKEN=xoxb-...  GITHUB_DISPATCH_TOKEN=...
+python setups/slack/bridge.py --config bridge.json --check
+python setups/slack/bridge.py --config bridge.json --host 127.0.0.1 --port 8790
+```
+
+```json
+{
+  "company": "acme",
+  "repository": "acme-org/acme-app",
+  "channel": "C0123456789",
+  "approvers": { "U0AAAAAAAA": "Maria Silva", "U0BBBBBBBB": "John Doe" },
+  "language": "en"
+}
+```
+
+- The names in `approvers` must be the same as in `sdlc.approvers`; the keys are Slack **user ids** (profile → ⋮ →
+  Copy member ID). The OK counts only when it comes from one of those ids.
+- Publish the service behind a reverse proxy with TLS and set, in the Slack app, **Event Subscriptions** → request URL
+  `https://<host>/slack/events`, subscribing to the bot event `app_mention`.
+
+<p align="right"><a href="#top">↑ top</a></p>
+
+## Step 8 - Central dashboard (optional)
+
+One page with every card and its stage, for the cards that ran on runners. Guide:
+[setups/dashboard/README.md](../setups/dashboard/README.md). In short: run `scripts/sdlc_dashboard.py` with
+`JARVIS_DASHBOARD_TOKEN`, add `"dashboard": {"url": "https://..."}` to the configuration (and to
+`JARVIS_CONFIG_JSON`) and create the secret `JARVIS_DASHBOARD_TOKEN`.
+
+<p align="right"><a href="#top">↑ top</a></p>
+
+## The first card, end to end
+
+| # | Who | Does | What you see |
+| --- | --- | --- | --- |
+| 1 | Person | Writes `@jarvis plan ABC-123` in the channel | Bridge answers in a thread; the workflow starts; start message |
+| 2 | Flow | Constitution, Specify, Plan | A question in the thread, or "waiting for the OK of an approver" |
+| 3 | Person | Answers with `@jarvis <answer>` (as many times as there are questions) | The planning resumes |
+| 4 | Approver | Reads spec and plan in the artifacts repository and writes `@jarvis ok` | Card → approved, then in progress; development starts |
+| 5 | Flow | Tasks, Execute, Validation, push, Delivery | Commits on `feature/ABC-123`; pull request opened; card → in review |
+| 6 | Flow | Rounds of agent review, with fixes | A comment per round on the pull request |
+| 7 | Person | Reviews and merges the pull request | - |
+| 8 | Pipeline or person | Runs `jarvis-sdlc-close` after the publication | Card → done; closing message in the thread |
+
+A stop in the middle (a question after the approval, a blocking finding, no credential left) is always reported in
+the thread, and the card goes to the `blocked` status when the flow needs a person.
+
+<p align="right"><a href="#top">↑ top</a></p>
+
+## Where each credential goes
+
+| Credential | On your machine (local test) | On the runner (GitHub secret) | In the bridge |
+| --- | --- | --- | --- |
+| Jira API token | `JIRA_API_TOKEN_<ID>` | `JARVIS_JIRA_TOKEN` | - |
+| Slack bot token | `JARVIS_SLACK_TOKEN_<ID>` | `JARVIS_SLACK_TOKEN` | `SLACK_BOT_TOKEN` |
+| Slack signing secret | - | - | `SLACK_SIGNING_SECRET` |
+| GitHub token of the pull request / artifacts | `JARVIS_GITHUB_TOKEN_<ID>` | `JARVIS_PR_TOKEN` | - |
+| GitHub dispatch token | - | - | `GITHUB_DISPATCH_TOKEN` |
+| LLM subscription tokens | the tool's own login | `JARVIS_AGENT_CREDENTIALS` | - |
+| LLM API key | `JARVIS_AGENT_<TOOL>_API_KEY` | `JARVIS_AGENT_API_KEY` | - |
+| Dashboard token | `JARVIS_DASHBOARD_TOKEN` | `JARVIS_DASHBOARD_TOKEN` | - |
+
+<p align="right"><a href="#top">↑ top</a></p>
+
+## Troubleshooting
+
+| Symptom | Cause | What to do |
+| --- | --- | --- |
+| `Slack is not configured for the company` | No channel or no token | Step 3; `slack_notify.py check --company <id>` |
+| `status=AWAITING_APPROVAL ... stop=card-not-ready` on `run` | Approval missing, approver not in the list, no acceptance criteria, or card not in the approved status | The reasons are printed; `card_ready.py <KEY> --company <id>` repeats the check |
+| `result=REFUSED` on `approve` | The name is not in `sdlc.approvers` or the reference is empty | Fix the list or the names of the bridge (they must match) |
+| Bridge answers "only an approver can give the OK" | The Slack user id is not in `approvers` of `bridge.json` | Add the id |
+| Slack shows "Your URL didn't respond" | The bridge is not reachable, or the signing secret is wrong | `GET /healthz`; check `SLACK_SIGNING_SECRET` |
+| Job ends with `stop=artifacts-sync` | The token cannot read or write the artifacts repository | `JARVIS_PR_TOKEN` with Contents read/write on it |
+| `limit=true`, exit code 12 | Every LLM credential is in use or at its limit | Nothing: `jarvis-sdlc-retry` resumes the card (twice an hour). Add tokens if it is frequent |
+| Pull request opened but its checks do not run | It was opened with the job's own token | Set `JARVIS_PR_TOKEN` |
+| The card does not change status | Status name different from the board's, or transition not allowed from the current status | `jira_client.py ... transitions <KEY>` |
+| An answer in the thread ends the job with a usage error | The card was not waiting for an answer | Answers are accepted only in `NEEDS_INPUT` |
+
+<p align="right"><a href="#top">↑ top</a></p>
+
+## Security checklist
+
+- [ ] Service accounts for Jira and GitHub; no personal token anywhere.
+- [ ] No secret in `JARVIS_CONFIG_JSON`, in `bridge.json` or in any versioned file.
+- [ ] The dispatch token exists only in the bridge: whoever can send a `repository_dispatch` can record an approval.
+- [ ] `approvers` reviewed by the tech lead, in both places (`sdlc.approvers` and the bridge).
+- [ ] Default branch protected, with human review required.
+- [ ] Artifacts repository private.
+- [ ] Bridge and dashboard behind TLS.
+- [ ] One set of all of the above per company.

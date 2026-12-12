@@ -1,0 +1,29 @@
+{
+  "headings": [
+    ["Princípios de engenharia", "Engineering principles"],
+    ["Padrões de código", "Code standards"],
+    ["Tratamento de erros e logs", "Error handling and logs"],
+    ["Estratégia de testes", "Test strategy"],
+    ["Regras de segurança", "Security rules"],
+    ["Autenticação e autorização", "Authentication and authorization"],
+    ["Validação de entrada", "Input validation"],
+    ["Gestão de segredos", "Secrets management"],
+    ["Proteção de dados sensíveis", "Sensitive data protection"],
+    ["Padrões de API", "API standards"],
+    ["Versionamento", "Versioning"],
+    ["Regras de operação da IA", "AI operating rules"],
+    ["Histórico de alterações", "Change history"]
+  ],
+  "labels": [
+    ["Cobertura mínima", "Minimum coverage"]
+  ],
+  "columns": [
+    ["Aspecto", "Aspect"],
+    ["Regra", "Rule"],
+    ["Ferramenta / origem", "Tool / source"],
+    ["Tipo", "Type"],
+    ["Escopo", "Scope"],
+    ["Ferramenta", "Tool"],
+    ["Obrigatório quando", "Required when"]
+  ]
+}

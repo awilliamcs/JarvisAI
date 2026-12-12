@@ -1,0 +1,197 @@
+# jarvis-sdlc - a Jira card from planning to pull request, unattended
+
+<p align="center"><a href="../README.md">← README</a> · <a href="sdlc-setup.md">Setup guide</a> · <b>English</b> · <a href="pt-BR/sdlc.md">Português</a></p>
+
+`jarvis-sdlc` runs the same flow as `jarvis-dev` (Constitution → Specify → Plan → Tasks → Execute → Validation → push →
+Delivery) without a person at the keyboard. People stay where they matter: they plan the card in a Slack thread, a
+named approver gives the OK, and a person reviews the pull request at the end.
+
+`jarvis-dev` and `jarvis-docs` do not change. `jarvis-sdlc` is a separate skill and a set of scripts; with nothing
+configured, nothing of it runs.
+
+**Contents**
+
+<!-- toc -->
+
+- [How it works](#how-it-works)
+- [LLM tools](#llm-tools)
+- [Configuration](#configuration)
+- [Commands](#commands)
+- [Installing the pieces](#installing-the-pieces)
+- [What has and has not been exercised](#what-has-and-has-not-been-exercised)
+
+<!-- /toc -->
+
+## How it works
+
+The flow is not conducted by the LLM. A Python program, `scripts/sdlc_run.py`, is the state machine: it calls the LLM
+tool **once per stage, in a fresh session**, runs the same deterministic gates of `jarvis-dev` between the stages and
+keeps the state in files. That is what makes it independent of the tool.
+
+<p align="center">
+  <img src="assets/sdlc-card-flow.png" alt="jarvis-sdlc: a card from planning to pull request" width="760">
+  <br><sub><em>jarvis-sdlc: a card from planning to pull request</em></sub>
+</p>
+
+| Segment | Stages | Ends in |
+| --- | --- | --- |
+| `plan` | constitution, specify, plan (optional) | `NEEDS_INPUT` (a question for people) or `AWAITING_APPROVAL` |
+| `run` | approve (writes the approval in the checkpoints), tasks, execute, validation, push, delivery, pr | `DONE` with the pull request open |
+| `review` | rounds of agent review, each with its fix and push | `DONE`, or `FAILED` when blocking findings remain after the last round |
+
+Rules that do not bend:
+
+- **Only a named person's OK starts the development.** The approver must be in `sdlc.approvers`. The approval is written
+  in the checkpoints as `sdlc (OK by <approver>, <reference>)`, where the reference is the link of the OK message.
+- **A red gate is never skipped.** The stage runs again with the gate's output, up to `sdlc.attempts` (default 3); then
+  the card stops as `FAILED`.
+- **Every execution of a card posts a start and an end message in Slack**, whatever the outcome. Without Slack
+  configured the execution is refused (except `--offline`, for a local test).
+- **Nobody merges.** The flow opens or updates the pull request and comments on it; the merge is a person's.
+- **The company's guardrails hold in every stage.** With `companies[].guardrails` set, the rules of that file go into
+  the prompt of every stage, and after the green gate of each stage that produces something (constitution, specify,
+  plan, tasks, execute, validation, delivery and each fix round) a separate read-only session checks the result against
+  them. `PASS` and `WARN` are recorded and the card goes on; `FAIL` stops the card as `NEEDS_INPUT` (`guardrail-fail`)
+  with the findings in the thread - an answer starting with "proceed" accepts the result as it is, any other answer is
+  the instruction for the fix, and the check runs again. A check that cannot run (file missing, no valid answer) is
+  recorded and never blocks.
+- **One company, one set of credentials.** Jira, Slack, GitHub and LLM credentials are read from the company's own
+  block or variables and are never shared between companies.
+
+## LLM tools
+
+| Tool | State | Credential |
+| --- | --- | --- |
+| Claude Code | Reference; exercised against the real tool | list of subscription tokens (`CLAUDE_CODE_OAUTH_TOKEN`), API key as the last option |
+| Codex | Written from the documentation; not yet run against the real tool | API key (`CODEX_API_KEY`); its subscription login is a file, so there is no token list |
+| GitHub Copilot CLI | Written from the documentation; not yet run against the real tool | list of fine-grained tokens with "Copilot Requests" (`COPILOT_GITHUB_TOKEN`); no API key exists |
+
+What a tool does not do natively runs through a neutral path, and the result of the card says so in `reduced`:
+
+| Feature | Claude Code | Codex | Copilot | Neutral path |
+| --- | --- | --- | --- | --- |
+| Structured answer | yes | yes | no | `stage.json` written by the tool and checked by `sdlc_result.py` |
+| Subagents | yes | no | no | one process per role |
+| Resume a session | yes | yes | no | fresh session from the files |
+| Tokens and cost | yes | yes | no | "not available" |
+| Turn / spend limit | yes | no | no | time limit of the stage |
+| Loads skills by itself | yes | no | no | the prompt cites the files |
+
+`python scripts/agent_driver.py capabilities` prints this table from the code. The command and the arguments of a tool
+are replaced in `agents.tools.<tool>.command` / `.args` without touching the code - for example, to narrow Copilot from
+`--allow-all-tools` to `--allow-tool=...`.
+
+**Credential pool** (`scripts/agent_pool.py`). The tokens are the company's development accounts. Each run takes one
+token that is free; a token that hits its limit cools down (`agents.cooldown_s`) and the next one is used. The API key
+is used **only** when every token is at its limit - never because the tokens are merely busy - and only if one exists.
+`agents.order` lists the tools to fall back to. With nothing left, the card stops with `limit=true` (exit code 12) and the retry workflow
+resumes it later.
+
+## Configuration
+
+Everything lives in the usage file (`jarvis.config.json`, outside the repository); every property starts as `null`.
+The template is `setups/config_template.py`.
+
+Root:
+
+```json
+"agents": {
+  "default": "claude", "order": ["claude", "codex"], "wait_s": 600, "cooldown_s": 3600,
+  "tools": { "claude": { "credentials": null, "api_key": null, "timeout_s": 3600, "models": { "default": null } } }
+},
+"dashboard": { "url": null, "token": null }
+```
+
+Per company:
+
+```json
+"sdlc": {
+  "enabled": true,
+  "approvers": ["Maria Silva"],
+  "attempts": 3,
+  "artifacts_repo": "https://github.com/acme-org/acme-artifacts.git",
+  "branch": "feature/{key}",
+  "pr": { "enabled": true, "base": "main", "draft": false, "token": null },
+  "slack": { "channel": "C0123456789", "token": null, "webhook": null },
+  "review": { "max_rounds": 3, "blocking": ["High"] },
+  "jira_status": { "approved": "Approved", "in_progress": "In Progress", "in_review": "In Review", "blocked": "Blocked", "done": "Done" }
+}
+```
+
+Secrets are better kept out of the file. Each has a variable named after the company (`<ID>` is the company id in
+upper case):
+
+| Secret | Variable |
+| --- | --- |
+| Jira token | `JIRA_API_TOKEN_<ID>` |
+| Slack bot token / webhook | `JARVIS_SLACK_TOKEN_<ID>` / `JARVIS_SLACK_WEBHOOK_<ID>` |
+| GitHub token of the pull request | `JARVIS_GITHUB_TOKEN_<ID>` |
+| LLM tokens (one per line) / API key | `JARVIS_AGENT_<TOOL>_CREDENTIALS` / `JARVIS_AGENT_<TOOL>_API_KEY` |
+| Central dashboard | `JARVIS_DASHBOARD_TOKEN` |
+
+`artifacts_repo` is a git repository that carries the artifacts and the state of each card from one runner to the
+next; the credential locks live in it too (`refs/jarvis-sdlc/*`). Use one per company.
+
+## Commands
+
+```bash
+python scripts/sdlc_run.py plan    ABC-123 --company acme        # planning, up to the question or the approval
+python scripts/sdlc_run.py answer  ABC-123 --company acme --text "..." --by "Maria"
+python scripts/sdlc_run.py approve ABC-123 --company acme --approver "Maria Silva" --reference <link of the OK>
+python scripts/sdlc_run.py run     ABC-123 --company acme        # development, up to the pull request
+python scripts/sdlc_run.py review  ABC-123 --company acme        # agent review rounds
+python scripts/sdlc_run.py resume  ABC-123 --company acme        # continues from where it stopped
+python scripts/sdlc_run.py close   ABC-123 --company acme        # after the merge
+python scripts/sdlc_run.py status  ABC-123 --company acme [--json]
+python scripts/sdlc_run.py pending --company acme                # cards stopped for lack of credential
+```
+
+Options: `--tool claude|codex|copilot`, `--from <stage>` (run again from a stage), `--offline` (no Jira, Slack,
+GitHub or central dashboard: a local test).
+
+The last line of the output is always `status=<STATUS> key=<KEY> ...`.
+
+<p align="center">
+  <img src="assets/sdlc-card-states.png" alt="jarvis-sdlc: the states of a card" width="880">
+  <br><sub><em>jarvis-sdlc: the states of a card</em></sub>
+</p>
+
+| Status | Exit code | Meaning |
+| --- | --- | --- |
+| `DONE` | 0 | the segment finished |
+| `NEEDS_INPUT` | 10 | a question waits for a person |
+| `AWAITING_APPROVAL` | 11 | the planning waits for the OK |
+| `FAILED` with `limit=true` | 12 | no credential left for now (shown as `LIMIT` in Slack and in the job summary) |
+| `FAILED` | 1 | a stage failed after its attempts, or a gate stayed red |
+| configuration error | 2 | missing or invalid configuration, wrong usage |
+
+The state of a card is in `<artifacts>/<Project>/Plan/<KEY>/sdlc/`: `result.json`, `events.jsonl`, `answers.jsonl`,
+`approval.json`, `slack.json`.
+
+## Installing the pieces
+
+Step-by-step setup of one company, with Jira, Slack and GitHub together: [sdlc-setup.md](sdlc-setup.md).
+
+| Piece | Where | Guide |
+| --- | --- | --- |
+| Workflows of the code repository (`jarvis-sdlc`, retry, close, test placeholder) | `setups/github/` | [setups/github/README.md](../setups/github/README.md) |
+| Slack bridge (planning in the thread, approval) | `setups/slack/` | [setups/slack/README.md](../setups/slack/README.md) |
+| Central dashboard (optional) | `setups/dashboard/` | [setups/dashboard/README.md](../setups/dashboard/README.md) |
+
+Suggested order for the first card: configure `sdlc` for one company → `python scripts/card_ready.py ABC-123 --company acme`
+→ `sdlc_run.py plan ... --offline` on your machine → install the workflows in a test repository → Slack bridge →
+central dashboard.
+
+## What has and has not been exercised
+
+The scripts are covered by the automated tests (fake LLM, Slack, GitHub and Jira; real git and a real local HTTP
+server). Not yet done at the time of version 2.0:
+
+- a card from end to end with a real LLM;
+- the workflows on a real runner, and the suite on Linux (the CI job exists; its first run is pending);
+- Slack, GitHub and Jira against the real services;
+- the Codex and Copilot drivers against the real tools, including how each reports a reached limit.
+
+Known limits: `jarvis-test` (automated tests of the card between the agent review and the person's review) is only a
+placeholder workflow; the Slack bridge uses the Events API (no Socket Mode); an answer is accepted only while the card
+waits for one.

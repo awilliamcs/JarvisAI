@@ -1,0 +1,32 @@
+{
+  "labels": [
+    ["Etapa", "Stage"],
+    ["Modo de avanço", "Advance mode"]
+  ],
+  "values": [
+    ["nenhuma", "none"],
+    ["confirmado", "confirmed"],
+    ["automático", "automatic"]
+  ],
+  "phrases": [
+    ["concluída, aguardando confirmação para avançar", "completed, awaiting confirmation to advance"],
+    ["em andamento", "in progress"],
+    ["nenhum documento", "no document"]
+  ],
+  "keep": [
+    "Scope",
+    "Date",
+    "Aprovado",
+    "Pendente",
+    "Rascunho",
+    "Pequeno",
+    "Médio",
+    "Grande",
+    "Complexo",
+    "Alto",
+    "Baixo",
+    "Crítico",
+    "Sim",
+    "Não"
+  ]
+}

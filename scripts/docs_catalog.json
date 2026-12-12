@@ -1,0 +1,240 @@
+{
+  "_comment": "Catalog of the jarvis-docs packages - single source of the skeleton (jarvis_docs.py), the gate (validate_docs.py), the publication titles (publish_docs.py) and the tests. Each name is [Portuguese, English]: the document is written in the configured language (pt* -> Portuguese structure; any other -> English) and the gate accepts both. `evidence`: in as-is, the section needs at least one real `path:line` (or `N/A because ...`). `diagram`: the section needs an image (PNG in assets/) or N/A. `ids`: prefix of the IDs defined in the first column of the section's table (unique, PREFIX-NNN). `plain` (package): written in business language for non-technical readers - the gate refuses code, paths, `path:line`, field names and routes; its facts trace to the IDs of another package instead of the code. `follows` (package): the package it explains - when that one changes, this one is stale too. `explains` (section): prefix of the IDs of the followed package that the section must explain one by one, in a `#### PREFIX-NNN - <name>` block each, with every label of `fields` ([Portuguese, English]) in bold. `hint`: what goes in the section - written by the skeleton as a <!-- fill: ... --> marker that the author replaces.",
+  "modes": {
+    "as-is": {"title": ["As-Is", "As-Is"], "topic": ["Documentação As-Is", "As-Is Documentation"]},
+    "to-be": {"title": ["To-Be", "To-Be"], "topic": ["Documentação To-Be", "To-Be Documentation"]}
+  },
+  "packages": [
+    {
+      "id": "D1", "mode": "as-is", "slug": "architecture", "title": ["Arquitetura As-Is", "As-Is Architecture"],
+      "agents": ["system-architect", "architecture-diagram", "deployment-diagram"],
+      "sections": [
+        {"name": ["Visão geral do sistema", "System overview"], "evidence": true, "hint": "What the system does, who uses it, its main modules and external systems, in one or two paragraphs and a short table of the modules"},
+        {"name": ["C4 - Contexto", "C4 - Context"], "evidence": true, "diagram": true, "hint": "Level 1: the system, its users and actors and the external systems it talks to (protocol of each link)"},
+        {"name": ["C4 - Contêineres", "C4 - Containers"], "evidence": true, "diagram": true, "hint": "Level 2: applications, APIs, workers, databases, queues and caches, with technology and protocol"},
+        {"name": ["C4 - Componentes", "C4 - Components"], "evidence": true, "diagram": true, "hint": "Level 3: the internal modules of each container and how they depend on each other"},
+        {"name": ["Stack tecnológica", "Technology stack"], "evidence": true, "hint": "Languages, frameworks, libraries, databases and tools with versions (table: technology, version, where it is declared)"},
+        {"name": ["Implantação", "Deployment"], "evidence": true, "diagram": true, "hint": "Current infrastructure and deployment: environments, hosts/clusters, network zones, pipelines (from IaC, compose, k8s, CI files)"}
+      ]
+    },
+    {
+      "id": "D2", "mode": "as-is", "slug": "codebase", "title": ["Código e dependências", "Codebase and dependencies"],
+      "agents": ["codebase-cartographer"],
+      "sections": [
+        {"name": ["Inventário do código", "Codebase inventory"], "evidence": true, "hint": "Projects/solutions, folders and modules with responsibility, size (files, lines) and entry points"},
+        {"name": ["Mapa de dependências", "Dependency map"], "evidence": true, "hint": "Dependencies between projects/modules (who imports whom, cycles) and the external packages that matter"},
+        {"name": ["Débito técnico", "Technical debt"], "evidence": true, "ids": "TD", "hint": "Table: ID (TD-NNN), problem, evidence, impact on the migration, severity"}
+      ]
+    },
+    {
+      "id": "D3", "mode": "as-is", "slug": "domain", "title": ["Domínio", "Domain"],
+      "agents": ["domain-analyst"],
+      "sections": [
+        {"name": ["Visão geral do domínio", "Domain overview"], "evidence": true, "hint": "The business domains the system serves and how they relate, in plain language"},
+        {"name": ["Capacidades de negócio", "Business capabilities"], "evidence": true, "ids": "BC", "hint": "Table: ID (BC-NNN), capability, what it delivers, modules that implement it"},
+        {"name": ["Contextos delimitados", "Bounded contexts"], "evidence": true, "ids": "CTX", "hint": "Table: ID (CTX-NNN), context, responsibility, modules/folders, tables it owns, candidate service"},
+        {"name": ["Modelo de domínio", "Domain model"], "evidence": true, "hint": "Entities, aggregates and value objects per context, with their relationships and invariants"},
+        {"name": ["Mapa de contextos", "Context map"], "evidence": true, "diagram": true, "hint": "Relationships between the contexts (shared kernel, customer/supplier, conformist, ACL) and the coupling points"},
+        {"name": ["Glossário do domínio", "Domain glossary"], "hint": "Table: term, meaning, synonyms in the code (class/table names)"}
+      ]
+    },
+    {
+      "id": "D4", "mode": "as-is", "slug": "business-rules", "title": ["Catálogo de regras de negócio", "Business rules catalog"],
+      "agents": ["domain-analyst"],
+      "sections": [
+        {"name": ["Resumo", "Summary"], "hint": "How many rules, per context, and the criteria used to find them"},
+        {"name": ["Regras de negócio", "Business rules"], "evidence": true, "ids": "BR", "hint": "Table: ID (BR-NNN), rule written out in full, context, trigger, evidence path:line, test that covers it (or none)"}
+      ]
+    },
+    {
+      "id": "D5", "mode": "as-is", "slug": "functional", "title": ["Catálogo funcional", "Functional catalog"],
+      "agents": ["functional-analyst"],
+      "sections": [
+        {"name": ["Catálogo de funcionalidades", "Feature catalog"], "evidence": true, "ids": "FT", "hint": "Table: ID (FT-NNN), feature, actor, entry point (route/screen/job), context"},
+        {"name": ["Casos de uso", "Use cases"], "evidence": true, "ids": "UC", "hint": "Table: ID (UC-NNN), use case, actor, preconditions, main flow, alternative flows, rules (BR-NNN)"},
+        {"name": ["Especificações funcionais", "Functional specifications"], "evidence": true, "hint": "Per feature: inputs, validations, outputs, side effects and errors, as the code does today"}
+      ]
+    },
+    {
+      "id": "D6", "mode": "as-is", "slug": "flows", "title": ["Fluxos e estados", "Flows and states"],
+      "agents": ["functional-analyst", "sequence-diagram", "state-machine-diagram"],
+      "sections": [
+        {"name": ["Jornadas do usuário", "User journeys"], "evidence": true, "hint": "The main journeys per actor, step by step, with the features (FT-NNN) they go through"},
+        {"name": ["Fluxos de negócio", "Business workflows"], "evidence": true, "hint": "End-to-end business processes across modules, including asynchronous steps"},
+        {"name": ["Diagramas de sequência", "Sequence diagrams"], "evidence": true, "diagram": true, "hint": "Sequence of the critical processes (request, calls between modules, database, external systems, errors)"},
+        {"name": ["Máquinas de estado", "State machines"], "evidence": true, "diagram": true, "hint": "States and transitions of the entities with a lifecycle (status enums), with event, guard and action"}
+      ]
+    },
+    {
+      "id": "D7", "mode": "as-is", "slug": "data", "title": ["Dados", "Data"],
+      "agents": ["data-cartographer", "er-diagram"],
+      "sections": [
+        {"name": ["Esquema do banco", "Database schema"], "evidence": true, "hint": "Databases, schemas and tables (count per schema), migration tool and where the schema is defined"},
+        {"name": ["Diagrama entidade-relacionamento", "Entity-relationship diagram"], "evidence": true, "diagram": true, "hint": "ERD per bounded context (one image per context when the schema is large)"},
+        {"name": ["Dicionário de dados", "Data dictionary"], "evidence": true, "hint": "Per table: purpose and columns (name, type, null, meaning); sensitive columns marked"},
+        {"name": ["Dependências do banco", "Database dependencies"], "evidence": true, "hint": "Foreign keys, indexes, constraints, triggers, views, procedures and cross-schema dependencies"},
+        {"name": ["Mapa de acesso a dados", "Data access map"], "evidence": true, "hint": "Table: table, components that READ it, components that WRITE it, context that should own it - the basis of the data ownership"},
+        {"name": ["Fluxo de dados", "Data flow"], "evidence": true, "diagram": true, "hint": "How data moves between components, jobs, integrations and stores"}
+      ]
+    },
+    {
+      "id": "D8", "mode": "as-is", "slug": "api-integration", "title": ["APIs e integrações", "APIs and integrations"],
+      "agents": ["api-contract", "integration-architect", "codebase-cartographer"],
+      "sections": [
+        {"name": ["Inventário de APIs", "API inventory"], "evidence": true, "hint": "Table: method, route, handler, authentication, context, consumers"},
+        {"name": ["Contratos das APIs", "API contracts"], "evidence": true, "hint": "OpenAPI of each API (attached file in assets/, linked here) and the notable DTOs and status codes"},
+        {"name": ["Mapa de integrações", "Integration map"], "evidence": true, "diagram": true, "hint": "Internal and external integrations: system, direction, protocol, authentication, timeout/retry"},
+        {"name": ["Catálogo de eventos", "Event catalog"], "evidence": true, "ids": "EV", "hint": "Table: ID (EV-NNN), event, producer, consumers, channel (queue/topic), trigger"},
+        {"name": ["Contratos de mensagens", "Message contracts"], "evidence": true, "hint": "Payload of each message/event (fields, types, version) and the queue/topic configuration"},
+        {"name": ["Processos em segundo plano", "Background jobs"], "evidence": true, "ids": "JOB", "hint": "Table: ID (JOB-NNN), job/worker/scheduler, schedule or trigger, what it does, tables and integrations it touches"}
+      ]
+    },
+    {
+      "id": "D9", "mode": "as-is", "slug": "security", "title": ["Segurança", "Security"],
+      "agents": ["security-specialist"],
+      "sections": [
+        {"name": ["Autenticação", "Authentication"], "evidence": true, "hint": "Mechanisms (sessions, JWT, OAuth/OIDC, API keys), identity provider, token lifetime and where it is configured"},
+        {"name": ["Autorização", "Authorization"], "evidence": true, "hint": "Roles, permissions and policies, and the matrix role x feature/route"},
+        {"name": ["Dados sensíveis", "Sensitive data"], "evidence": true, "hint": "Personal and sensitive data handled (LGPD), where it is stored, masked or encrypted, and the secrets management"}
+      ]
+    },
+    {
+      "id": "D10", "mode": "as-is", "slug": "non-functional", "title": ["Avaliação não funcional", "Non-functional assessment"],
+      "agents": ["codebase-cartographer"],
+      "sections": [
+        {"name": ["Linha de base de desempenho", "Performance baseline"], "hint": "Current indicators (latency p50/p95/p99, throughput, error rate, resource use) with source and period; they come from APM/monitoring, not from the code - without that input, N/A because ... and what to collect"},
+        {"name": ["Observabilidade", "Observability"], "evidence": true, "hint": "Logs (library, format, correlation), metrics, tracing and dashboards/alerts that exist"},
+        {"name": ["Resiliência", "Resilience"], "evidence": true, "hint": "Retry, timeout, circuit breaker, idempotency, fallback and transaction handling, per integration"}
+      ]
+    },
+    {
+      "id": "D11", "mode": "as-is", "slug": "quality", "title": ["Qualidade As-Is", "As-Is Quality"],
+      "agents": ["codebase-cartographer", "test-plan"],
+      "sections": [
+        {"name": ["Inventário de testes", "Testing inventory"], "evidence": true, "hint": "Test projects and suites per level (unit, integration, e2e), count, how to run, coverage known, untested areas"},
+        {"name": ["Cenários de regressão", "Regression scenarios"], "evidence": true, "ids": "RS", "hint": "Table: ID (RS-NNN), critical scenario that must behave the same after the migration, rules (BR-NNN), data, expected result"}
+      ]
+    },
+    {
+      "id": "D12", "mode": "as-is", "slug": "business-rules-guide", "title": ["Guia de regras de negócio", "Business rules guide"],
+      "agents": ["domain-analyst"],
+      "plain": true, "follows": "D4",
+      "sections": [
+        {"name": ["Como ler este documento", "How to read this document"], "hint": "Who this guide is for (business, product, QA, operations), what the system does in two or three sentences of business language, how each rule is presented, and a short table of the business terms used (term, meaning)"},
+        {"name": ["O negócio de ponta a ponta", "The business end to end"], "hint": "The business process from start to end in plain language: who takes part (people, partners, other systems named by their business role), what happens at each step, which decisions the system takes, and the rules (BR-NNN) that act at each step"},
+        {"name": ["Regras explicadas", "Rules explained"], "explains": "BR",
+         "fields": [["O que diz a regra", "What the rule says"], ["Por que existe", "Why it exists"], ["Quando se aplica", "When it applies"], ["O que acontece quando não é atendida", "What happens when it is not met"], ["Exemplo", "Example"], ["Situação", "Status"]],
+         "hint": "Grouped by business theme (### <theme>), one `#### BR-NNN - <name in business language>` block per rule of the Business rules catalog (D4) - every rule, none left out, no rule that is not in D4 - each with the labels in bold: what the rule says, why it exists (marked as an inference when no source says it), when it applies, what happens when it is not met (in business terms: refused, adjusted, warned, blocked), a worked example with illustrative numbers (one case that passes and one that does not), exceptions and related rules when there are, and the status (in force; revoked in the business documents but still active in the system; not implemented; implemented differently from the business documents)"},
+        {"name": ["Cálculos explicados", "Calculations explained"], "hint": "Each calculation the system makes (prices, interest, instalments, discounts, rounding, limits, scores), step by step in words, with a worked example in numbers from the input to the result and the rules (BR-NNN) involved - or N/A because the system makes no calculation"},
+        {"name": ["Divergências e pontos de atenção", "Divergences and points of attention"], "hint": "What the business must know before deciding: rules that work differently from the business documents, revoked rules still active, rules described but not implemented, conflicting or duplicated rules, behaviours that surprise users, and the risks of each - in business language, with the rules (BR-NNN) involved"}
+      ]
+    },
+    {
+      "id": "T1", "mode": "to-be", "slug": "target-architecture", "title": ["Arquitetura alvo", "Target architecture"],
+      "agents": ["system-architect", "architecture-diagram"],
+      "sections": [
+        {"name": ["Arquitetura alvo", "Target architecture"], "hint": "The target architecture of the microservices, its principles and the main trade-offs (link the ADRs)"},
+        {"name": ["C4 - Contexto", "C4 - Context"], "diagram": true, "hint": "Level 1 of the ecosystem after the migration"},
+        {"name": ["C4 - Contêineres", "C4 - Containers"], "diagram": true, "hint": "Level 2: services, APIs, databases, brokers and gateways"},
+        {"name": ["Decomposição em serviços", "Service decomposition"], "hint": "Strategy used to split the monolith (by bounded context / capability) and why"},
+        {"name": ["Limites dos serviços", "Service boundaries"], "ids": "SVC", "hint": "Table: ID (SVC-NNN), service, responsibility, bounded context (CTX-NNN), data it owns, what stays out"},
+        {"name": ["Mapa de dependências entre serviços", "Service dependency map"], "diagram": true, "hint": "Synchronous and asynchronous dependencies between the services, avoiding cycles"}
+      ]
+    },
+    {
+      "id": "T2", "mode": "to-be", "slug": "target-domain", "title": ["Domínio alvo", "Target domain"],
+      "agents": ["domain-analyst", "data-cartographer"],
+      "sections": [
+        {"name": ["Modelo de domínio atualizado", "Updated domain model"], "hint": "The domain model per service after the split: aggregates, entities, invariants"},
+        {"name": ["Mapa de contextos atualizado", "Updated context map"], "diagram": true, "hint": "Relationships between the target bounded contexts and the integration patterns between them"},
+        {"name": ["Matriz de propriedade dos dados", "Data ownership matrix"], "hint": "Table: table/entity, owner service (SVC-NNN), readers, how the others get the data (API, event, replica)"}
+      ]
+    },
+    {
+      "id": "T3", "mode": "to-be", "slug": "decisions", "title": ["Decisões arquiteturais", "Architecture decisions"],
+      "agents": ["adr"],
+      "sections": [
+        {"name": ["Registro de decisões", "Decision log"], "ids": "ADR", "hint": "Table: ID (ADR-NNN), decision, status (proposed/accepted/superseded), date, superseded by"},
+        {"name": ["ADRs", "ADRs"], "hint": "One subsection per ADR: context, options evaluated, decision, consequences"}
+      ]
+    },
+    {
+      "id": "T4", "mode": "to-be", "slug": "contracts", "title": ["Contratos e eventos", "Contracts and events"],
+      "agents": ["integration-architect", "api-contract"],
+      "sections": [
+        {"name": ["Arquitetura orientada a eventos", "Event-driven architecture"], "diagram": true, "hint": "Broker, topics/queues, delivery guarantees, outbox/inbox, sagas and error handling (DLQ, retries)"},
+        {"name": ["Esquemas de eventos", "Event schemas"], "ids": "EV", "hint": "Table: ID (EV-NNN), event, producer, consumers, schema (AsyncAPI attached in assets/), version"},
+        {"name": ["Contratos de integração", "Integration contracts"], "hint": "Contracts between services: API or event, versioning and compatibility rules"},
+        {"name": ["Catálogo de APIs", "API catalog"], "hint": "Table: service, API, OpenAPI file (assets/), consumers"}
+      ]
+    },
+    {
+      "id": "T5", "mode": "to-be", "slug": "migration", "title": ["Plano de migração", "Migration plan"],
+      "agents": ["migration-strategist"],
+      "sections": [
+        {"name": ["Roteiro da migração", "Migration roadmap"], "ids": "MW", "hint": "Table: ID (MW-NNN) wave, services, dependencies, entry/exit criteria, estimate"},
+        {"name": ["Estratégia strangler fig", "Strangler fig strategy"], "hint": "How traffic is intercepted (gateway/facade), what is extracted in each step and how the monolith shrinks"},
+        {"name": ["Migração de dados", "Data migration"], "hint": "Per table/entity: strategy (copy, CDC, dual write, events), synchronization during the transition, reconciliation"},
+        {"name": ["Compatibilidade", "Compatibility"], "hint": "How monolith and services coexist: contracts kept, anti-corruption layers, feature flags"},
+        {"name": ["Rollback", "Rollback"], "hint": "How to revert each wave, the triggers and the data concerns"},
+        {"name": ["Cutover", "Cutover"], "hint": "Traffic transfer plan: steps, checks, go/no-go, communication"}
+      ]
+    },
+    {
+      "id": "T6", "mode": "to-be", "slug": "target-quality", "title": ["Qualidade To-Be", "To-Be Quality"],
+      "agents": ["test-plan", "system-architect"],
+      "sections": [
+        {"name": ["Estratégia de testes", "Testing strategy"], "hint": "Test levels per service (unit, contract, integration, e2e), environments and data"},
+        {"name": ["Suíte de regressão", "Regression suite"], "hint": "How the regression scenarios (RS-NNN of the As-Is) are automated and compared with the legacy"},
+        {"name": ["Definição de pronto", "Definition of done"], "hint": "Criteria for a service or wave to be considered delivered"},
+        {"name": ["Conformidade arquitetural", "Architecture compliance"], "hint": "Rules checked on each service (dependencies, contracts, security, observability) and how they are checked"}
+      ]
+    },
+    {
+      "id": "T7", "mode": "to-be", "slug": "operations", "title": ["Operação", "Operations"],
+      "agents": ["deployment-diagram", "aws-devops-engineer", "azure-cloud-engineer"],
+      "sections": [
+        {"name": ["Arquitetura de implantação", "Deployment architecture"], "diagram": true, "hint": "Target infrastructure: clusters, network, environments, managed services"},
+        {"name": ["CI/CD", "CI/CD"], "hint": "Pipelines per service: build, tests, security scans, deploy strategy, promotion between environments"},
+        {"name": ["Padrões de observabilidade", "Observability standards"], "hint": "Logs, metrics, tracing and correlation conventions every service follows"},
+        {"name": ["SLO e SLA", "SLO and SLA"], "hint": "Table: service, SLI, SLO, error budget, SLA committed"}
+      ]
+    },
+    {
+      "id": "T8", "mode": "to-be", "slug": "traceability", "title": ["Rastreabilidade e status", "Traceability and status"],
+      "agents": [],
+      "sections": [
+        {"name": ["Status da migração", "Migration status"], "hint": "Generated by `jarvis_docs.py trace`: each service with its status (planned, in progress, delivered) and wave"},
+        {"name": ["Matriz de rastreabilidade", "Traceability matrix"], "hint": "Generated by `jarvis_docs.py trace`: each As-Is ID (BR, UC, FT, RS...) and where it is covered in the To-Be"}
+      ]
+    },
+    {
+      "id": "S1", "mode": "to-be", "slug": "service-spec", "service": true, "title": ["Especificação do serviço", "Service specification"],
+      "agents": ["senior-product-owner", "system-architect", "domain-analyst", "api-contract", "data-cartographer", "integration-architect", "security-specialist", "test-plan"],
+      "sections": [
+        {"name": ["Requisitos do produto", "Product requirements"], "hint": "PRD: goals, scope, functional requirements (with the As-Is IDs it absorbs: FT, UC, BR) and non-goals; then the business rules the service enforces, one block per BR-NNN explained in business language (what the rule says, when it applies, what happens when it is not met, an example in numbers, and what changes from the As-Is) - from the Business rules guide (D12) when it exists"},
+        {"name": ["Arquitetura", "Architecture"], "diagram": true, "hint": "Technical architecture, patterns and the C4 component diagram of the service"},
+        {"name": ["Domínio", "Domain"], "hint": "Aggregates, entities, value objects and the business rules (BR-NNN) the service enforces"},
+        {"name": ["API", "API"], "hint": "Endpoints and the OpenAPI file attached in assets/"},
+        {"name": ["Dados", "Data"], "hint": "Data model, database, migrations from the monolith tables it takes over"},
+        {"name": ["Integrações", "Integrations"], "hint": "Events published and consumed (EV-NNN), APIs called, contracts"},
+        {"name": ["Segurança", "Security"], "hint": "Authentication, authorization (roles, scopes), sensitive data and threats"},
+        {"name": ["Testes", "Testing"], "hint": "Test strategy of the service and the regression scenarios (RS-NNN) it must pass"},
+        {"name": ["Tarefas de implementação", "Implementation tasks"], "ids": "IT", "hint": "Table: ID (IT-NNN), task, depends on, size - optionally created as Jira issues"}
+      ]
+    },
+    {
+      "id": "S2", "mode": "to-be", "slug": "runbook", "service": true, "title": ["Runbook", "Runbook"],
+      "agents": ["runbook-writer"],
+      "sections": [
+        {"name": ["Identificação do serviço", "Service identification"], "hint": "Name, owner team, on-call, repositories, environments and links"},
+        {"name": ["Dependências", "Dependencies"], "hint": "Upstream and downstream services, databases, brokers and what happens when each one fails"},
+        {"name": ["Deploy e rollback", "Deploy and rollback"], "hint": "How to deploy, verify and roll back, step by step"},
+        {"name": ["Health checks e painéis", "Health checks and dashboards"], "hint": "Endpoints, dashboards and the normal values"},
+        {"name": ["Alertas", "Alerts"], "hint": "Table: alert, meaning, severity, first action"},
+        {"name": ["Playbooks de recuperação", "Recovery playbooks"], "hint": "Step-by-step recovery for the known failures (restart, reprocess, replay, kill switch)"},
+        {"name": ["Escalonamento", "Escalation"], "hint": "Who to call, when and how"}
+      ]
+    }
+  ]
+}

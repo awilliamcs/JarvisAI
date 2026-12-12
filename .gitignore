@@ -1,0 +1,20 @@
+# Configuration with credentials (Jira tokens, JEV keys, e-mails, machine paths).
+# The usage file lives outside the repository (<install.project_dir>/jarvis.config.json); only the template,
+# setups/jarvis.config.example.json, is versioned. See documents/setup.md.
+setups/jarvis.config.json
+setups/jarvis.config.json.bak-*
+
+# Backups and local state (may contain credentials or run data)
+*.bak*
+.backup/
+.stats/
+
+# Python
+__pycache__/
+*.py[cod]
+
+# Slack bridge of jarvis-sdlc: its configuration (channel, approvers' user ids) and its thread -> card state.
+# Only setups/slack/config.example.json is versioned.
+setups/slack/bridge.json
+setups/slack/bridge-state.json
+bridge-state.json
