@@ -149,8 +149,9 @@ class StatsTest(test_stats.ProfileTest):
         e.hook(831, "SubagentStart", agent_id="ca1", agent_type="general-purpose")
         self.sub("ca1", "[custom] Execute - acme-standards", [835, 850])
         e.hook(855, "SubagentStop", agent_id="ca1", agent_type="general-purpose")
+        given = os.path.join(e.base, "x", "execute-acme-standards_v1.md")  # absolute on every system (C:/... is not, on Linux)
         rc, out = self.custom(860, "--stage", "execute", "--agent", "C:/acme/agents/standards.md", "--name", "acme-standards",
-                              "--result", "warn", "--report", "C:/x/execute-acme-standards_v1.md")
+                              "--result", "warn", "--report", given)
         self.assertEqual(rc, 0)
         self.assertIn("recorded", out)
         # custom agent of the Validation, after its gate (the run is already finished: it still counts)
@@ -174,7 +175,7 @@ class StatsTest(test_stats.ProfileTest):
             md = f.read()
         self.assertIn("## Agentes personalizados", md)
         self.assertIn("| acme-sec | Validation | FAIL | subagente |", md)
-        self.assertIn("`C:/x/execute-acme-standards_v1.md`", md.replace("\\", "/"))
+        self.assertIn("`" + os.path.abspath(given).replace("\\", "/") + "`", md.replace("\\", "/"))
 
     def test_inline_and_missing(self):
         self.quick_flow()

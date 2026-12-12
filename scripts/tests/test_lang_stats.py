@@ -538,6 +538,9 @@ class FlowLanguageTest(unittest.TestCase):
 
     def test_json_igual_e_md_no_idioma(self):
         self.maxDiff = None
+        clock = test_stats.fixture_clock()  # the snapshot was recorded at UTC-3; stats.py writes local times
+        clock.start()
+        self.addCleanup(clock.stop)
         with open(FIXTURE, encoding="utf-8") as f:
             expected = test_stats._normalized(json.load(f))
         for name in ("statistics.json", "statistics_v1.json"):  # the fixture was written with the Portuguese values

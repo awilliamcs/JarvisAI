@@ -247,8 +247,14 @@ def changed_files(root):
         out = _git(top, "diff", "--name-only", "--diff-filter=ACMR", "-z", "HEAD~1", "HEAD") or ""
         paths = [x for x in out.split("\0") if x and os.path.isfile(os.path.join(top, x))]
     rel = []
+    # git answers with the long form of the path and `root` may come in another form of the same folder (the short 8.3
+    # name of a temporary folder on Windows, a link): resolve both, or every file would look outside `root`
+    top, base = os.path.realpath(top), os.path.realpath(root)
     for path in paths:
-        r = os.path.relpath(os.path.join(top, path), os.path.abspath(root)).replace("\\", "/")
+        try:
+            r = os.path.relpath(os.path.join(top, path), base).replace("\\", "/")
+        except ValueError:  # another drive: not under `root`
+            continue
         if not r.startswith(".."):
             rel.append(r)
     return sorted(set(rel))

@@ -1809,17 +1809,34 @@ class GateLogTest(unittest.TestCase):
 
 # --------------------------------------------------------------------------- modo multi-sistema
 
+FIXTURE_UTC_OFFSET = datetime.timezone(datetime.timedelta(hours=-3))
+
+
+def fixture_clock():
+    """Patch for the tests that compare with a recorded snapshot: stats.py writes local times, and the snapshots were
+    recorded at UTC-3. With this patch the times are the same on a machine in any time zone."""
+    def iso(ts, seconds=True):
+        if ts is None:
+            return None
+        local = datetime.datetime.fromtimestamp(ts, FIXTURE_UTC_OFFSET).replace(tzinfo=None)
+        return local.isoformat(timespec="seconds" if seconds else "minutes")
+    return mock.patch.object(stats, "iso", iso)
+
+
 def _normalized(x):
     """Tira o que não vem do relógio simulado (horário real de gravação dos artefatos) e a versão do Jarvis."""
     import re
     if isinstance(x, dict):
-        # o tamanho do statistics*.md muda com o comprimento da versão gravada nele
-        stats_md = str(x.get("file") or "").rsplit("/", 1)[-1].startswith("statistics")
+        # the size of an artifact is not compared: the one of statistics*.md changes with the length of the version
+        # written in it, and the one of any text file changes with the system's line ending (CRLF on Windows, LF on Linux)
+        artifact = bool(x.get("file"))
         return {k: _normalized(v) for k, v in x.items()
-                if k not in ("updated", "jarvis_version", "jarvis_versions", "language") and not (stats_md and k == "size")}
+                if k not in ("updated", "jarvis_version", "jarvis_versions", "language") and not (artifact and k == "size")}
     if isinstance(x, list):
         return [_normalized(v) for v in x]
     if isinstance(x, str):
+        if "<tmp>" in x:  # a path: the snapshot was recorded on Windows, the separator is the system's
+            x = x.replace("\\", "/")
         x = re.sub(r"Jarvis IA \d+(?:\.\d+)*", "Jarvis IA <versão>", x)
         x = re.sub(r"(?m)^(jarvis:) .*$", r"\1 <versão>", x)  # cabeçalho (frontmatter) do statistics.md
         return re.sub(r"(\]\([^)\n]*\) \| )[^|\n]*( \|)", r"\1<hora do arquivo>\2", x)  # tabela de artefatos do .md
@@ -1830,6 +1847,8 @@ class FluxoUnicoInalteradoTest(unittest.TestCase):
     """O modo multi-sistema não pode mudar nada no fluxo de um sistema por vez: o cenário completo do FlowTest tem de
     gerar exatamente os mesmos statistics*.json/.md da fixture, gravada sem o modo multi-sistema."""
 
+    maxDiff = None
+
     def test_statistics_identicos_a_versao_anterior(self):
         fixture = os.path.join(os.path.dirname(os.path.abspath(__file__)), "fixtures", "single_flow_before_multi_system.json")
         with open(fixture, encoding="utf-8") as f:
@@ -1839,6 +1858,9 @@ class FluxoUnicoInalteradoTest(unittest.TestCase):
                 expected[name] = stats.english_values(expected[name])
         case = FlowTest("test_full_flow")
         case.setUp()
+        clock = fixture_clock()
+        clock.start()
+        self.addCleanup(clock.stop)
         try:
             case.run_flow()
             e = case.e
