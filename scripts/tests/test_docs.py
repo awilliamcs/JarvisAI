@@ -569,6 +569,61 @@ class PublishTest(DocsEnv):
             pd.publish_confluence(self.dp, "as-is", "ENG", company=None)
         self.assertIn("--company", str(ctx.exception))
 
+    def test_mcp_plan_and_record_share_the_record_of_the_rest_path(self):
+        self.fill("D6")
+        run_main(jd.main, ["approve", "all", "--mode", "as-is", "--by", "t", "--root", self.repo])
+        site = "https://acme.atlassian.net/wiki/"
+        path, plan, _ = pd.confluence_plan(self.dp, "as-is", "ENG", 100, site=site, parent="ENG")
+        self.assertEqual(plan["site"], "https://acme.atlassian.net")
+        self.assertEqual([(e["key"], e["parent"], e["action"]) for e in plan["pages"]],
+                         [("topic", "base", "create"), ("flows", "topic", "create")])
+        doc = plan["pages"][1]
+        self.assertEqual(len(doc["attachments"]), 2)
+        self.assertIn("<ri:attachment", jd.read(doc["storage_file"]))
+        self.assertTrue(os.path.isfile(plan["pages"][0]["markdown_file"]))
+        with self.assertRaises(pd.PublishError):  # a page without an id: nothing is written
+            pd.confluence_record(self.dp, "as-is", {"topic": {"id": "200"}})
+        self.assertFalse(os.path.exists(os.path.join(self.dp.mode_dir("as-is"), pd.PUBLISH_FILE)))
+        tp, new = pd.confluence_record(self.dp, "as-is", {"topic": {"id": 200, "url": "https://x/t"}, "flows": "201"})
+        self.assertEqual((tp["id"], tp["url"], sorted(new)), ("200", "https://x/t", ["flows", "topic"]))
+        _, plan, _ = pd.confluence_plan(self.dp, "as-is", "ENG", 100, site=site)
+        self.assertEqual([e["action"] for e in plan["pages"]], ["unchanged", "unchanged"])
+        self.assertEqual(plan["pages"][1]["page_id"], "201")
+        # The REST path finds the pages the MCP published and has nothing to send.
+        fake = FakeConfluence()
+        fake.pages["200"] = {"id": "200", "title": "t", "version": {"number": 1}}
+        fake.pages["201"] = {"id": "201", "title": "d", "version": {"number": 1}}
+        cf = pd.Confluence(site, "e@acme", "tok", opener=fake)
+        pd.publish_confluence(self.dp, "as-is", "ENG", client=cf, log=lambda *_: None)
+        self.assertFalse([c for c in fake.calls if c[0] in ("POST", "PUT")], fake.calls)
+        doc_path = jd.latest_path(self.dp, jd.package("D6"))
+        jd.write_text(doc_path, jd.read(doc_path) + "\nOne more line.\n")
+        _, plan, _ = pd.confluence_plan(self.dp, "as-is", "ENG", 100, site=site)
+        self.assertEqual([e["action"] for e in plan["pages"]], ["unchanged", "update"])
+        pd.confluence_record(self.dp, "as-is", {"flows": {"id": "201"}})
+        rec = jd._read_json(os.path.join(self.dp.mode_dir("as-is"), pd.PUBLISH_FILE), {})["confluence"]
+        self.assertEqual(rec["https://acme.atlassian.net|ENG"]["via"], "mcp")
+
+    def test_mcp_plan_needs_the_site_and_the_resolved_parent(self):
+        self.fill("D4")
+        run_main(jd.main, ["approve", "all", "--mode", "as-is", "--by", "t", "--root", self.repo])
+        with self.assertRaises(pd.PublishError) as ctx:
+            pd.confluence_plan(self.dp, "as-is", "ENG", "100")
+        self.assertIn("--site", str(ctx.exception))
+        with self.assertRaises(pd.PublishError):
+            pd.confluence_plan(self.dp, "as-is", "ENG", None, site="https://acme.atlassian.net")
+
+    def test_attach_through_the_rest_api(self):
+        fake = FakeConfluence()
+        cf = pd.Confluence("https://acme.atlassian.net", "e@acme", "tok", opener=fake)
+        f = os.path.join(self.repo, "diagram.png")
+        with open(f, "wb") as fh:
+            fh.write(b"png")
+        self.assertEqual(pd.attach_files("100", [f], None, client=cf), 1)
+        self.assertEqual(fake.attachments, ["/content/100/child/attachment"])
+        with self.assertRaises(pd.PublishError):
+            pd.attach_files("100", [f + ".missing"], None, client=cf)
+
 
 class TasksTest(DocsEnv):
     """Tasks stage: one task per document of the run, in the waves; `path --write` and `stamp` check its boxes and the

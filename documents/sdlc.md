@@ -57,6 +57,10 @@ Rules that do not bend:
   recorded and never blocks.
 - **One company, one set of credentials.** Jira, Slack, GitHub and LLM credentials are read from the company's own
   block or variables and are never shared between companies.
+- **Jira through the REST API.** The interactive skills prefer the Atlassian MCP of the tool
+  ([atlassian-access.md](atlassian-access.md)); this flow does not: its orchestrator and gates are scripts on a
+  runner, which cannot call the MCP of a tool and have no signed-in user. The card is read, commented and moved
+  with the company's e-mail and token (`JIRA_API_TOKEN_<ID>`).
 
 ## LLM tools
 

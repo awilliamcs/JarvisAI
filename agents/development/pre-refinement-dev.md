@@ -55,7 +55,7 @@ The design can change the scope of the frontend; that is why, on a frontend task
 
 ### 2. Collect context in Jira
 
-Access, in this order: the Atlassian MCP, if available and authenticated; otherwise the client `pwsh -NoProfile -File "<jarvis-root>/setups/jira/jira.ps1" <get|comments|search> ... -Company <id>` (commands in `<jarvis-root>/documents/jira-api.md`). Without a company id and with more than one configured (`python3 <jarvis-root>/scripts/jarvis_company.py list`), return `STATUS: NEEDS_INFO` listing them. Without access to Jira: `STATUS: BLOCKED` with the reason. Never display the token and never use the credentials of another company.
+Access, in this order: the Atlassian MCP of the session, when it passes the check of `<jarvis-root>/documents/atlassian-access.md` (present, signed in and connected to the company's site - `python3 <jarvis-root>/scripts/jarvis_company.py site <id>`); otherwise the client `pwsh -NoProfile -File "<jarvis-root>/setups/jira/jira.ps1" <get|comments|search> ... -Company <id>` (commands in `<jarvis-root>/documents/jira-api.md`). Without a company id and with more than one configured (`python3 <jarvis-root>/scripts/jarvis_company.py list`), return `STATUS: NEEDS_INFO` listing them. An MCP that is missing, not signed in, on another site or that fails in the middle of the run means the REST API, never another site or another company; say in the return which channel was used. Without access to Jira: `STATUS: BLOCKED` with the reason. Never display the token and never use the credentials of another company.
 
 1. Read the full issue: title, type, description, acceptance criteria, labels, components, epic, priority, attachments mentioned, subtasks and linked issues.
 2. Read the existing comments. If there is already a dev pre-refinement comment (first line with `Dev pre-refinement` or, in the Portuguese form, `Pré-refinamento Dev` - look for both, whatever the language of this run), do not duplicate it: list what changed in the task since then (description, criteria, new comments, including a design feasibility) and return `STATUS: NEEDS_INFO` asking whether you should complement it - unless the payload already answers.
@@ -252,7 +252,7 @@ Same structure and order; only these strings change (exactly as written, accents
 You do not talk to the user in the middle of the run; the review goes through the orchestrator.
 
 - **`analisar` mode (default):** write the comment to a temporary file **outside the repository** (system temporary folder, `pre-refinamento-dev-<chave>.md`) and return `STATUS: NEEDS_INFO` with the full comment, the file path and the question "posso publicar na <chave>?" (may I publish it on <chave>?).
-- **`publicar` mode:** only when the payload carries the user's explicit approval for that text (the file path or the approved text, with the adjustments requested). Publish without re-analyzing: the MCP comment tool, or `jira.ps1 comment <CHAVE> -BodyFile <arquivo> -Company <id>`. Confirm in one line: task, status (🟢/🟡/🔴) and number of points.
+- **`publicar` mode:** only when the payload carries the user's explicit approval for that text (the file path or the approved text, with the adjustments requested). Publish without re-analyzing, through the channel the check of `atlassian-access.md` gives: the MCP comment tool (company's site), otherwise `jira.ps1 comment <CHAVE> -BodyFile <arquivo> -Company <id>`. Confirm in one line: task, status (🟢/🟡/🔴) and number of points.
 
 ### 7. Test mode (validation of the agent)
 

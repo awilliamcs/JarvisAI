@@ -2,12 +2,12 @@
 name: jarvis-sdlc
 description: Jarvis IA unattended SDLC flow - takes one Jira card through the jarvis-dev flow without a terminal, driven by a Python orchestrator (sdlc_run.py) that calls an LLM tool (Claude Code, Codex, Copilot) one stage at a time and runs the same deterministic gates of jarvis-dev between stages. Planning (Constitution, Specify, Plan) keeps people in the loop - every doubt becomes a question to a person - and development only starts after a named approver gives the OK; from there Tasks, Execute, Validation, push and Delivery run without questions. Use to plan a card with the team, record an approval, run or resume the unattended development of an approved card, or see its status. Triggers - "jarvis-sdlc", "sdlc plan", "sdlc run", "sdlc status", "roda o card sem intervenção", "run the card unattended", "aprova o card", "approve the card". Do not use for interactive development with one confirmation per stage (use jarvis-dev) or for system documentation (use jarvis-docs).
 metadata:
-  version: "2.2"
+  version: "2.3"
 ---
 
 # jarvis-sdlc - one Jira card through the flow, without a terminal
 
-**Version:** 2.2
+**Version:** 2.3
 
 Request: $ARGUMENTS
 
@@ -27,7 +27,7 @@ This skill does not conduct the flow: the orchestrator does. Your part is to run
 | Continue a card that stopped | `python3 <jarvis-root>/scripts/sdlc_run.py resume <KEY> --company <id> --root <repository>` |
 | See where a card is | `python3 <jarvis-root>/scripts/sdlc_run.py status <KEY> --company <id> --root <repository>` |
 
-The company is mandatory in every command: the Jira credentials and the artifacts directory are per company. When the person did not name it, list the companies with `python3 <jarvis-root>/scripts/jarvis_company.py list --root <repository>` and ask which one.
+The company is mandatory in every command: the Jira credentials and the artifacts directory are per company. This flow reaches Jira through the REST API with the company's token, never through the Atlassian MCP of the tool (its scripts run on a runner, with no signed-in user): do not offer the MCP as a substitute for a missing token here. When the person did not name it, list the companies with `python3 <jarvis-root>/scripts/jarvis_company.py list --root <repository>` and ask which one.
 
 ## Rules
 

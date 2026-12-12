@@ -57,6 +57,10 @@ Regras que não cedem:
   rodar (arquivo ausente, resposta inválida) fica registrada e nunca bloqueia.
 - **Uma empresa, um conjunto de credenciais.** As credenciais de Jira, Slack, GitHub e LLM são lidas do bloco ou das
   variáveis da própria empresa e nunca são compartilhadas entre empresas.
+- **Jira pela API REST.** As skills interativas preferem o MCP da Atlassian da ferramenta
+  ([atlassian-access.md](atlassian-access.md)); este fluxo não: o orquestrador e os gates são scripts num runner,
+  que não conseguem chamar o MCP de uma ferramenta e não têm usuário logado. O card é lido, comentado e movido com
+  o e-mail e o token da empresa (`JIRA_API_TOKEN_<ID>`).
 
 ## Ferramentas de LLM
 

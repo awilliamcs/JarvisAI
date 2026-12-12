@@ -138,6 +138,7 @@ com payloads no formato do Codex. Falta confirmar com a ferramenta real:
 - os nomes dos campos dentro de `token_usage` do `PostModelRequest` (o hook aceita as grafias usuais) e o formato de
   `tool_response` (o código de saída é lido dos lugares comuns, com a saída dos próprios validadores como reserva);
 - se o Codex exporta uma variável de sessão para os comandos que executa;
-- a forma de plugin e o adaptador `codex exec` do `jarvis-sdlc`.
+- a forma de plugin e o adaptador `codex exec` do `jarvis-sdlc`;
+- que um servidor MCP da Atlassian adicionado ao Codex (`mcp_servers` no `config.toml`) fica visível para as skills e para os agentes personalizados: a verificação de [atlassian-access.md](atlassian-access.md) procura a capacidade, não um nome de ferramenta, e cai para a API REST quando não encontra.
 
 Se algo não bater, `--codex-hooks none` tira a única parte que roda sozinha; as skills e os gates não dependem dela.

@@ -137,7 +137,8 @@ the scripts with Codex-shaped payloads. Still to be confirmed with the real tool
 - the field names inside `token_usage` of `PostModelRequest` (the hook accepts the usual spellings) and the shape of
   `tool_response` (the exit code is read from the common places, with the validators' own output as the fallback);
 - whether Codex exports a session variable to the commands it runs;
-- the plugin form and the `codex exec` adapter of `jarvis-sdlc`.
+- the plugin form and the `codex exec` adapter of `jarvis-sdlc`;
+- that an Atlassian MCP server added to Codex (`mcp_servers` in `config.toml`) is visible to the skills and to the custom agents: the check of [atlassian-access.md](atlassian-access.md) looks for the capability, not for a tool name, and falls back to the REST API when it finds none.
 
 If something does not match, `--codex-hooks none` removes the only part that runs on its own; the skills and the
 gates do not depend on it.
