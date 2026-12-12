@@ -1,8 +1,8 @@
-# Publicação no Confluence (API REST com e-mail + token, por empresa)
+# Publicação no Confluence (MCP da ferramenta, ou API REST com e-mail + token por empresa)
 
 <p align="center"><a href="../../README.pt-BR.md">← README</a> · <a href="../confluence-api.md">English</a> · <b>Português</b></p>
 
-Referência da publicação no Confluence da skill `jarvis-docs` (`scripts/publish_docs.py confluence`). A publicação é só um repositório para a documentação: os documentos canônicos ficam no diretório de documentação (`docs.dir`) e são convertidos e enviados daqui; nada neles depende do Confluence.
+Referência da publicação no Confluence da skill `jarvis-docs` (`scripts/publish_docs.py`). As páginas vão pelo MCP da Atlassian da ferramenta quando a sessão tem um no site da empresa, e pela API REST caso contrário (a verificação está em [atlassian-access.md](atlassian-access.md)); os dois caminhos gravam as mesmas páginas e o mesmo registro. A publicação é só um repositório para a documentação: os documentos canônicos ficam no diretório de documentação (`docs.dir`) e são convertidos e enviados daqui; nada neles depende do Confluence.
 
 **Índice**
 
@@ -21,7 +21,7 @@ Referência da publicação no Confluence da skill `jarvis-docs` (`scripts/publi
 
 Confluence Cloud e Jira Cloud compartilham o site e a conta Atlassian, por isso a publicação usa o **bloco `jira` da empresa escolhida no primeiro passo** (`base_url`, `email` e o token de API - no arquivo ou na variável de ambiente `JIRA_API_TOKEN_<ID>`). Nunca as credenciais de outra empresa; o token nunca é pedido no chat nem gravado em documento. Configure ou teste com `python setups/setup.py --company <id>`; confira com `python scripts/jarvis_company.py resolve <id>`.
 
-Sem token (ou sem empresa), a skill publica pelo **MCP da Atlassian** quando ele está disponível (`publish_docs.py convert <arquivo>` gera o formato storage; os diagramas são anexados à parte), ou oferece Local.
+Essas credenciais são a **alternativa**. Quando a ferramenta da sessão oferece um MCP da Atlassian autenticado e que alcança o site da empresa, a skill publica por ele, com a conta Atlassian do próprio usuário, e nenhum token é necessário: `publish_docs.py confluence-plan` diz o que publicar, as ferramentas do MCP criam e atualizam as páginas, `publish_docs.py confluence-record` grava os ids das páginas no `publish.json`. Os diagramas vão pela ferramenta de upload do MCP ou, quando ele não tem uma, por `publish_docs.py attach` (API REST). Sem MCP no site da empresa e sem token, a skill oferece Local.
 
 ## Caminho base (`--parent`)
 
@@ -57,7 +57,12 @@ O `publish.json` (na pasta do modo) guarda, por site e espaço, o id da página 
 python scripts/publish_docs.py confluence as-is --parent "ENG/Arquitetura" --create-path --dry-run --company acme --root <repo>
 python scripts/publish_docs.py confluence as-is --parent "https://acme.atlassian.net/wiki/spaces/ENG/pages/123456" --company acme --root <repo>
 python scripts/publish_docs.py confluence to-be --parent ENG --title "Pedidos - Arquitetura alvo" --company acme --root <repo>
-python scripts/publish_docs.py convert <documento.md>      # formato storage de um documento (inspeção / MCP)
+python scripts/publish_docs.py convert <documento.md>      # formato storage de um documento (inspeção)
+
+# pelo MCP da ferramenta: plano -> ferramentas do MCP -> registro
+python scripts/publish_docs.py confluence-plan as-is --space ENG --parent-id 123456 --parent "ENG/Arquitetura" --company acme --root .
+python scripts/publish_docs.py confluence-record as-is --results results.json --company acme --root .
+python scripts/publish_docs.py attach --page-id 123457 --company acme flows.png    # anexos, quando o MCP não envia arquivo
 ```
 
 Só documentos aprovados são publicados (`jarvis_docs.py approve`); `--allow-draft` apenas quando rascunhos forem pedidos explicitamente.

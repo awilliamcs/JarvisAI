@@ -6,6 +6,34 @@ Versões do Jarvis IA. A fonte única da versão é o arquivo [`VERSION`](VERSIO
 `python setups/bump_version.py <nova>` (grava `VERSION`, `.claude-plugin/plugin.json`, as SKILL.md e os READMEs e abre a
 seção aqui e no [CHANGELOG.md](CHANGELOG.md)) e reinstale com `python setups/setup.py --non-interactive`. `/jarvis version` mostra a versão instalada.
 
+## [2.3] - 2026-12-12
+
+**Atlassian: o MCP da ferramenta primeiro, a API REST como alternativa.** Sempre que a ferramenta que executa a
+skill (VS Code, Claude Code, GitHub Copilot, Codex) oferece um MCP da Atlassian autenticado e que alcança o site da
+empresa, o Jira e o Confluence passam por ele; caso contrário, vale a API REST com o e-mail e o token da empresa. O
+MCP é configurado na ferramenta, nunca no Jarvis: nada sobre ele entra no arquivo de configuração nem no setup.
+
+- **A verificação:** novo [documents/pt-BR/atlassian-access.md](documents/pt-BR/atlassian-access.md) (inglês:
+  [documents/atlassian-access.md](documents/atlassian-access.md)), feita uma vez por execução: a sessão tem uma
+  ferramenta da Atlassian (achada pelo que ela faz, não pelo nome), ela responde autenticada, e um dos sites dela é o
+  da empresa. A conta do MCP é do usuário, não da empresa, então o site é comparado toda vez: um MCP em outro site
+  nunca é usado. Falha no meio da execução troca para a API da mesma empresa.
+- **`jarvis_company.py site <id>`:** imprime o host do site Atlassian da empresa, para comparar com os sites do MCP;
+  o `resolve` também mostra.
+- **Agentes de Jira** (`jira-history`, `jira-story`, `pre-refinement-dev`, `pre-refinement-qa`,
+  `design-feasibility`, `e2e-qa`): seguem a verificação e dizem qual canal foi usado. O `jira-story` tinha uma lista
+  `tools` que escondia dele as ferramentas do MCP, então sempre usava a API; a lista saiu.
+- **Confluence (`jarvis-docs`):** a ordem era a inversa (API primeiro, MCP só sem token) e agora é a mesma do Jira. O
+  `publish_docs.py confluence-plan` diz o que publicar (páginas, pais, corpos, anexos, create / update / unchanged),
+  as ferramentas do MCP publicam, e o `publish_docs.py confluence-record` grava os ids das páginas no `publish.json`
+  com os mesmos hashes do caminho da API, de modo que uma republicação por qualquer canal atualiza as mesmas
+  páginas. O `publish_docs.py attach` envia os diagramas pela API quando o MCP não envia arquivo. O `publish.json`
+  registra o canal da última publicação (`via`).
+- **`jarvis-sdlc`:** sem mudança, e agora documentado como a exceção: os scripts rodam num runner, não conseguem
+  chamar o MCP de uma ferramenta e usam a API.
+- Documentos atualizados: `setup.md`, `jira-api.md`, `confluence-api.md`, `sdlc.md`, `codex.md` e os READMEs, nos
+  dois idiomas. Testes novos em `scripts/tests/test_atlassian_access.py` e `test_docs.py`.
+
 ## [2.2] - 2026-12-12
 
 **OpenAI Codex.** As quatro skills e os 57 agentes passam a poder ser instalados para o Codex, a partir da mesma

@@ -2,7 +2,7 @@
 
 <p align="center"><a href="../README.md">← README</a> · <b>English</b> · <a href="pt-BR/jira-api.md">Português</a></p>
 
-A reference shared by the `jira-history` (read-only) and `jira-story` (read and write) agents. It describes how to connect to Jira Cloud without the Atlassian MCP, using the credentials **of the company** chosen in the first step of the flow.
+A reference shared by the `jira-history` (read-only) and `jira-story` (read and write) agents. It describes the **fallback** channel: how to connect to Jira Cloud through the REST API, with the credentials **of the company** chosen in the first step of the flow. The default channel is the Atlassian MCP of the tool, when the session has one on the company's site - the check that decides between the two is in [atlassian-access.md](atlassian-access.md).
 
 **Contents**
 
@@ -60,8 +60,8 @@ Where the scripts look for the file, in this order: `--config`/`-Config`, the `J
 
 ## Access order for the agents
 
-1. **Atlassian MCP**, if it is available and authenticated in the session.
-2. **REST API with the company's credentials**, through the client `jira.ps1 -Company <id>` (preferred) or through `curl`.
+1. **Atlassian MCP of the tool**, when it passes the check of [atlassian-access.md](atlassian-access.md): present in the session, signed in and connected to the company's site (`jarvis_company.py site <id>`). It is the default whenever it is available.
+2. **REST API with the company's credentials**, when the check fails or the MCP fails in the middle of the run: through the client `jira.ps1 -Company <id>` (preferred) or through `curl`.
 3. **Content pasted by the user**, when neither of the two works.
 
 **Check the company and the credentials, without exposing the token:**
@@ -70,6 +70,7 @@ Where the scripts look for the file, in this order: `--config`/`-Config`, the `J
 | --- | --- |
 | `python3 <jarvis-root>/scripts/jarvis_company.py list` | Companies, source of the token, suggestion |
 | `python3 <jarvis-root>/scripts/jarvis_company.py resolve acme` | Confirms a company (id, name or number) |
+| `python3 <jarvis-root>/scripts/jarvis_company.py site acme` | Host of the company's Atlassian site, to compare with the site of the MCP |
 | `pwsh -NoProfile -File "<jarvis-root>/setups/jira/jira.ps1" config -Company acme` | What the client would use (token masked) |
 
 `<skill-dir>` is the directory of the `jarvis-dev` skill. A company without a token → the user has not yet run the setup for it or has not restarted the editor: say so and point to `python setups/setup.py --company <id>`. **Never print, log or write the value of the token** (neither in the Jarvis artifacts in `$JARVIS_ARTIFACTS_DIR`, nor in commands shown to the user), and never use the credentials of another company.

@@ -11,6 +11,14 @@ are only copied/converted here.
               Idempotent: publish.json remembers the page of each package - a republication updates the same page
               (new version) and skips the unchanged ones. Credentials: the Atlassian e-mail and token of the COMPANY
               (`jira` block of the configuration file - the same Atlassian site); never those of another company.
+              This is the path through the REST API. When the tool of the session offers an Atlassian MCP on the
+              company's site (documents/atlassian-access.md), the skill publishes through it instead:
+  confluence-plan    what to publish through the MCP: plan.json with every page (title, parent, body as Markdown and
+              as storage format, attachments, the page id already published, create / update / unchanged).
+  confluence-record  writes the page ids the MCP returned to publish.json, with the same hashes the REST path uses -
+              a later republication, through either path, updates the same pages.
+  attach      uploads files as attachments of one page through the REST API (company credentials), for an MCP that
+              cannot upload files.
 
 Base path (--parent) for Confluence, any of:
   https://<site>.atlassian.net/wiki/spaces/<KEY>/pages/<id>/<title>   the page under which the topic is created
@@ -22,6 +30,10 @@ Usage:
   publish_docs.py local <as-is|to-be> [--allow-draft] --root <repo> [--company <id>]
   publish_docs.py confluence <as-is|to-be> --parent "<base path>" [--title "<topic>"] [--create-path] [--allow-draft]
                   [--dry-run] --root <repo> --company <id>
+  publish_docs.py confluence-plan <as-is|to-be> --space <KEY> --parent-id <page id> [--site <URL>] [--parent "<base path>"]
+                  [--title "<topic>"] [--allow-draft] [--out <dir>] --root <repo> [--company <id>]
+  publish_docs.py confluence-record <as-is|to-be> --results <results.json> [--plan <plan.json>] --root <repo> [--company <id>]
+  publish_docs.py attach --page-id <id> --company <id> <file>...
   publish_docs.py convert <file.md>          prints the Confluence storage format of one document (inspection)
 
 Only approved documents are published (`jarvis_docs.py approve`); --allow-draft publishes drafts too, when the user
@@ -281,11 +293,15 @@ def to_storage(text, base_dir=None):
 
 # =========================================================================== Confluence REST (v1)
 
+def site_of(base_url):
+    """The Atlassian site of a URL, the form publish.json is keyed by: no trailing slash, no /wiki."""
+    site = (base_url or "").strip().rstrip("/")
+    return site[:-5] if site.endswith("/wiki") else site
+
+
 class Confluence:
     def __init__(self, base_url, email, token, opener=None):
-        self.site = base_url.rstrip("/")
-        if self.site.endswith("/wiki"):
-            self.site = self.site[:-5]
+        self.site = site_of(base_url)
         self.api = self.site + "/wiki/rest/api"
         self.auth = "Basic " + base64.b64encode(f"{email}:{token}".encode()).decode()
         self.opener = opener or urllib.request.urlopen
@@ -495,7 +511,7 @@ def _company_credentials(company):
     j = c["jira"]
     if not (j["base_url"] and j["email"] and c.get("_token")):
         raise PublishError(f"company `{company}` without Atlassian credentials (base_url, e-mail, token) - "
-                           f"python setups/setup.py --company {company}, or publish through the Atlassian MCP")
+                           f"python setups/setup.py --company {company}, or publish through the Atlassian MCP of the tool")
     return j["base_url"], j["email"], c["_token"]
 
 
@@ -530,6 +546,37 @@ def _ensure_page(cf, rec, key, space, title, storage, parent_id, attachments, dr
     return {"id": page["id"], "title": title, "hash": h, "url": cf.url(page)}
 
 
+def confluence_pages(dp, mode, docs, title=None):
+    """The pages of a publication, parents first: the topic, one page per service and one per document. `parent` is
+    the key of the parent page (None = the base path). The REST path and the MCP plan share this list, so both
+    produce the same titles, tree and hashes."""
+    lang = dp.language
+    mt = jd.mode_title(mode, lang)
+    index = index_md(dp, mode, docs, lang, links=False)
+    pages = [{"key": "topic", "title": title or f"{dp.project} - {jd.topic_title(mode, lang)}", "parent": None,
+              "storage": to_storage(index)[0], "attachments": [], "markdown": index, "source": None, "pkg": None, "service": None}]
+    seen = set()
+    for pkg, svc, path in docs:
+        parent = "topic"
+        if svc:
+            parent = f"service:{jd.service_slug(svc)}"
+            if svc not in seen:
+                seen.add(svc)
+                label = "Serviço" if jd.is_pt(lang) else "Service"
+                pages.append({"key": parent, "title": f"{dp.project} - {mt} - {svc}", "parent": "topic",
+                              "storage": f"<p>{label} {html.escape(svc)}</p>", "attachments": [],
+                              "markdown": f"{label} {svc}\n", "source": None, "pkg": None, "service": svc})
+        storage, attachments = to_storage(jd.read(path), os.path.dirname(path))
+        pages.append({"key": jd.source_key(pkg, svc), "title": f"{dp.project} - {mt} - " + (f"{svc} - " if svc else "") + jd.title(pkg, lang),
+                      "parent": parent, "storage": storage, "attachments": attachments, "markdown": None, "source": path,
+                      "pkg": pkg, "service": svc})
+    return pages
+
+
+def _page_hash(page, parent_id):
+    return _hash(page["storage"], page["title"], str(parent_id), *[_file_hash(a) for a in page["attachments"]])
+
+
 def publish_confluence(dp, mode, parent, title=None, create_path=False, allow_draft=False, dry_run=False, company=None,
                        client=None, log=print):
     docs, drafts = publishable(dp, mode, allow_draft)
@@ -539,40 +586,145 @@ def publish_confluence(dp, mode, parent, title=None, create_path=False, allow_dr
         base_url, email, token = _company_credentials(company)
         client = Confluence(base_url, email, token)
     cf = client
-    lang = dp.language
     space, parent_id = resolve_parent(cf, parent, create_path, dry_run=dry_run, log=log)  # read-only in dry-run
     record = _read_publish(dp, mode)
     site_key = f"{cf.site}|{space}"
     rec = record.setdefault("confluence", {}).setdefault(site_key, {})
     rec["parent"] = parent
-    topic = title or f"{dp.project} - {jd.topic_title(mode, lang)}"
-    log(f"Confluence {cf.site} · space {space} · topic `{topic}`")
-    topic_storage, _ = to_storage(index_md(dp, mode, docs, lang, links=False))
-    tp = _ensure_page(cf, rec, "topic", space, topic, topic_storage, parent_id, [], dry_run, log)
-    rec["topic"] = tp
-    mt = jd.mode_title(mode, lang)
-    svc_pages = {}
+    pages = confluence_pages(dp, mode, docs, title)
+    log(f"Confluence {cf.site} · space {space} · topic `{pages[0]['title']}`")
+    ids = {None: parent_id}
     results = []
-    for pkg, svc, path in docs:
-        parent_for = tp.get("id")
-        if svc:
-            if svc not in svc_pages:
-                st = f"{dp.project} - {mt} - {svc}"
-                svc_pages[svc] = _ensure_page(cf, rec, f"service:{jd.service_slug(svc)}", space, st,
-                                              f"<p>{'Serviço' if jd.is_pt(lang) else 'Service'} {html.escape(svc)}</p>",
-                                              tp.get("id"), [], dry_run, log)
-                rec[f"service:{jd.service_slug(svc)}"] = svc_pages[svc]
-            parent_for = svc_pages[svc].get("id")
-        ptitle = f"{dp.project} - {mt} - " + (f"{svc} - " if svc else "") + jd.title(pkg, lang)
-        storage, attachments = to_storage(jd.read(path), os.path.dirname(path))
-        key = jd.source_key(pkg, svc)
-        r = _ensure_page(cf, rec, key, space, ptitle, storage, parent_for, attachments, dry_run, log)
-        rec[key] = r
-        results.append((pkg, svc, r))
+    for page in pages:
+        r = _ensure_page(cf, rec, page["key"], space, page["title"], page["storage"], ids[page["parent"]],
+                         page["attachments"], dry_run, log)
+        rec[page["key"]] = r
+        ids[page["key"]] = r.get("id")
+        if page["pkg"]:
+            results.append((page["pkg"], page["service"], r))
+    tp = rec["topic"]
     if not dry_run:
         rec["published_at"] = jd._now()
+        rec["via"] = "api"
         _write_publish(dp, mode, record)
     return tp, results, drafts
+
+
+# =========================================================================== publication through the tool's MCP
+
+PLAN_DIR = ".confluence-plan"
+PLAN_FILE = "plan.json"
+
+
+def _company_site(company):
+    if not company:
+        return ""
+    import jarvis_company
+    try:
+        return jarvis_company.resolve(company)["jira"]["base_url"] or ""
+    except jarvis_company.ConfigError as e:
+        raise PublishError(str(e))
+
+
+def confluence_plan(dp, mode, space, parent_id, site=None, parent=None, title=None, allow_draft=False, company=None,
+                    out=None):
+    """Writes what the MCP has to publish (plan.json + one body file per page) and returns (plan path, plan, drafts).
+    Nothing is sent: the script has no access to the MCP of the tool - the skill calls its tools following the plan
+    and reports the page ids back to `confluence_record`."""
+    docs, drafts = publishable(dp, mode, allow_draft)
+    if not docs:
+        raise PublishError(f"nothing to publish in {mode}" + (f" (drafts not approved: {', '.join(drafts)})" if drafts else ""))
+    site = site_of(site or _company_site(company))
+    if not site:
+        raise PublishError("--site is required when the company has no Atlassian site configured (the site the MCP is connected to)")
+    if not (space and parent_id):
+        raise PublishError("--space and --parent-id are required: resolve the base path with the MCP first")
+    rec = (_read_publish(dp, mode).get("confluence") or {}).get(f"{site}|{space}") or {}
+    out = os.path.abspath(out or os.path.join(dp.mode_dir(mode), PLAN_DIR))
+    if os.path.isdir(out):
+        shutil.rmtree(out)  # generated folder: the bodies of this plan only
+    os.makedirs(out)
+    ids = {None: str(parent_id)}
+    entries = []
+    for n, page in enumerate(confluence_pages(dp, mode, docs, title)):
+        old = rec.get(page["key"]) or {}
+        pid = ids.get(page["parent"])
+        # A page whose parent does not exist yet is new by definition; its hash is only known at record time.
+        unchanged = bool(old.get("id") and pid and old.get("hash") == _page_hash(page, pid))
+        ids[page["key"]] = old.get("id")
+        stem = f"{n:02d}-" + re.sub(r"[^A-Za-z0-9._-]+", "-", page["key"]).strip("-")
+        storage_file = os.path.join(out, stem + ".storage.xml")
+        jd.write_text(storage_file, page["storage"])
+        markdown_file = page["source"]
+        if not markdown_file:
+            markdown_file = os.path.join(out, stem + ".md")
+            jd.write_text(markdown_file, page["markdown"])
+        entries.append({"key": page["key"], "title": page["title"], "parent": page["parent"] or "base",
+                        "action": "unchanged" if unchanged else ("update" if old.get("id") else "create"),
+                        "page_id": old.get("id"), "markdown_file": markdown_file, "storage_file": storage_file,
+                        "attachments": page["attachments"]})
+    plan = {"mode": mode, "site": site, "space": space, "parent_id": str(parent_id), "parent": parent or "",
+            "created_at": jd._now(), "pages": entries}
+    path = os.path.join(out, PLAN_FILE)
+    jd._write_json(path, plan)
+    return path, plan, drafts
+
+
+def confluence_record(dp, mode, results, plan_path=None):
+    """Writes the pages the MCP created/updated to publish.json. `results` is {key: {"id", "url"}} (or {key: id}) for
+    every page of the plan that was not `unchanged`. Returns (topic record, [missing keys])."""
+    plan_path = plan_path or os.path.join(dp.mode_dir(mode), PLAN_DIR, PLAN_FILE)
+    plan = jd._read_json(plan_path, None)
+    if not plan or plan.get("mode") != mode:
+        raise PublishError(f"plan not found for {mode}: {plan_path} (run confluence-plan first)")
+    record = _read_publish(dp, mode)
+    rec = record.setdefault("confluence", {}).setdefault(f"{plan['site']}|{plan['space']}", {})
+    ids = {"base": plan["parent_id"]}
+    missing, new = [], {}
+    for e in plan["pages"]:
+        res = results.get(e["key"])
+        if not isinstance(res, dict):
+            res = {"id": res} if res else {}
+        old = rec.get(e["key"]) or {}
+        pid = str(res.get("id") or "") or (old.get("id") if e["action"] == "unchanged" else "")
+        if not pid:
+            missing.append(e["key"])
+            continue
+        ids[e["key"]] = pid
+        if not res.get("id"):
+            continue  # unchanged and not touched: the record stays as it is
+        parent_id = ids.get(e["parent"])
+        if not parent_id:
+            missing.append(e["key"])  # its parent was not published
+            continue
+        for a in e["attachments"]:
+            if not os.path.isfile(a):
+                raise PublishError(f"attachment not found: {a}")
+        page = {"storage": jd.read(e["storage_file"]), "title": e["title"], "attachments": e["attachments"]}
+        url = res.get("url") or old.get("url") or f"{plan['site']}/wiki/pages/viewpage.action?pageId={pid}"
+        new[e["key"]] = {"id": pid, "title": e["title"], "hash": _page_hash(page, parent_id), "url": url}
+    if missing:
+        raise PublishError("no page id for: " + ", ".join(missing) + " - publish them and record again (nothing was written)")
+    rec.update(new)
+    if plan.get("parent"):
+        rec["parent"] = plan["parent"]
+    rec["published_at"] = jd._now()
+    rec["via"] = "mcp"
+    _write_publish(dp, mode, record)
+    return rec.get("topic") or {}, new
+
+
+def attach_files(page_id, files, company, client=None):
+    """Attachments of one page through the REST API - the part an MCP without file upload cannot do."""
+    for f in files:
+        if not os.path.isfile(f):
+            raise PublishError(f"attachment not found: {f}")
+    if client is None:
+        client = Confluence(*_company_credentials(company))
+    for f in files:
+        if client.attach(page_id, f) is None:
+            raise PublishError(f"Confluence page {page_id} not found or without access")
+    return len(files)
 
 
 # =========================================================================== CLI
@@ -593,10 +745,36 @@ def main(argv=None):
             sp.add_argument("--title", default=None, help="title of the topic page")
             sp.add_argument("--create-path", action="store_true", help="create the missing pages of a SPACE/Title path")
             sp.add_argument("--dry-run", action="store_true", help="show what would be published, without calling Confluence")
+    for name in ("confluence-plan", "confluence-record"):
+        sp = sub.add_parser(name)
+        sp.add_argument("mode", choices=jd.MODES)
+        sp.add_argument("--root", default=".")
+        sp.add_argument("--company", default=None)
+        sp.add_argument("--project", default=None)
+        sp.add_argument("--language", default=None)
+        if name == "confluence-plan":
+            sp.add_argument("--space", required=True, help="key of the space the MCP resolved the base path to")
+            sp.add_argument("--parent-id", required=True, help="id of the page the topic goes under (resolved with the MCP)")
+            sp.add_argument("--site", default=None, help="Atlassian site of the MCP (default: the company's)")
+            sp.add_argument("--parent", default=None, help="base path as the user gave it (suggested next time)")
+            sp.add_argument("--title", default=None, help="title of the topic page")
+            sp.add_argument("--allow-draft", action="store_true", help="publish documents not yet approved")
+            sp.add_argument("--out", default=None, help="folder of the plan (default: <mode folder>/.confluence-plan)")
+        else:
+            sp.add_argument("--results", required=True, help='JSON file: {"<key>": {"id": "...", "url": "..."}}')
+            sp.add_argument("--plan", default=None, help="plan.json (default: the one of the mode folder)")
+    sp = sub.add_parser("attach")
+    sp.add_argument("files", nargs="+")
+    sp.add_argument("--page-id", required=True)
+    sp.add_argument("--company", required=True)
     sp = sub.add_parser("convert")
     sp.add_argument("file")
     args = ap.parse_args(argv)
     try:
+        if args.cmd == "attach":
+            n = attach_files(args.page_id, args.files, args.company)
+            print(f"attached {n} file(s) to page {args.page_id}")
+            return 0
         if args.cmd == "convert":
             storage, attachments = to_storage(jd.read(args.file), os.path.dirname(os.path.abspath(args.file)))
             print(storage)
@@ -604,9 +782,25 @@ def main(argv=None):
                 print(f"<!-- attachment: {a} -->")
             return 0
         dp = jd.resolve(args.root, args.company, args.project, args.language)
+        drafts = []
         if args.cmd == "local":
             dest, docs, drafts = publish_local(dp, args.mode, args.allow_draft)
             print(f"published {len(docs)} document(s) to {dest} (index.md)")
+        elif args.cmd == "confluence-plan":
+            path, plan, drafts = confluence_plan(dp, args.mode, args.space, args.parent_id, args.site, args.parent,
+                                                 args.title, args.allow_draft, args.company, args.out)
+            print(f"plan: {path}")
+            print(f"site {plan['site']} · space {plan['space']} · under page {plan['parent_id']}")
+            for e in plan["pages"]:
+                extra = f" + {len(e['attachments'])} attachment(s)" if e["attachments"] else ""
+                print(f"  {e['action']:<9} {e['key']:<24} `{e['title']}` (parent: {e['parent']}){extra}")
+        elif args.cmd == "confluence-record":
+            results = jd._read_json(args.results, None)
+            if not isinstance(results, dict):
+                raise PublishError(f"results file not found or not a JSON object: {args.results}")
+            tp, new = confluence_record(dp, args.mode, results, args.plan)
+            print(f"recorded {len(new)} page(s) in {PUBLISH_FILE}")
+            print(f"topic: {tp.get('url')}")
         else:
             tp, results, drafts = publish_confluence(dp, args.mode, args.parent, args.title, args.create_path,
                                                      args.allow_draft, args.dry_run, args.company)
@@ -617,7 +811,7 @@ def main(argv=None):
         if drafts:
             print(f"not published (drafts, not approved): {', '.join(drafts)}")
         settings = jd.docs_settings()
-        if args.cmd in ("local", "confluence") and not getattr(args, "dry_run", False) and settings["repo_copy"]["enabled"]:
+        if args.cmd in ("local", "confluence", "confluence-record") and not getattr(args, "dry_run", False) and settings["repo_copy"]["enabled"]:
             dest, n = jd.copy_to_repo(dp, args.mode, settings["repo_copy"]["path"])
             print(f"repository copy (docs.repo_copy): {n} document(s) in {dest} (not committed)")
         return 0

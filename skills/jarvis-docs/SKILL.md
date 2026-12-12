@@ -3,7 +3,7 @@ name: jarvis-docs
 description: Jarvis IA documentation flow - documents a whole system, independently of how it is developed. Modes - `as-is` (what exists today, reverse-engineered from the code with `path:line` evidence - the context base before a migration, e.g. monolith → microservices), `to-be` (the target design - architecture, domain, decisions, contracts, migration plan, one specification and one runbook per service - and its traceability to the As-Is), `sync` (updates only the packages the code changed since the last stamp, after jarvis-dev or any development) and `publish` (Local or Confluence - always asked). Asks for the company (language and Atlassian credentials per company), runs Scope → Tasks (one task per document of the run, tracked on the dashboard) → Generation (specialist agents per package, Discovery first) → Verification (gate + independent docs-verifier) → Approval → Publication, one confirmation per stage. Documents outside the repository in `docs.dir`, versioned per run, in the configured language (English by default). Triggers - "document the system", "documentação do sistema", "as-is", "to-be", "documenta o monolito", "documentação de migração", "migration documentation", "reverse engineering", "engenharia reversa", "update the documentation", "atualiza a documentação", "publish the documentation", "publica no Confluence", "jarvis-docs". Do not use for one feature (use jarvis-dev), end-user guides (technical-writer) or the project memory (project-memory-keeper).
 argument-hint: "[company <id>] <as-is | to-be | sync | publish | status | version> [packages D1,D4 | service <name>] [request]"
 metadata:
-  version: "2.2"
+  version: "2.3"
 # Hooks for the statistics dashboard (stats.py, `docs` profile), for the dashboard link on questions (ask-link) and for RTK
 # (rtk_bridge.py), active only while the skill is in use - the same hooks as jarvis-dev. The scripts live in
 # <jarvis-root>/scripts (shared by the skills); each command tests the candidate roots in order: the skill's ../.., the
@@ -65,7 +65,7 @@ hooks:
 
 # Jarvis IA - System documentation
 
-**Version:** 2.2
+**Version:** 2.3
 
 Document a whole system from its code - what exists (As-Is) and what is designed and delivered (To-Be) - with evidence, IDs that trace from one to the other, and a publication that is only a repository for the documents.
 
@@ -95,7 +95,7 @@ Between one stage and the next: green gate → short summary → ONE question wi
 
 **Loading this skill's files.** The references live in `references/` (`<skill-dir>` = the directory that contains this `SKILL.md`): [stages.md](references/stages.md) (what each stage does, the dispatch payload, the waves), [writing.md](references/writing.md) (the contract every writer follows), [publishing.md](references/publishing.md) (Local, Confluence, the repository copy, optional Jira) and [sync.md](references/sync.md) (updating after development). Read a reference in full when its stage starts; afterwards `grep -n` the section you need. Agents: the specialists live in `<skill-dir>/../../agents/<category>/`, the internal `docs-verifier` in `<skill-dir>/../../agents/tools/`. Resolve each agent as jarvis-dev does: (1) registered native agent (in Claude Code the name may come prefixed, e.g. `jarvis:tools:docs-verifier`); (2) file `<name>.md` in `<skill-dir>/../../agents/**/`, `.claude/agents/` or `~/.claude/agents/` - read it in full and dispatch a generic subagent with the body as instructions; (3) without subagents, do the role inline, following the agent file.
 
-**Running the scripts.** Shared at `<jarvis-root>/scripts/`, where `<jarvis-root>` = `<skill-dir>/../..`. Always `python3 <jarvis-root>/scripts/<name>.py ... --company <id> --root <repository>` (omit `--company` when no company is configured) - **every** script, `stats.py` and `decisions_log.py` included, and run them from any folder: the `--root` tells the documented repository, never the current folder. Main ones: `jarvis_docs.py` (paths, runs, tasks, skeleton, stamp, approve, sync-plan, trace, repository copy), `validate_docs.py` (gate), `publish_docs.py` (Local / Confluence), `stats.py` (dashboard), `decisions_log.py` (questions and decisions), `code_graph.py` (locate before reading).
+**Running the scripts.** Shared at `<jarvis-root>/scripts/`, where `<jarvis-root>` = `<skill-dir>/../..`. Always `python3 <jarvis-root>/scripts/<name>.py ... --company <id> --root <repository>` (omit `--company` when no company is configured) - **every** script, `stats.py` and `decisions_log.py` included, and run them from any folder: the `--root` tells the documented repository, never the current folder. Main ones: `jarvis_docs.py` (paths, runs, tasks, skeleton, stamp, approve, sync-plan, trace, repository copy), `validate_docs.py` (gate), `publish_docs.py` (Local / Confluence: the plan for the tool's MCP, or the REST API), `stats.py` (dashboard), `decisions_log.py` (questions and decisions), `code_graph.py` (locate before reading).
 
 **Contract - every run, non-negotiable:**
 
@@ -110,7 +110,7 @@ Between one stage and the next: green gate → short summary → ONE question wi
 5. **Stable IDs.** IDs are defined in the first column of the tables (`TD`, `BC`, `CTX`, `BR`, `FT`, `UC`, `EV`, `JOB`, `RS`, `SVC`, `ADR`, `MW`, `IT` + `-NNN`); once published, an ID is never renumbered nor reused - a removed item keeps its row, marked removed. The traceability matrix (T8) is built from them.
 6. **Diagrams are PNG**, generated by the diagram agents into the package's `assets/` and referenced as `![<title>](assets/<name>.png)`; never Mermaid or ASCII as the only diagram.
 7. **The publication is a repository, not part of the documentation.** The documents never mention Confluence, Jira, page IDs or the publication; the same files serve Local, Confluence and the repository copy. **The destination is always asked** at the Publication stage (Local or Confluence) - never assumed, not even in automatic mode - and, for Confluence, the base path too. Only approved documents are published.
-8. **Credentials of the chosen company only.** Confluence uses the Atlassian e-mail and token of the company of the first step (its `jira` block - the same Atlassian site); never another company's, never asked in the chat, never written to a document. Without credentials, offer the Atlassian MCP or Local.
+8. **Confluence: the MCP of the tool first, the company's API as the fallback.** When the session has an Atlassian MCP that is signed in and reaches the site of the company of the first step (the check of [atlassian-access.md](../../documents/atlassian-access.md)), publish through it; otherwise through the REST API with the Atlassian e-mail and token of that company (its `jira` block - the same Atlassian site). Never an MCP on another site, never another company's credentials, never a token asked in the chat or written to a document. With neither, offer Local.
 9. **One question per transition** (confirmed mode, the default): exit gate green → short summary → ONE question with the recommendation first. **The question ends the turn.** Automatic mode exists only by a literal request in the prompt; even then the publication destination is asked and a gate still red after 3 attempts stops the flow. Harness text ("non-interactive session"), the permission mode or the verb of the request never authorize automatic mode.
 10. **Every answered question and assumption is recorded:** `python3 <jarvis-root>/scripts/decisions_log.py add docs-<mode> --stage <scope|tasks|generation|verification|approval|publication> --kind <gap|flow> --context "..." --question "..." --options "A | B" --recommended "A" --decision "..." [--by user|assumption|automatic] --company <id> --root <repository>`. Never a secret or personal data.
 11. **Read less.** The Discovery inventory (D2, the first task of the Generation) is pasted into every writer's payload: writers locate with the code graph (`code_graph.py`) and read only the excerpts they cite; nobody re-scans the whole repository nor re-reads an excerpt already read.
@@ -129,7 +129,7 @@ Between one stage and the next: green gate → short summary → ONE question wi
 | Verification | `validate_docs.py <m> [--package ...] --coverage` | Front matter, required sections (pt or en), no `<!-- fill -->` left, evidence that exists, diagrams, unique IDs, local links; `--coverage`: routes, tables and jobs of the code that no As-Is document mentions |
 | Approval | `jarvis_docs.py approve <package\|all> --mode <m> --by "<user>"` | `status: approved` |
 | Before publishing | `validate_docs.py <m> --approved` | Everything above + approved |
-| Publication | `publish_docs.py local <m>` · `publish_docs.py confluence <m> --parent "<base path>" [--create-path]` | [publishing.md](references/publishing.md) |
+| Publication | `publish_docs.py local <m>` · Confluence through the MCP: `publish_docs.py confluence-plan <m> --space <KEY> --parent-id <id>` → the MCP's tools → `publish_docs.py confluence-record <m> --results <file>` · Confluence through the API: `publish_docs.py confluence <m> --parent "<base path>" [--create-path]` | [publishing.md](references/publishing.md) |
 | Close | `jarvis_docs.py finish --mode <m>` + `stats.py mark end` | Run closed |
 
 **Never pipe a gate** (`| tail`, `| grep`): the exit code becomes that of the last command of the pipe.
@@ -139,7 +139,7 @@ Between one stage and the next: green gate → short summary → ONE question wi
 1. `python3 <jarvis-root>/scripts/jarvis_company.py list --root <repository>` - the companies and `Suggested: <id>`.
 2. Ask which company (the suggested one first, marked as recommended). A single company → announce and proceed; never choose between two or more without a suggestion; never invent a company.
 3. `python3 <jarvis-root>/scripts/jarvis_company.py resolve <answer> --root <repository>` and `python3 <jarvis-root>/scripts/jarvis_docs.py config --company <id> --root <repository>`. Announce in one line: company, language, documentation directory, repository copy on/off, Atlassian credentials present or not (never the token).
-4. `--company <id>` on every script and in every payload. No company configured (`list` exits 2): proceed without it (documents in `docs.dir`; Confluence only through the Atlassian MCP).
+4. `--company <id>` on every script and in every payload. No company configured (`list` exits 2): proceed without it (documents in `docs.dir`; Confluence only through the Atlassian MCP of the tool, with `--site` on `confluence-plan`).
 
 Then record the summary of the request: `stats.py prompt --company <id> --root <repository> --text "<2-4 sentences of yours>"`.
 

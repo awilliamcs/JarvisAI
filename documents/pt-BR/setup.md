@@ -107,7 +107,7 @@ Dois passos também têm script próprio: [`setups/install.py`](#2-instalar-skil
 | 1 | Pré-requisitos | Sim | Python 3 (stdlib), PowerShell 5.1/7+ (só para o cliente do Jira), git |
 | 2 | Instalar skills e agentes | Sim (ou use como plugin) | `setup.py` → `install.py` |
 | 3 | Diretório dos artefatos (padrão + um por empresa) | Sim, para o `jarvis-dev` | `setup.py` → `artifacts.dir` + `companies[].artifacts.dir` |
-| 4 | Empresas e credenciais do Jira | Não (só com card do Jira e sem o MCP da Atlassian) | `setup.py` → `companies[]` + `JIRA_API_TOKEN_<ID>` |
+| 4 | Empresas e credenciais do Jira | Não (só com card do Jira ou publicação no Confluence, e sem um MCP da Atlassian no site da empresa na ferramenta) | `setup.py` → `companies[]` + `JIRA_API_TOKEN_<ID>` |
 | 4b | JEV (TypeSafe), por empresa e para o roteador | Não (decisões assistidas; nunca é gate) | `setup.py --enable jev ...` → `companies[].jev` + `jev` da raiz + `TYPESAFE_API_KEY[_<ID>]` |
 | 4c | RTK (economia de tokens na saída dos comandos) | Não (nunca é gate) | `setup.py --enable rtk` → bloco `rtk` da raiz; o `rtk` instalado à parte |
 | 4d | Agentes personalizados por empresa (fim do Execute, da Validation e da Entrega) | Não (nunca é gate) | editar `companies[].custom_agents` no arquivo de uso |
@@ -232,7 +232,12 @@ Estrutura gerada pela skill:
 
 ## 4. Empresas e credenciais do Jira - opcional
 
-Os agentes `jira-history` e `jira-story` tentam primeiro o MCP da Atlassian. Sem ele, usam a API REST com o e-mail + API token **da empresa** escolhida no primeiro passo do fluxo. Se nada funcionar, pedem (via orquestrador) que você cole o conteúdo do card.
+O Jira e o Confluence são acessados por dois canais, nesta ordem ([atlassian-access.md](atlassian-access.md)):
+
+1. **O MCP da Atlassian da sua ferramenta** (VS Code, Claude Code, GitHub Copilot, Codex), sempre que a sessão tem um, ele está autenticado e alcança o site da empresa escolhida no primeiro passo. É o padrão. Você adiciona o servidor e faz o login **na ferramenta**: o Jarvis não instala nem configura o MCP, nada sobre ele vai para o `jarvis.config.json`, e este setup nunca pergunta por ele.
+2. **A API REST com o e-mail + API token da empresa**, configurada neste passo. É a alternativa (sem MCP na sessão, sem login, ou logado em outro site) e o único canal do fluxo desassistido (`jarvis-sdlc`), cujos scripts não conseguem chamar o MCP de uma ferramenta.
+
+Se nenhum funcionar, os agentes pedem (via orquestrador) que você cole o conteúdo do card, e a publicação no Confluence oferece Local. Empresa com token e MCP é a configuração mais robusta: o MCP é usado, e a API cobre o que ele não faz.
 
 Pelo setup unificado é o passo [3/3]: para cada empresa em `companies`, ele completa o que faltar (URL, e-mail, token digitado sem eco), testa em `/rest/api/3/myself` e grava. Para uma empresa só:
 

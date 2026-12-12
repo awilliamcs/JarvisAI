@@ -14,7 +14,7 @@
 
 <p><b>English</b> · <a href="README.pt-BR.md">Português</a></p>
 
-**Version:** 2.2 · [CHANGELOG](CHANGELOG.md) · `/jarvis version` shows the installed version
+**Version:** 2.3 · [CHANGELOG](CHANGELOG.md) · `/jarvis version` shows the installed version
 
 </div>
 
@@ -180,7 +180,8 @@ Every document kept in a subdirectory of this repository. The guides exist in En
 | jarvis-sdlc | How the unattended flow works: the tools, the configuration blocks, the commands, the card states and the limits | [sdlc.md](documents/sdlc.md) | [sdlc.md](documents/pt-BR/sdlc.md) |
 | jarvis-sdlc setup | One company from nothing to its first card, step by step: Jira + Slack + GitHub | [sdlc-setup.md](documents/sdlc-setup.md) | [sdlc-setup.md](documents/pt-BR/sdlc-setup.md) |
 | OpenAI Codex | Installing for Codex, what differs from Claude Code and what has not been verified against the real tool | [codex.md](documents/codex.md) | [codex.md](documents/pt-BR/codex.md) |
-| Jira API | How the agents reach Jira with the company's e-mail and token, and the `jira.ps1` client | [jira-api.md](documents/jira-api.md) | [jira-api.md](documents/pt-BR/jira-api.md) |
+| Atlassian access | MCP of the tool first, REST API as the fallback: the check every agent and skill runs before reaching Jira or Confluence | [atlassian-access.md](documents/atlassian-access.md) | [atlassian-access.md](documents/pt-BR/atlassian-access.md) |
+| Jira API | The fallback channel: how the agents reach Jira with the company's e-mail and token, and the `jira.ps1` client | [jira-api.md](documents/jira-api.md) | [jira-api.md](documents/pt-BR/jira-api.md) |
 | Confluence API | How `jarvis-docs` publishes to Confluence (`publish_docs.py`) | [confluence-api.md](documents/confluence-api.md) | [confluence-api.md](documents/pt-BR/confluence-api.md) |
 
 **jarvis-sdlc components** (`setups/`)
@@ -251,6 +252,7 @@ Every document kept in a subdirectory of this repository. The guides exist in En
 | `documents/agents-index.md` | Only the index table of the agents (generated; it is what jarvis-dev reads in the Tasks stage) |
 | `documents/setup.md` | Initial setup, setup scripts and jarvis-dev routines (Portuguese: documents/pt-BR/setup.md) |
 | `documents/codex.md` | Jarvis IA in OpenAI Codex: installation and differences (Portuguese: documents/pt-BR/codex.md) |
+| `documents/atlassian-access.md` | The check that chooses between the tool's Atlassian MCP and the REST API (Portuguese: documents/pt-BR/atlassian-access.md) |
 | `documents/jira-api.md` | Reference of the Jira API used by the agents (Portuguese: documents/pt-BR/jira-api.md) |
 | `documents/confluence-api.md` | Reference of the Confluence API used by publish\_docs.py (Portuguese: documents/pt-BR/confluence-api.md) |
 | `documents/sdlc.md` | jarvis-sdlc: how it works, configuration, commands, tools (Portuguese: documents/pt-BR/sdlc.md) |
@@ -509,7 +511,7 @@ Tips: number the rules (the findings cite them), write what breaks each one, kee
 | `as-is/` | architecture\_v1.md, codebase\_v1.md, ... (one file per package, \_vN per run), assets/ (PNG, openapi.yaml), runs.json, .sources.json (hash of every cited file: staleness and sync), publish.json, published/ (Local) |
 | `to-be/` | target-architecture\_vN.md, ..., traceability\_vN.md, services/&lt;service&gt;/ (service-spec\_vN.md, runbook\_vN.md) |
 
-The publication is a repository for the documents, never part of them: **Local** writes `published/` (latest approved versions without the suffix + `index.md`); **Confluence** creates a topic page under the base path you give (page URL, space key or `SPACE/Title/Sub`) with one subpage per package and the diagrams as attachments, idempotently (republishing updates the same pages), with the Atlassian e-mail and token **of the chosen company**. Optional extra copy into the documented repository, never committed: `docs.repo_copy.enabled: true` (`path`, default `docs`; `setup.py --docs-repo-copy on`). Confluence API reference: [documents/confluence-api.md](documents/confluence-api.md).
+The publication is a repository for the documents, never part of them: **Local** writes `published/` (latest approved versions without the suffix + `index.md`); **Confluence** creates a topic page under the base path you give (page URL, space key or `SPACE/Title/Sub`) with one subpage per package and the diagrams as attachments, idempotently (republishing updates the same pages), through the Atlassian MCP of your tool when it reaches the site **of the chosen company**, or with that company's Atlassian e-mail and token otherwise. Optional extra copy into the documented repository, never committed: `docs.repo_copy.enabled: true` (`path`, default `docs`; `setup.py --docs-repo-copy on`). Confluence API reference: [documents/confluence-api.md](documents/confluence-api.md).
 
 ## jarvis-sdlc (unattended flow)
 
@@ -568,7 +570,7 @@ On a runner the same commands are started by the workflows; in Slack, by mention
 
 ## Jira
 
-Jira is configured **per company** (`companies` block of the configuration file; step [3/3] of `setup.py`; create one token per company at <https://id.atlassian.com/manage-profile/security/api-tokens>). The skill asks which company in the first step and passes the id to the `jira-history` (Constitution stage of `jarvis-dev`) and `jira-story` agents, which access Jira through the Atlassian MCP or, without it, through the REST API with that company's email + API token. The client `setups/jira/jira.ps1 -Company <id>` (`config`, `get`, `comments`, `search`, `comment`, `transition`, `create`, `update`) is what the agents use. Full reference: [documents/jira-api.md](documents/jira-api.md).
+Jira is configured **per company** (`companies` block of the configuration file; step [3/3] of `setup.py`; create one token per company at <https://id.atlassian.com/manage-profile/security/api-tokens>). The skill asks which company in the first step and passes the id to the `jira-history` (Constitution stage of `jarvis-dev`) and `jira-story` agents, which access Jira through the Atlassian MCP of your tool whenever the session has one that is signed in and reaches that company's site, and through the REST API with that company's email + API token otherwise. The MCP is added and signed in to in the tool (VS Code, Claude Code, GitHub Copilot, Codex), never in Jarvis; the token is the fallback and what the unattended `jarvis-sdlc` uses. The client `setups/jira/jira.ps1 -Company <id>` (`config`, `get`, `comments`, `search`, `comment`, `transition`, `create`, `update`) is what the agents use on the API. The check: [documents/atlassian-access.md](documents/atlassian-access.md); the API reference: [documents/jira-api.md](documents/jira-api.md).
 
 ## Version
 

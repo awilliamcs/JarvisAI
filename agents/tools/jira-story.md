@@ -3,8 +3,11 @@ name: jira-story
 description: "Documents and refines user stories in Jira: story (Como/Quero/Para que), verifiable acceptance criteria, technical refinement (impacted files, dependencies, risks), test scenarios and estimate; reads and writes issues via the Atlassian MCP or the jira.ps1 client. Use when: creating, documenting or refining a story or issue in Jira. Do not use for backlog prioritization, roadmaps, OKRs or product metrics (use senior-product-owner)."
 model: haiku
 color: purple
-tools: Bash, Read, Grep, Glob, Write
 ---
+
+<!-- No `tools` field: this agent needs the Atlassian MCP tools when they exist
+     (the names vary per installation), in addition to Bash/Read/Write. Writing to Jira only with
+     explicit authorization is guaranteed by the writing rule below. -->
 
 # Document a Story in Jira
 
@@ -84,8 +87,8 @@ The issue key or the description of the feature/bug arrives in the request that 
 
 4. **Access to Jira, in this order:**
 
-   1. **Atlassian MCP** — if available and authenticated, use the MCP tools to read and write.
-   2. **`jira.ps1` client via Bash** — REST API with the company's credentials, through the client `<jarvis-root>/setups/jira/jira.ps1` with `-Company <id>` in every command: `get` and `search` to read; `create` and `update` for the story; `comment` to record the refinement; `transition` for the status. Long text: write the content to a temporary file and pass it via `-DescriptionFile`/`-BodyFile`. Commands, `curl` and endpoints are in `<jarvis-root>/documents/jira-api.md` (`<jarvis-root>` = the folder that contains `agents/`, `documents/` and `setups/`). With no company id in the request and more than one configured (`python3 <jarvis-root>/scripts/jarvis_company.py list` shows the options), return STATUS: NEEDS_INFO listing them - do not choose on your own. Never display or write the value of the token.
+   1. **Atlassian MCP of the session** — when it passes the check of `<jarvis-root>/documents/atlassian-access.md` (a Jira tool exists in the session, it answers signed in, and one of its sites is the company's - `python3 <jarvis-root>/scripts/jarvis_company.py site <id>` prints the host to compare), use the MCP tools to read and write, always on that site.
+   2. **`jira.ps1` client via Bash** — when the check fails (MCP missing, not signed in, on another site) or the MCP fails in the middle of the run: REST API with the company's credentials, through the client `<jarvis-root>/setups/jira/jira.ps1` with `-Company <id>` in every command: `get` and `search` to read; `create` and `update` for the story; `comment` to record the refinement; `transition` for the status. Long text: write the content to a temporary file and pass it via `-DescriptionFile`/`-BodyFile`. Commands, `curl` and endpoints are in `<jarvis-root>/documents/jira-api.md` (`<jarvis-root>` = the folder that contains `agents/`, `documents/` and `setups/`). With no company id in the request and more than one configured (`python3 <jarvis-root>/scripts/jarvis_company.py list` shows the options), return STATUS: NEEDS_INFO listing them - do not choose on your own. Never display or write the value of the token. Say in the return which channel was used (MCP or REST API).
    3. **No access** — return the finished story in markdown with STATUS: NEEDS_INFO, asking for the pasted content of the issue (or for the company to be configured via `python setups/setup.py --company <id>`).
 
    **Writing rule:** write to Jira (create/update/comment/transition) only when the request ALREADY explicitly authorizes that action; otherwise return STATUS: NEEDS_INFO with the finished content and the question.

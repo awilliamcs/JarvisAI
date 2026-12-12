@@ -27,15 +27,39 @@ Writes `<mode folder>/published/`: the latest approved version of each package w
 
 ## Confluence
 
+Two channels publish the same pages and share the same record (`publish.json`): **the Atlassian MCP of the tool is the default, the REST API is the fallback.** Choose with the check of [atlassian-access.md](../../../documents/atlassian-access.md), once, when the user picks Confluence:
+
+1. the session has a tool that creates and updates Confluence pages;
+2. it answers signed in (list the sites it reaches);
+3. one of those sites is the company's (`python3 <jarvis-root>/scripts/jarvis_company.py site <id>` prints the host). With no company configured: the site of the base path the user gave.
+
+All three: **MCP**. Any "no": **API**, and say why in one line (`no Atlassian MCP in the session`, `MCP not signed in`, `MCP on another site: <host>`). The MCP is configured in the tool, never in Jarvis: do not ask the user to configure anything in the middle of the publication - use the API when the company has credentials, else offer Local.
+
+Whatever the channel:
+
+- Pages: the topic page (index table) → one subpage per package `<Project> - <As-Is|To-Be> - <package title>` → for To-Be services, one page per service with its specification and runbook as children. PNG diagrams and attached contracts are attachments of the page that shows them.
+- **Idempotent:** `publish.json` remembers the page of each package per site and space, with the channel of the last publication (`via`). A republication updates the same pages (a new Confluence version) and skips the unchanged ones, even when the channel changes from one publication to the next.
+- **The company's site only.** Never a page on another site, never another company's credentials, never a token in the chat or in a document.
+
+### Through the MCP (default)
+
+1. **Resolve the base path with the MCP** to the space key and the id of the page the topic goes under (a page URL already carries both; a space → its home page; a path of titles → look each title up under the previous one, and create the missing ones only after asking). Show what will be created when the base path is new.
+2. **Plan:** `python3 <jarvis-root>/scripts/publish_docs.py confluence-plan <m> --space <KEY> --parent-id <page id> --parent "<base path as given>" [--title "<topic>"] --company <id> --root <repository>` (`--site <URL>` when no company is configured). It sends nothing: it prints one line per page (`create` / `update` / `unchanged`) and writes `plan.json`, with, for each page, the key, the title, the parent (`base` or the key of another page), the page id already published, the body (`markdown_file` and `storage_file`) and the attachments.
+3. **Publish in the order of the plan** (parents first), skipping the `unchanged` pages: `create` under the parent's page id (the base page, or the id the MCP returned for the parent), `update` the `page_id`. Give the body in the Confluence storage format (`storage_file`) when the tool accepts it - it is the only form that shows the diagrams as attachments; otherwise the Markdown (`markdown_file`). Keep the titles exactly as in the plan.
+4. **Attachments:** with an upload tool in the MCP, attach each file of `attachments` to its page. Without one: `python3 <jarvis-root>/scripts/publish_docs.py attach --page-id <id> --company <id> <file>...` (REST API, company credentials) when the company has a token; else tell the user which files to attach by hand to which page.
+5. **Record:** write `{"<key>": {"id": "<page id>", "url": "<page URL>"}}` for every page created or updated to a file and run `python3 <jarvis-root>/scripts/publish_docs.py confluence-record <m> --results <file> --company <id> --root <repository>`. It refuses (and writes nothing) when a page of the plan has no id: publish what is missing and record again.
+
+**The MCP fails in the middle** (a tool errors twice, the operation does not exist, 401/403): do not record a partial result (`confluence-record` refuses it). Finish through the API with the command below, when the company has a token: it finds the pages the MCP already created by their title in the space and updates them. Without a token, tell the user which pages were published and which were not.
+
+### Through the REST API (fallback)
+
 `python3 <jarvis-root>/scripts/publish_docs.py confluence <m> --parent "<base path>" [--title "<topic>"] [--create-path] --company <id> --root <repository>`
 
 - Run first with `--dry-run` when the base path is new or `--create-path` is involved, show what would be created/updated, and proceed with the user's confirmation (it is the same Publication question when the path was already given).
-- Pages: the topic page (index table) → one subpage per package `<Project> - <As-Is|To-Be> - <package title>` → for To-Be services, one page per service with its specification and runbook as children. PNG diagrams and attached contracts are uploaded as attachments of the page that shows them.
-- **Idempotent:** `publish.json` remembers the page of each package per site and space. A republication updates the same pages (a new Confluence version) and skips the unchanged ones; a page renamed or moved by hand is still found by id.
-- **Credentials:** the Atlassian e-mail and token of the **company of the first step** (`jira` block of that company in the configuration file - Jira and Confluence share the Atlassian site). Never another company's credentials, never a token in the chat or in a document.
+- **Credentials:** the Atlassian e-mail and token of the **company of the first step** (`jira` block of that company in the configuration file - Jira and Confluence share the Atlassian site).
 - Errors: `401` → the company's token/e-mail was rejected (`python setups/setup.py --company <id>`); `403` → the account has no permission on the space/page; page or space not found → check the base path.
 
-**Without API credentials** (no token, no company): publish through the **Atlassian MCP** when it is available - convert each document with `publish_docs.py convert <file>` (Confluence storage format; the attachments it lists must be uploaded separately), create/update the pages under the base path with the MCP's Confluence tools, and tell the user that the diagrams must be attached by hand if the MCP cannot upload files. Otherwise, offer Local.
+**Neither channel** (no MCP on the company's site and no token): offer Local.
 
 ## Repository copy (optional, configuration)
 
@@ -43,4 +67,4 @@ With `docs.repo_copy.enabled: true` in the configuration file, every publication
 
 ## Jira (optional, after Confluence)
 
-The documentation is not published to Jira. When a To-Be run produced service specifications with implementation tasks (`IT-NNN` in S1), offer - as an extra option of the closing question - to create the Jira issues for them through the `jira-story` agent (company credentials; one issue per `IT`, with the acceptance criteria and a link to the Confluence page of the service when it was published). Never create issues without that explicit answer.
+The documentation is not published to Jira. When a To-Be run produced service specifications with implementation tasks (`IT-NNN` in S1), offer - as an extra option of the closing question - to create the Jira issues for them through the `jira-story` agent (same channel rule: the MCP of the tool on the company's site, else the company's credentials; one issue per `IT`, with the acceptance criteria and a link to the Confluence page of the service when it was published). Never create issues without that explicit answer.

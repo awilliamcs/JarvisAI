@@ -3,7 +3,7 @@ name: jarvis
 description: Jarvis IA - router for the team of specialist agents (development, infrastructure, database, business, design and tools). The user names the agent ("use postgres-dba", "usa o postgres-dba", "@python-engineer", "design team", "time de design") or Jarvis picks one, dispatches, coordinates and consolidates the delivery. Use when someone calls "jarvis", asks "which agent solves this", "call agent X", "put a team together for this" ("qual agente resolve isso", "chama o agente X", "monta um time pra isso"), or on a technical/product request that benefits from a specialist. `general-summary [company]` (or `resumo_geral`) opens the overall summary (time, tokens, cost) of the jarvis-dev features of one company. Triage of a code change - a small adjustment (up to three files, one sentence) goes through the compact flow (`quick` - Specify, Tasks, Execute, Validation, one question); a feature with spec, tasks and verification belongs to the jarvis-dev skill.
 argument-hint: "[agent | quick | dev | docs | agents | general-summary [company] | version] <request>"
 metadata:
-  version: "2.2"
+  version: "2.3"
 # Hooks, active only while the skill is in use: RTK (rtk_bridge.py, in <jarvis-root>/scripts = this skill's ../../scripts, with
 # `rtk.enabled: true` in the configuration file) and the statistics dashboard (stats.py, in the background) of the compact
 # flow (`/jarvis quick`), which this skill runs without activating jarvis-dev - the same hooks as the flow's; without an
@@ -64,7 +64,7 @@ hooks:
 
 # Jarvis IA - Agent Router
 
-**Version:** 2.2
+**Version:** 2.3
 
 Take the request, pick the right specialist, deliver the result. The user picks the agent whenever they want; when they do not, you pick for them. A request that changes code goes through the [Triage](#triage---three-lanes): direct lane (an agent), compact flow (`quick`) or full flow (`jarvis-dev`).
 
@@ -185,7 +185,7 @@ A name that matches neither an agent nor an alias: say so and suggest the closes
 
 **Order:** parallel when the parts are independent (e.g. `ux-designer-web` designs while `senior-product-owner` writes the stories); sequential when the output of one is the input of the other (pass only the relevant summary to the next one, never the whole output); review and audit (`code-reviewer`, `security-specialist` in gate mode, `go-sdet-backend` in review mode) last.
 
-**Jira per company:** before dispatching `jira-story` (or any agent that reads or writes in Jira), find out the company with `python3 <jarvis-root>/scripts/jarvis_company.py list --root <repositório>`; with more than one, ask the user (exact options, suggested one first) and pass the id on in the agent's prompt (`jira.ps1 -Company <id>`), together with that company's `Language: <code>`; with only one, announce it and proceed. It is the only point where the router asks the user for the company.
+**Jira per company:** before dispatching `jira-story` (or any agent that reads or writes in Jira), find out the company with `python3 <jarvis-root>/scripts/jarvis_company.py list --root <repositório>`; with more than one, ask the user (exact options, suggested one first) and pass the id on in the agent's prompt, together with that company's `Language: <code>`; with only one, announce it and proceed. It is the only point where the router asks the user for the company. **Channel:** the agent uses the Atlassian MCP of the tool when the session has one and it reaches the company's site, and the REST API with the company's credentials (`jira.ps1 -Company <id>`) otherwise - the check is in `<jarvis-root>/documents/atlassian-access.md`. The MCP is configured in the tool (VS Code, Claude Code, Copilot, Codex), not in Jarvis: never ask the user for a token because the MCP is missing, and never let an MCP signed in to another site stand in for the company's.
 
 **Jira comment in two steps** (`pre-refinement-dev`, `pre-refinement-qa`, `design-feasibility`; publication by `e2e-qa`): the agent analyzes and returns the draft with `STATUS: NEEDS_INFO` - it never publishes in the same run. Show the **complete** comment to the user and ask whether it can be published; only with an explicit "yes" ("sim") redispatch the same agent in `publicar` mode, with the path of the draft (or the adjusted text). Refusal: finish without publishing. Frontend task in `pre-refinement-dev` without design feasibility: it returns the handoff; run `design-feasibility` (with its own confirmation) and redispatch `pre-refinement-dev` with the findings, the "Frontend impact" section ("Impacto no frontend" in a Portuguese comment) and the state.
 

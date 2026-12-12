@@ -59,6 +59,7 @@ language in which the skill writes the artifacts and that the language validator
 Usage (the skill runs `list` before anything else and asks the user):
   python3 <jarvis-root>/scripts/jarvis_company.py list [--root DIR] [--json]        # options + suggestion
   python3 <jarvis-root>/scripts/jarvis_company.py resolve <id|name|number> [--json]  # confirms the choice
+  python3 <jarvis-root>/scripts/jarvis_company.py site <id>                          # host of the company's Atlassian site (MCP check)
   python3 <jarvis-root>/scripts/jarvis_company.py env <id> [--shell sh|ps]           # exports JIRA_*, JARVIS_LANGUAGE and TYPESAFE_API_KEY (curl)
   python3 <jarvis-root>/scripts/jarvis_company.py custom-agent <id> --stage <stage>  # the company's custom agent of the stage
 
@@ -76,6 +77,7 @@ import json
 import os
 import re
 import sys
+import urllib.parse
 
 for _stream in (sys.stdout, sys.stderr):
     if hasattr(_stream, "reconfigure"):
@@ -613,7 +615,9 @@ def cmd_resolve(args):
     lines = [("id", c["id"]), ("name", c["name"]), ("artifacts", artifacts_label(c, args.config)),
              ("projects", c["artifacts"]["projects_root"] or "(no root of its own)"), ("group", c["group"] or "(none)"),
              ("language", language_label(c["language"]) + " - language of the artifacts; --language only if the user asks for another"),
-             ("jira", c["jira"]["base_url"] or "(not configured)"), ("email", c["jira"]["email"] or "(not configured)"),
+             ("jira", c["jira"]["base_url"] or "(not configured)"),
+             ("site", (site_host(c["jira"]["base_url"]) or "(not configured)") + " - an Atlassian MCP is used only when it reaches this site"),
+             ("email", c["jira"]["email"] or "(not configured)"),
              ("token", _token_label(c)), ("jev", jev_label(c["jev"]) + " - assisted decisions (jev_decide.py); never a gate"),
              ("custom agents", custom_agents_label(c["custom_agents"])),
              ("guardrails", guardrails_label(c["guardrails"]) + " - rules of every stage; read-only check after each exit gate"),
@@ -624,7 +628,8 @@ def cmd_resolve(args):
         print(f"{k:<{width}}  {v}")
     if not c["jira"]["complete"]:
         print(f"WARNING: Jira incomplete for '{c['id']}' - run `python setups/setup.py --company {c['id']}` "
-              "(access through the API will be unavailable; the Atlassian MCP or the pasted content still apply).", file=sys.stderr)
+              "(access through the API will be unavailable; the Atlassian MCP of the tool, when it reaches this company's site, "
+              "or the pasted content still apply).", file=sys.stderr)
     return 0
 
 
@@ -634,6 +639,26 @@ def cmd_language(args):
         print(resolve(args.ref, args.config)["language"])
     else:
         print(default_language(args.config))
+    return 0
+
+
+def site_host(base_url):
+    """Host of an Atlassian site URL, lower case: what is compared with the sites the tool's MCP reaches."""
+    u = (base_url or "").strip()
+    if not u:
+        return ""
+    return (urllib.parse.urlsplit(u if "//" in u else "//" + u).hostname or "").lower()
+
+
+def cmd_site(args):
+    """Only the host of the company's Atlassian site (documents/atlassian-access.md, step 3 of the check)."""
+    c = resolve(args.ref, args.config)
+    host = site_host(c["jira"]["base_url"])
+    if not host:
+        print(f"jarvis_company: no Atlassian site for '{c['id']}' (`jira.base_url` empty): there is nothing to compare "
+              "the MCP with - ask which site, or configure it in the usage file.", file=sys.stderr)
+        return 2
+    print(host)
     return 0
 
 
@@ -723,6 +748,10 @@ def main(argv=None):
     sp = sub.add_parser("language", help="Prints only the language code of what is generated: the company's, else the root's, else en")
     sp.add_argument("ref", nargs="?", default=None, help="id, name or number of the company (omitted: the language of the root of the file)")
     sp.set_defaults(fn=cmd_language)
+
+    sp = sub.add_parser("site", help="Prints only the host of the company's Atlassian site (to compare with the site of the tool's MCP)")
+    sp.add_argument("ref")
+    sp.set_defaults(fn=cmd_site)
 
     sp = sub.add_parser("env", help="Prints the company's JIRA_BASE_URL/JIRA_EMAIL/JIRA_API_TOKEN (use only with eval; contains the token)")
     sp.add_argument("ref")
