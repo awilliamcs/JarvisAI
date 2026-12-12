@@ -24,7 +24,7 @@
 | Tema | Seções |
 | --- | --- |
 | **Começar** | [Pré-requisitos](#pré-requisitos) · [Primeiro uso em 5 minutos](#primeiro-uso-em-5-minutos) · [Exemplos de prompt](#exemplos-de-prompt) |
-| **O projeto** | [Agentes](#agentes) · [Estrutura](#estrutura) · [Instalação](#instalação) |
+| **O projeto** | [Agentes](#agentes) · [Documentação](#documentação) · [Estrutura](#estrutura) · [Instalação](#instalação) |
 | **jarvis-dev** | [Diretório dos artefatos](#diretório-dos-artefatos) · [Como o fluxo garante qualidade](#como-o-fluxo-garante-qualidade) · [Etapa Validation](#etapa-validation) · [Etapa Entrega (Resume)](#etapa-entrega-resume) · [Agentes personalizados por empresa](#agentes-personalizados-por-empresa) · [Guardrails por empresa](#guardrails-por-empresa) |
 | **jarvis-docs e jarvis-sdlc** | [Diretório da documentação](#diretório-da-documentação) · [jarvis-sdlc (fluxo sem ninguém no teclado)](#jarvis-sdlc-fluxo-sem-ninguém-no-teclado) |
 | **Configuração e integrações** | [Jira](#jira) · [Versão](#versão) · [Integrações opcionais](#integrações-opcionais) |
@@ -166,6 +166,46 @@ Os 82 documentos de uma lista típica de monolito → microsserviços (40 As-Is,
 
 Resumo de cada um dos 57 agentes - o que faz, quando usar, o que entrega e com quem combina: [documents/agents.md](documents/agents.md); índice curto (uma linha por agente, o que o `jarvis-dev` lê no Tasks) em [documents/agents-index.md](documents/agents-index.md). Os dois, e também o catálogo de roteamento dentro de `skills/jarvis/SKILL.md`, são gerados do frontmatter (`python setups/gen_agents_doc.py`; o `--check` acusa agente faltando no catálogo ou nome inexistente nos apelidos e combinações). Cada agente que executa tarefas do fluxo tem uma seção `## Conventions for jarvis-dev tasks`, a única parte injetada no worker (`scripts/agent_conventions.py <agente>`).
 
+## Documentação
+
+Todos os documentos guardados em subdiretórios deste repositório. Os guias existem em inglês e em português; as referências que os agentes e as skills leem existem só em inglês.
+
+**Guias**
+
+| Documento | O que cobre | English | Português |
+| --- | --- | --- | --- |
+| Setup | O que fazer uma vez por máquina, os scripts de setup, o arquivo de configuração e as rotinas que o `jarvis-dev` executa sozinho | [setup.md](documents/setup.md) | [setup.md](documents/pt-BR/setup.md) |
+| jarvis-sdlc | Como funciona o fluxo sem ninguém no teclado: as ferramentas, os blocos de configuração, os comandos, os estados do card e os limites | [sdlc.md](documents/sdlc.md) | [sdlc.md](documents/pt-BR/sdlc.md) |
+| Configuração do jarvis-sdlc | Uma empresa do zero até o primeiro card, passo a passo: Jira + Slack + GitHub | [sdlc-setup.md](documents/sdlc-setup.md) | [sdlc-setup.md](documents/pt-BR/sdlc-setup.md) |
+| OpenAI Codex | Instalação para o Codex, o que difere do Claude Code e o que ainda não foi verificado contra a ferramenta real | [codex.md](documents/codex.md) | [codex.md](documents/pt-BR/codex.md) |
+| API do Jira | Como os agentes acessam o Jira com o e-mail e o token da empresa, e o cliente `jira.ps1` | [jira-api.md](documents/jira-api.md) | [jira-api.md](documents/pt-BR/jira-api.md) |
+| API do Confluence | Como o `jarvis-docs` publica no Confluence (`publish_docs.py`) | [confluence-api.md](documents/confluence-api.md) | [confluence-api.md](documents/pt-BR/confluence-api.md) |
+
+**Componentes do jarvis-sdlc** (`setups/`)
+
+| Documento | O que cobre | English | Português |
+| --- | --- | --- | --- |
+| GitHub Actions | Os quatro workflows do repositório de código, como iniciar um comando, variáveis e segredos do repositório, Copilot e Codex | [README.md](setups/github/README.md) | [README.pt-BR.md](setups/github/README.pt-BR.md) |
+| Ponte do Slack | O serviço que transforma menções ao bot em `plan`, `answer` e `approve`: quem é autenticado, o app do Slack, o token do GitHub, como executar e os limites | [README.md](setups/slack/README.md) | [README.pt-BR.md](setups/slack/README.pt-BR.md) |
+| Painel central | A página opcional com todos os cards: rodar o servidor, apontar as execuções para ele e o que é enviado | [README.md](setups/dashboard/README.md) | [README.pt-BR.md](setups/dashboard/README.pt-BR.md) |
+
+**Referências** (só em inglês)
+
+| Documento | O que cobre |
+| --- | --- |
+| [documents/agents.md](documents/agents.md) | Cada um dos 57 agentes: o que faz, quando usar, o que entrega e com quem combina (gerado) |
+| [documents/agents-index.md](documents/agents-index.md) | Uma linha por agente; o que o `jarvis-dev` lê no Tasks (gerado) |
+| [documents/examples/custom-agent-example.md](documents/examples/custom-agent-example.md) | Agente personalizado de uma empresa, pronto para copiar: revisão de segurança no fim da Validation |
+| [documents/examples/guardrails-example.md](documents/examples/guardrails-example.md) | Arquivo de guardrails de uma empresa, pronto para copiar |
+| [documents/ref-memory-templates.md](documents/ref-memory-templates.md) | Esqueletos dos arquivos da memória do projeto, usados pelo `project-memory-keeper` |
+| [documents/ref-postgres-diagnostics.md](documents/ref-postgres-diagnostics.md) | Queries de diagnóstico do PostgreSQL, usadas pelo `postgres-dba` |
+| [documents/ref-sqlserver-diagnostics.md](documents/ref-sqlserver-diagnostics.md) | Queries de diagnóstico do SQL Server, usadas pelo `sqlserver-dba` |
+| [documents/ref-cache-search-examples.md](documents/ref-cache-search-examples.md) | Modelos de saída de cache e busca, usados pelo `cache-search-engineer` |
+| [skills/jarvis/SKILL.md](skills/jarvis/SKILL.md) | O roteador: catálogo de agentes, triagem e o fluxo compacto |
+| [skills/jarvis-dev/SKILL.md](skills/jarvis-dev/SKILL.md) | O fluxo SDD; o processo de cada etapa está em [references/](skills/jarvis-dev/references/) |
+| [skills/jarvis-docs/SKILL.md](skills/jarvis-docs/SKILL.md) | O fluxo de documentação; etapas, contrato de escrita, publicação e sync em [references/](skills/jarvis-docs/references/) |
+| [skills/jarvis-sdlc/SKILL.md](skills/jarvis-sdlc/SKILL.md) | O fluxo sem ninguém no teclado; contrato, política e um prompt por etapa em [references/](skills/jarvis-sdlc/references/) |
+
 ## Estrutura
 
 <details>
@@ -208,6 +248,7 @@ Resumo de cada um dos 57 agentes - o que faz, quando usar, o que entrega e com q
 | `documents/agents.md` | Resumo de cada agente (índice gerado por setups/gen\_agents\_doc.py) |
 | `documents/agents-index.md` | Só a tabela-índice dos agentes (gerada; é o que o jarvis-dev lê no Tasks) |
 | `documents/setup.md` | Setup inicial, scripts de setup e rotinas do jarvis-dev (português: documents/pt-BR/setup.md) |
+| `documents/codex.md` | Jarvis IA no OpenAI Codex: instalação e diferenças (português: documents/pt-BR/codex.md) |
 | `documents/jira-api.md` | Referência da API do Jira usada pelos agentes (português: documents/pt-BR/jira-api.md) |
 | `documents/confluence-api.md` | Referência da API do Confluence usada pelo publish\_docs.py (português: documents/pt-BR/confluence-api.md) |
 | `documents/sdlc.md` | jarvis-sdlc: como funciona, configuração, comandos, ferramentas (português: documents/pt-BR/sdlc.md) |
@@ -228,9 +269,9 @@ Resumo de cada um dos 57 agentes - o que faz, quando usar, o que entrega e com q
 | `setups/gen_diagrams.py` | Regenera os diagramas de documents/assets/ (precisa do matplotlib) |
 | `setups/gen_docs_toc.py` | Regenera os índices da documentação (marcadores &lt;!-- toc --&gt;); --check no CI |
 | `setups/jira/` | jira.ps1 (cliente da API do Jira) |
-| `setups/github/` | Workflows do jarvis-sdlc para o repositório de código + install.py |
-| `setups/slack/` | Ponte do Slack do jarvis-sdlc (planejamento e aprovação na thread) |
-| `setups/dashboard/` | Painel central (opcional): como rodar, Dockerfile |
+| `setups/github/` | Workflows do jarvis-sdlc para o repositório de código + install.py (README.md; português: README.pt-BR.md) |
+| `setups/slack/` | Ponte do Slack do jarvis-sdlc: planejamento e aprovação na thread (README.md; português: README.pt-BR.md) |
+| `setups/dashboard/` | Painel central (opcional): como rodar, Dockerfile (README.md; português: README.pt-BR.md) |
 | `setups/jarvis/` | set-artifacts-dir.ps1 (diretório central dos artefatos) |
 
 **Arquivos do projeto e CI**
@@ -517,9 +558,9 @@ Num runner os mesmos comandos são iniciados pelos workflows; no Slack, menciona
 | --- | --- |
 | Entender o fluxo, as ferramentas, os blocos de configuração, os comandos e os limites | [documents/pt-BR/sdlc.md](documents/pt-BR/sdlc.md) |
 | Configurar para uma empresa, passo a passo: Jira + Slack + GitHub | [documents/pt-BR/sdlc-setup.md](documents/pt-BR/sdlc-setup.md) |
-| Workflows, variáveis e segredos do repositório de código | [setups/github/README.md](setups/github/README.md) |
-| App e ponte do Slack | [setups/slack/README.md](setups/slack/README.md) |
-| Painel central | [setups/dashboard/README.md](setups/dashboard/README.md) |
+| Workflows, variáveis e segredos do repositório de código | [setups/github/README.pt-BR.md](setups/github/README.pt-BR.md) |
+| App e ponte do Slack | [setups/slack/README.pt-BR.md](setups/slack/README.pt-BR.md) |
+| Painel central | [setups/dashboard/README.pt-BR.md](setups/dashboard/README.pt-BR.md) |
 
 **Estado na versão 2.0.** Os scripts são cobertos pelos testes automatizados, com LLM, Slack, GitHub e Jira falsos. Ainda não exercitado: um card de ponta a ponta com LLM real, os workflows num runner real, os serviços reais, e os adaptadores do Codex e do Copilot (escritos pela documentação de cada ferramenta).
 

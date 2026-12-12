@@ -19,7 +19,7 @@ ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 # Groups of the README index: (label in English, label in Portuguese, how many sections, in order).
 README_GROUPS = (
     ("Get started", "Começar", 3),
-    ("The project", "O projeto", 3),
+    ("The project", "O projeto", 4),
     ("jarvis-dev", "jarvis-dev", 6),
     ("jarvis-docs and jarvis-sdlc", "jarvis-docs e jarvis-sdlc", 2),
     ("Configuration and integrations", "Configuração e integrações", 3),
@@ -46,6 +46,9 @@ FILES = {
     "setups/github/README.md": None,
     "setups/slack/README.md": None,
     "setups/dashboard/README.md": None,
+    "setups/github/README.pt-BR.md": None,
+    "setups/slack/README.pt-BR.md": None,
+    "setups/dashboard/README.pt-BR.md": None,
 }
 
 TOC = ("<!-- toc -->", "<!-- /toc -->")

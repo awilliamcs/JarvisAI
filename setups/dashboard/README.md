@@ -1,6 +1,6 @@
 # Central dashboard
 
-<p align="center"><a href="../../README.md">← README</a> · <a href="../../documents/sdlc.md">How jarvis-sdlc works</a> · <a href="../../documents/sdlc-setup.md">Setup guide</a></p>
+<p align="center"><a href="../../README.md">← README</a> · <a href="../../documents/sdlc.md">How jarvis-sdlc works</a> · <a href="../../documents/sdlc-setup.md">Setup guide</a> · <b>English</b> · <a href="README.pt-BR.md">Português</a></p>
 
 Optional. Without it nothing changes: each machine keeps its local dashboard (`stats_dashboard.py`, 127.0.0.1 only).
 With it, the runs **send** their snapshots to one address, so the cards executed by short-lived runners stay visible.
