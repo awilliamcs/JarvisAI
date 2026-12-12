@@ -332,7 +332,8 @@ class RunTest(unittest.TestCase):
         e.tasks(quick=f"{PY} -c \"import os; print(os.getcwd())\"")
         rc, out = e.run("NN-1234", "--level", "quick")
         self.assertEqual(rc, 0, out)
-        self.assertIn(os.path.normcase(os.path.realpath(e.repo)), os.path.normcase(out))
+        cwd = next(ln for ln in out.splitlines() if os.path.isdir(ln.strip())).strip()  # what the command printed
+        self.assertTrue(os.path.samefile(cwd, e.repo), out)  # the same folder, whatever the form of the path
         self.assertEqual(self.final(out)[1:6], ("0", "n/d", "n/d", "n/d", "unknown"))
         self.assertEqual((e.log()[0]["tests_total"], e.log()[0]["runner"]), (None, "unknown"))
 

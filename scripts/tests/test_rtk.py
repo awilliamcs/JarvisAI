@@ -479,7 +479,7 @@ class VersionTest(unittest.TestCase):
             en = put("CHANGELOG.md", "# Changelog\n\nIntro.\n\n## [1.0] - 2020-01-01\n\n- first\n")
             pt = put("CHANGELOG.pt-BR.md", "# Changelog\n\nIntro.\n\n## [1.0] - 2020-01-01\n\n- primeira\n")
             changelogs = ((en, "- (describe the changes of this version)"), (pt, "- (descreva as mudanças desta versão)"))
-            with mock.patch.multiple(bump_version, VERSION_FILE=version_file, PLUGIN_JSON=plugin,
+            with mock.patch.multiple(bump_version, ROOT=root, VERSION_FILE=version_file, PLUGIN_JSON=plugin,
                                      SKILLS_DIR=os.path.join(root, "skills"), READMES=readmes, CHANGELOGS=changelogs):
                 # plugin.json, SKILL.md (metadata and body line), the 2 READMEs and the 2 CHANGELOGs
                 self.assertEqual(len(bump_version.check("2.0")), 7)
