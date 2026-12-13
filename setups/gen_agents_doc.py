@@ -237,7 +237,7 @@ def collect():
                 "name": name,
                 "category": category,
                 "model": fm.get("model", "-"),
-                "tools": fm.get("tools", "todas"),
+                "tools": fm.get("tools", "all"),
                 "sentence": first_sentence(fm.get("description", "")),
                 "catalog": first_sentence(fm.get("description", ""), CATALOG_MAX),
                 "fase": FASES.get(name, "-"),

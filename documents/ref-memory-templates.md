@@ -153,7 +153,7 @@ Branches, tests, build, deploy.
 Conventions, PRs, where the decisions live (docs/adr/).
 ```
 
-## `<pasta>/README.md`
+## `<folder>/README.md`
 
 ```markdown
 <!-- Last updated: YYYY-MM-DD -->

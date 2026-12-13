@@ -41,7 +41,7 @@ Skills and agents are written in English. Everything the Jarvis generates (artif
 
 | Skill | What it does |
 | ----- | ------------ |
-| `jarvis` | Router: you name the agent in the prompt ("usa o postgres-dba" / "use the postgres-dba") or Jarvis picks one or more agents for the request. A request that changes code is triaged into three lanes: direct (an agent, when no code of the repository changes), **compact flow** (`/jarvis quick` - a small change of up to three files: inline spec → `tasks.md` → Execute with gate and one commit per task → Validation with business validation and code review → push, with a single question and the run on the dashboard) or the full `jarvis-dev` |
+| `jarvis` | Router: you name the agent in the prompt ("use the postgres-dba") or Jarvis picks one or more agents for the request. A request that changes code is triaged into three lanes: direct (an agent, when no code of the repository changes), **compact flow** (`/jarvis quick` - a small change of up to three files: inline spec → `tasks.md` → Execute with gate and one commit per task → Validation with business validation and code review → push, with a single question and the run on the dashboard) or the full `jarvis-dev` |
 | `jarvis-dev` | First step of every session: shows the link to the statistics dashboard and asks which company (options read from the configuration file - each with its own Jira and its own artifacts directory). Then the SDD flow: Constitution → Specify → Plan (optional) → Tasks (always generates `tasks.md`) → Execute → Validation → Delivery (`Entrega`) (push of the commits after the Validation; in the Entrega stage the user selects the documents), with **chained** deterministic validators (each gate calls the previous one), a single confirmation question per stage (or automatic advance, if requested in the prompt), a scripted test gate (`run_gate.py`, with test counting), an independent Verifier, a final validation (business + code review of the whole feature, the only code review in the flow, with automatic fixes for up to 5 rounds) and, at the end, the PR text and the manual test script. While it runs, a local dashboard (`http://127.0.0.1:8765`) shows start and end, input and output tokens with a cost estimate in US$ (from Anthropic's published price table), the LLM model, the agents used, the flow per stage (name and status; click for details), the summary of the initial prompt, the generated artifacts with links and the forecast of the remaining time - all recorded in `Resume/<ID_Task>/statistics.json` (the dashboard's source) and `statistics.md`. With **JEV** (TypeSafe "System One", a decision model, not an LLM) enabled for the company, the small decisions of the flow - scope, agent per task, implicit dimensions, semantic lint of the criteria, task granularity, lesson dedup, relevance of the Constitution rules - come with calibrated confidence in ~100 ms, and the skill only follows the answer when the confidence is above the threshold |
 | `jarvis-docs` | Documentation of a whole system, independent of how it is developed: **As-Is** (what exists, reverse-engineered from the code with `path:line` evidence - the context base before a migration, e.g. monolith → microservices), **To-Be** (target architecture, domain, decisions, contracts, migration plan, one specification and one runbook per service, traceability As-Is → To-Be), **sync** (updates only what the changed code affects, after `jarvis-dev` or any development) and **publish**. Company → Scope → Tasks (one task per document, followed on the dashboard) → Generation (specialist agents per package, PNG diagrams) → Verification (gate + independent verifier) → Approval → Publication, where it **always asks**: Local (the documentation directory of the configuration file) or Confluence (then the base path of the topic and its subpages). Documents outside the repository, versioned per run, in the configured language (English by default); the publication is only a repository for them |
 | `jarvis-sdlc` | Unattended flow of one Jira card: planning with people in a Slack thread (every doubt becomes a question), development only after the OK of a named approver, then Tasks → Execute → Validation → push → Delivery → pull request and rounds of agent review, on a runner (GitHub Actions). Driven by a Python orchestrator, with the same gates of `jarvis-dev`, tool-neutral (Claude Code, Codex, Copilot CLI). Start and end message of every execution in Slack; optional central dashboard. See [documents/sdlc.md](documents/sdlc.md) |
@@ -79,25 +79,25 @@ python scripts/jarvis_paths.py
 
 # 4. Use
 #   /jarvis agents                           → lists the agents
-#   /jarvis-dev implementa o card NN-1234   → full SDD flow starting from Jira
+#   /jarvis-dev develop card NN-1234        → full SDD flow starting from Jira
 ```
 
-The configuration lives in a **usage file**, outside the repository: `<install.project_dir>/jarvis.config.json` (e.g. `C:\Users\voce\source\IA\jarvis.config.json`) or, without `install.project_dir`, `~/.jarvis/config.json`. On the first run the setup creates it from [`setups/jarvis.config.example.json`](setups/jarvis.config.example.json) (the template, without credentials) and, on every following run, adds the new properties of the version with the value `null`, without touching what you filled in (backup first). The skills read the file on every run: **editing a parameter in it takes effect right away**, without running the setup. Fill in `artifacts.dir` (default) and, in `companies`, one entry per **company** (`id`, `name`, `language` - the language of the artifacts, e.g. `pt-BR` -, the `artifacts` block with its `dir` and the `jira` block with `base_url`, `email` and `token`; optionally the `jev` block with the TypeSafe key) and the setup uses everything without asking; whatever is missing is asked; with no answer, the tool is disabled (re-enable it with `--enable`; for Jira and JEV this is per company, with `--company <id>`). The JEV of the `/jarvis` router lives in its own `jev` block, at the root of the file (`--enable jev --jev-global`), separate from the companies. A single company: `python setups/setup.py --company acme --jira-base-url acme --jira-email voce@acme.com`. Details, individual scripts and common problems: [documents/setup.md](documents/setup.md).
+The configuration lives in a **usage file**, outside the repository: `<install.project_dir>/jarvis.config.json` (e.g. `C:\Users\you\source\IA\jarvis.config.json`) or, without `install.project_dir`, `~/.jarvis/config.json`. On the first run the setup creates it from [`setups/jarvis.config.example.json`](setups/jarvis.config.example.json) (the template, without credentials) and, on every following run, adds the new properties of the version with the value `null`, without touching what you filled in (backup first). The skills read the file on every run: **editing a parameter in it takes effect right away**, without running the setup. Fill in `artifacts.dir` (default) and, in `companies`, one entry per **company** (`id`, `name`, `language` - the language of the artifacts, e.g. `pt-BR` -, the `artifacts` block with its `dir` and the `jira` block with `base_url`, `email` and `token`; optionally the `jev` block with the TypeSafe key) and the setup uses everything without asking; whatever is missing is asked; with no answer, the tool is disabled (re-enable it with `--enable`; for Jira and JEV this is per company, with `--company <id>`). The JEV of the `/jarvis` router lives in its own `jev` block, at the root of the file (`--enable jev --jev-global`), separate from the companies. A single company: `python setups/setup.py --company acme --jira-base-url acme --jira-email you@acme.com`. Details, individual scripts and common problems: [documents/setup.md](documents/setup.md).
 
 ## Prompt examples
 
 **Router (`/jarvis`):**
 
 ```
-/jarvis cria um endpoint FastAPI de upload de avatar      # Jarvis picks the agents
-/jarvis postgres-dba analisa essa query lenta             # agent named (name or alias)
-/jarvis system-architect+infra-cost-estimator migrar pro EKS?
-/jarvis revisa minhas alterações antes do PR              # code-reviewer (Local mode)
-/jarvis revisa https://github.com/org/repo/pull/142       # code-reviewer (PR mode)
-/jarvis corrige o limite de 100 linhas da exportação CSV  # changes code, small: compact flow (quick)
-/jarvis quick adiciona o filtro por status na listagem    # compact flow, named
+/jarvis create a FastAPI endpoint for avatar upload       # Jarvis picks the agents
+/jarvis postgres-dba analyze this slow query              # agent named (name or alias)
+/jarvis system-architect+infra-cost-estimator migrate to EKS?
+/jarvis review my changes before the PR                   # code-reviewer (Local mode)
+/jarvis review https://github.com/org/repo/pull/142       # code-reviewer (PR mode)
+/jarvis fix the 100-row limit of the CSV export           # changes code, small: compact flow (quick)
+/jarvis quick add the status filter to the listing        # compact flow, named
 /jarvis agents                                            # lists the available agents
-/jarvis docs documenta o monolito antes da migração       # documentation flow (jarvis-docs)
+/jarvis docs document the monolith before the migration   # documentation flow (jarvis-docs)
 ```
 
 <p align="center">
@@ -119,13 +119,13 @@ The configuration lives in a **usage file**, outside the repository: `<install.p
 
 | What you want | Prompt line |
 | ------------- | ----------- |
-| Full feature starting from a Jira card | `/jarvis-dev implementa o card NN-1234` |
-| Full feature without a card | `/jarvis-dev specify feature exportar pedidos em CSV` |
-| Without stopping to confirm each stage | `/jarvis-dev avanço automático, implementa o card NN-1234` |
-| Artifacts in another language (the default is the company's `language`) | `/jarvis-dev implementa o NN-1234, gere os artefatos em inglês` |
+| Full feature starting from a Jira card | `/jarvis-dev develop card NN-1234` |
+| Full feature without a card | `/jarvis-dev specify feature export orders as CSV` |
+| Without stopping to confirm each stage | `/jarvis-dev automatic advance, develop card NN-1234` |
+| Artifacts in another language (the default is the company's `language`) | `/jarvis-dev develop card NN-1234, generate the artifacts in Portuguese` |
 | Only generate/update the Constitution | `/jarvis-dev constitution` |
-| Only the spec (stops and waits for your approval) | `/jarvis-dev specify o card NN-1234` |
-| Discuss gray areas before the spec | `/jarvis-dev discuss feature checkout em duas etapas` |
+| Only the spec (stops and waits for your approval) | `/jarvis-dev specify card NN-1234` |
+| Discuss gray areas before the spec | `/jarvis-dev discuss feature two-step checkout` |
 | Technical plan of an approved spec | `/jarvis-dev plan NN-1234` |
 | Break down into tasks | `/jarvis-dev tasks NN-1234` |
 | Execute the approved tasks | `/jarvis-dev implement NN-1234` |
@@ -133,11 +133,11 @@ The configuration lives in a **usage file**, outside the repository: `<install.p
 | Final validation: business + code review of the feature, with fixes | `/jarvis-dev validation NN-1234` |
 | Redo the PR text and the QA Tests | `/jarvis-dev delivery NN-1234` (aliases `entrega`, `pr`, `summary`, `resumo`) |
 | Resume from where it stopped (another session) | `/jarvis-dev resume` |
-| Record a project decision | `/jarvis-dev record decision: fila SQS em vez de cron` |
+| Record a project decision | `/jarvis-dev record decision: SQS queue instead of cron` |
 
 </details>
 
-Every session starts with the question "para qual empresa?" (which company?), with the options from the configuration file (the suggested one comes first; with only one, the skill just announces it) - the answer defines the Jira used and the artifacts directory. Each stage ends in a deterministic gate and a single question with options (approve and advance, approve and skip the next optional stage, adjust); the approvals that the gates require go into that same question. No stage is skipped silently. After the Validation is approved, the commits of the feature are published (`git push` by `push_feature.py`, never with `--force`) and the Entrega stage asks which documents to generate. Any other `git push`, opening the PR and deploying always require an explicit request, even in automatic mode.
+Every session starts with the question "which company?", with the options from the configuration file (the suggested one comes first; with only one, the skill just announces it) - the answer defines the Jira used and the artifacts directory. Each stage ends in a deterministic gate and a single question with options (approve and advance, approve and skip the next optional stage, adjust); the approvals that the gates require go into that same question. No stage is skipped silently. After the Validation is approved, the commits of the feature are published (`git push` by `push_feature.py`, never with `--force`) and the Entrega stage asks which documents to generate. Any other `git push`, opening the PR and deploying always require an explicit request, even in automatic mode.
 
 **Documentation flow (`/jarvis-docs` or `/jarvis docs`):**
 
@@ -166,7 +166,7 @@ The 82 documents of a typical monolith → microservices list (40 As-Is, 42 To-B
 
 ## Agents
 
-A summary of each of the 57 agents - what it does, when to use it, what it delivers and which agents it combines with: [documents/agents.md](documents/agents.md); a short index (one line per agent, which is what `jarvis-dev` reads in the Tasks stage) in [documents/agents-index.md](documents/agents-index.md). Both, and also the routing catalog inside `skills/jarvis/SKILL.md`, are generated from the frontmatter (`python setups/gen_agents_doc.py`; `--check` flags an agent missing from the catalog or a nonexistent name in the aliases and combinations). Each agent that executes tasks of the flow has a `## Conventions for jarvis-dev tasks` section, the only part injected into the worker (`scripts/agent_conventions.py <agente>`).
+A summary of each of the 57 agents - what it does, when to use it, what it delivers and which agents it combines with: [documents/agents.md](documents/agents.md); a short index (one line per agent, which is what `jarvis-dev` reads in the Tasks stage) in [documents/agents-index.md](documents/agents-index.md). Both, and also the routing catalog inside `skills/jarvis/SKILL.md`, are generated from the frontmatter (`python setups/gen_agents_doc.py`; `--check` flags an agent missing from the catalog or a nonexistent name in the aliases and combinations). Each agent that executes tasks of the flow has a `## Conventions for jarvis-dev tasks` section, the only part injected into the worker (`scripts/agent_conventions.py <agent>`).
 
 ## Documentation
 
@@ -225,7 +225,7 @@ Every document kept in a subdirectory of this repository. The guides exist in En
 
 | Path | What it is |
 | --- | --- |
-| `agents/<categoria>/*.md` | Business, database, design, development, infrastructure, tools |
+| `agents/<category>/*.md` | Business, database, design, development, infrastructure, tools |
 | `agents/_templates/` | Templates that the agents copy/adapt (ADR, test plan, diagrams, data seed) |
 
 **Skills**
@@ -294,13 +294,13 @@ Every document kept in a subdirectory of this repository. The guides exist in En
 **Without the plugin** - `python setups/setup.py` (recommended) or directly:
 
 ```bash
-python setups/install.py --target claude  --scope project --project /caminho/do/projeto
-python setups/install.py --target copilot --scope project --project /caminho/do/projeto
+python setups/install.py --target claude  --scope project --project /path/to/project
+python setups/install.py --target copilot --scope project --project /path/to/project
 python setups/install.py --target codex   --scope user        # ~/.agents (skills) and ~/.codex (agents, hooks)
 python setups/install.py --target all     --scope user        # ~/.claude, ~/.copilot, ~/.agents and ~/.codex
 ```
 
-In Copilot, the agents are written to `.github/agents/<nome>.agent.md` (no subfolders), with `tools` converted to the Copilot aliases and without `model` (the agent uses the model selected in the chat).
+In Copilot, the agents are written to `.github/agents/<name>.agent.md` (no subfolders), with `tools` converted to the Copilot aliases and without `model` (the agent uses the model selected in the chat).
 
 **Claude Code:**
 
@@ -316,11 +316,11 @@ In Copilot, the agents are written to `.github/agents/<nome>.agent.md` (no subfo
 
 `jarvis-dev` writes nothing inside the repository: the artifacts of all the projects and microservices of a company are centralized in the artifacts directory **of that company** (`companies[].artifacts.dir`, step [2/3] of `setup.py`) - and, for that reason, **never end up in the commits**. The directory of the `JARVIS_ARTIFACTS_DIR` variable is the default, for companies without a directory of their own and for the statistics. Configure it once per machine and restart the terminal and the editor.
 
-Do you work for more than one company? Register them in `companies` in the configuration file, each with its own `artifacts.dir`: the company chosen in the first step of the flow defines where the artifacts go (`acme` → `C:\dev\jarvis-artifacts\Acme\<Projeto>`). Also provide the root of each company's repositories (`artifacts.projects_root`, e.g. `C:\dev\Projetos\Acme`) and the location of the repository becomes the automatic suggestion of the company.
+Do you work for more than one company? Register them in `companies` in the configuration file, each with its own `artifacts.dir`: the company chosen in the first step of the flow defines where the artifacts go (`acme` → `C:\dev\jarvis-artifacts\Acme\<Project>`). Also provide the root of each company's repositories (`artifacts.projects_root`, e.g. `C:\dev\Projects\Acme`) and the location of the repository becomes the automatic suggestion of the company.
 
 ```
-<artifacts.dir da empresa>/
-└── [<Empresa>/]<Projeto>/
+<company's artifacts.dir>/
+└── [<Company>/]<Project>/
     ├── state.md
     ├── lessons.md
     ├── Constitution/
@@ -332,11 +332,11 @@ Do you work for more than one company? Register them in `companies` in the confi
 
 | Path | What goes there |
 | --- | --- |
-| `<artifacts.dir da empresa>/` | Or JARVIS\_ARTIFACTS\_DIR (default) for a company without a dir of its own |
-| `[<Empresa>/]<Projeto>/` | &lt;Empresa&gt; = the company's group or a subfolder given by the location of the repository under the projects root; &lt;Projeto&gt; = git root folder (or $JARVIS\_PROJECT) |
+| `<company's artifacts.dir>/` | Or JARVIS\_ARTIFACTS\_DIR (default) for a company without a dir of its own |
+| `[<Company>/]<Project>/` | &lt;Company&gt; = the company's group or a subfolder given by the location of the repository under the projects root; &lt;Project&gt; = git root folder (or $JARVIS\_PROJECT) |
 | `state.md` | Decisions (AD-NNN) + handoff |
 | `lessons.md` | Lessons (lessons.json is the canonical state) |
-| `Constitution/` | guidelines.md, business.md, architecture.md, jira/&lt;chave&gt;.md (e.g. nn-1234.md) |
+| `Constitution/` | guidelines.md, business.md, architecture.md, jira/&lt;key&gt;.md (e.g. nn-1234.md) |
 | `Plan/<ID_Task>/` | spec.md, clarify.md, context.md, plan.md, tasks.md, gate-log.jsonl, validation.md, final-validation.md |
 | `Resume/<ID_Task>/` | pull-request.md, qa-tests.md, decisions.md, statistics.\* (Entrega stage) |
 
@@ -344,15 +344,15 @@ Do you work for more than one company? Register them in `companies` in the confi
 
 ## How the flow ensures quality
 
-- **Chained deterministic gates:** each stage closes with a Python script (`validate_spec`, `validate_plan`, `validate_tasks`, `validate_state`, `validate_validation`, `validate_resume`), and each `--checkpoint` also runs the gate of the previous stage - there is no way to reach the Execute stage with the spec pending. In Large/Complex scope, `validate_spec.py --strict-ears` fails vague criteria ("adequadamente", "rapidamente" - "adequately", "quickly") and IF/THEN without a concrete result.
-- **Constitution by change, not by calendar - and at most every 4 days:** `validate_constitution.py --plan` compares, per document, the hash of the source files that feed it (manifests, CI, linters, test configs, docs; lockfiles excluded) with the `fontes_hash` recorded by `--stamp`. Changed sources only ask for an update 4 days after the last one (grace period, `--min-age`), and the update is incremental: the plan lists the files that changed and the sections to review. More than 45 days also triggers an update. Each phase reads only the digest it needs (`--digest <fase>`) and does not rediscover in the code what is already in it.
+- **Chained deterministic gates:** each stage closes with a Python script (`validate_spec`, `validate_plan`, `validate_tasks`, `validate_state`, `validate_validation`, `validate_resume`), and each `--checkpoint` also runs the gate of the previous stage - there is no way to reach the Execute stage with the spec pending. In Large/Complex scope, `validate_spec.py --strict-ears` fails vague criteria ("properly", "quickly") and IF/THEN without a concrete result.
+- **Constitution by change, not by calendar - and at most every 4 days:** `validate_constitution.py --plan` compares, per document, the hash of the source files that feed it (manifests, CI, linters, test configs, docs; lockfiles excluded) with the `sources_hash` recorded by `--stamp`. Changed sources only ask for an update 4 days after the last one (grace period, `--min-age`), and the update is incremental: the plan lists the files that changed and the sections to review. More than 45 days also triggers an update. Each phase reads only the digest it needs (`--digest <fase>`) and does not rediscover in the code what is already in it.
 - **Code graph - locate before reading:** `code_graph.py` keeps an index of the repository (symbols with signature and lines, imports, tests, routes) and answers short queries (`outline`, `symbol`, `usages`, `impact`, `tests-for`, `slice`, `callers`...), instead of reading whole files. It feeds the Quick gate (`{affected_tests}`), the `Where` of the tasks, the payload of the subagents and the fidelity of `architecture.md`. Every answer carries validity and confidence; the graph locates, the code proves. The dashboard shows the code reading of each run.
 - **Scripted test gate:** `run_gate.py <ID> --level check|quick|full|build|sensor` executes the command from `tasks.md`, records `gate-log.jsonl` (exit, total, passed, failed, skipped per runner) and fails when the test count drops - silently excluding a test becomes an error, not a check done from memory.
 - **Gates without rework:** per task, a slice runs (lint and tests of the changed files); at the end of the phase, the `check` (compiles + lint); the whole suite runs once, in the Verifier. The script normalizes LF/CRLF of the changed files before each gate, does not rerun a gate that already passed for the same code, has a timeout and runs independent parts in parallel; the mutation sensor runs only the test that covers the snippet, re-verification reuses what did not change and the Validation runs one gate per round.
-- **End-to-end traceability:** requirement of the spec → `Requirement` field of each task → `**Hash**` of the commit recorded in the task → `arquivo:linha` (file:line) evidence in the Verifier report → `CT-NN` scenario in the QA Tests. The gates cross-check every link, including task ↔ commit (`validate_tasks.py --commits` on resume).
-- **Traceable commits:** one atomic commit per task (Conventional Commits; `Refs: <CHAVE>` footer when the feature came from a Jira card), with no code review per task: there is a single code review, over the whole feature, in the Validation. The message mentions neither the task nor the spec, which are not versioned: the task → commit link is the `**Hash**` recorded in `tasks.md` right after the commit.
-- **Independent Verifier (author ≠ verifier):** after the last commit, a fresh subagent re-derives the coverage (evidence-or-zero), injects mutations into the real tree and reverts them with `git restore` (discrimination sensor; only an assertion failure counts as a killed mutant), writes `validation.md` and returns the verdict with the list of signals. The completion gate fails an inconsistent report, `arquivo:linha` evidence without a real assertion, a surviving mutant, a gate-log with a failure or a lower count, a task without a commit, an old PASS (range outside HEAD) and a dirty tree.
-- **Versions per run:** each invocation of the skill is a run with number N in the ID_Task (`Plan/<ID>/executions.json`). The documents of the feature are written as `<nome>_vN.md` (copy on write: `jarvis_paths.py --task <ID> --doc <nome> --write`; previous versions are never edited; the gates read the latest) and the statistics of each run go to `statistics_vN.md`, with a `vN` flow in the dashboard; calling the skill several times in the same session does not mix anything.
+- **End-to-end traceability:** requirement of the spec → `Requirement` field of each task → `**Hash**` of the commit recorded in the task → `file:line` evidence in the Verifier report → `CT-NN` scenario in the QA Tests. The gates cross-check every link, including task ↔ commit (`validate_tasks.py --commits` on resume).
+- **Traceable commits:** one atomic commit per task (Conventional Commits; `Refs: <KEY>` footer when the feature came from a Jira card), with no code review per task: there is a single code review, over the whole feature, in the Validation. The message mentions neither the task nor the spec, which are not versioned: the task → commit link is the `**Hash**` recorded in `tasks.md` right after the commit.
+- **Independent Verifier (author ≠ verifier):** after the last commit, a fresh subagent re-derives the coverage (evidence-or-zero), injects mutations into the real tree and reverts them with `git restore` (discrimination sensor; only an assertion failure counts as a killed mutant), writes `validation.md` and returns the verdict with the list of signals. The completion gate fails an inconsistent report, `file:line` evidence without a real assertion, a surviving mutant, a gate-log with a failure or a lower count, a task without a commit, an old PASS (range outside HEAD) and a dirty tree.
+- **Versions per run:** each invocation of the skill is a run with number N in the ID_Task (`Plan/<ID>/executions.json`). The documents of the feature are written as `<name>_vN.md` (copy on write: `jarvis_paths.py --task <ID> --doc <name> --write`; previous versions are never edited; the gates read the latest) and the statistics of each run go to `statistics_vN.md`, with a `vN` flow in the dashboard; calling the skill several times in the same session does not mix anything.
 - **General summary per company:** `/jarvis general-summary [company]` (or `stats.py summary --company <id>`) opens in the dashboard the view of all the jarvis-dev features of the company - time, tokens, cost, runs and stages -, with filters and a click on a task to see only that one.
 - **Estimated cost, not an invoice:** the dashboard computes the cost in US$ with a price table embedded in `stats.py`, read from Anthropic's pricing page on 2026-09-30. When the prices change or a new model comes out, override it without touching the code: create `llm-prices.json` in the statistics folder (`stats.dir`, or `<artifacts.dir>/.stats`). Format in [statistics.md](skills/jarvis-dev/references/statistics.md).
 - **Dashboard link guaranteed:** a synchronous hook shows `📊 Dashboard: <url>` next to every question (`AskUserQuestion`) of the flow, without touching the question; the JEV decisions in the `/jarvis` router have their own page in the dashboard (`stats.py url --router`).
@@ -366,18 +366,18 @@ A mandatory stage between the Execute and the Entrega stages (trigger `validatio
 
 | Verifier | What it checks |
 | -------- | -------------- |
-| `business-validator` | Was everything that the request, the Jira card and the spec ask for delivered? Item by item, with `arquivo:linha` evidence of the implementation and of the test, plus what was delivered without having been requested |
-| `feature-code-reviewer` | Code review of the diff of the whole feature (`<primeiro>^..HEAD`): bugs, security, SOLID/DRY/KISS/YAGNI/GRASP, Constitution, tests and what a per-task review cannot see (duplication across tasks, dead code, debug leftovers) |
+| `business-validator` | Was everything that the request, the Jira card and the spec ask for delivered? Item by item, with `file:line` evidence of the implementation and of the test, plus what was delivered without having been requested |
+| `feature-code-reviewer` | Code review of the diff of the whole feature (`<first>^..HEAD`): bugs, security, SOLID/DRY/KISS/YAGNI/GRASP, Constitution, tests and what a per-task review cannot see (duplication across tasks, dead code, debug leftovers) |
 
-Both run in parallel, read-only, and are fresh subagents on every round. The orchestrator fixes **all** the findings without listing or asking, with one gate per round and one commit per fix (`check_commit.py`); the next round reviews the delta of the fixes. It repeats until the round comes out clean, 5 rounds at most; after that, it escalates to the user. If there was a fix, the Verifier runs again, once, incrementally. The only question of the stage is whether to discard an `Alto` (High) finding. Everything is recorded in `Plan/<ID_Task>/final-validation.md`, checked by `validate_validation.py` (which chains `validate_state.py`). With the stage approved, the commits are published (`push_feature.py`). The stage neither opens the PR nor comments on GitHub.
+Both run in parallel, read-only, and are fresh subagents on every round. The orchestrator fixes **all** the findings without listing or asking, with one gate per round and one commit per fix (`check_commit.py`); the next round reviews the delta of the fixes. It repeats until the round comes out clean, 5 rounds at most; after that, it escalates to the user. If there was a fix, the Verifier runs again, once, incrementally. The only question of the stage is whether to discard a `High` finding. Everything is recorded in `Plan/<ID_Task>/final-validation.md`, checked by `validate_validation.py` (which chains `validate_state.py`). With the stage approved, the commits are published (`push_feature.py`). The stage neither opens the PR nor comments on GitHub.
 
 ## Entrega stage (Resume)
 
-The last stage of `jarvis-dev`, mandatory (trigger `delivery`; aliases `entrega`, `pr`, `summary` and `resumo`; `resume`/`retomar` means resuming the work). It starts after the Validation stage is approved (`validate_validation.py` = 0) and the commits of the feature are published - `push_feature.py` does the `git push` to the branch of the same name on the remote, without asking; never with `--force`, and it stops and asks on a protected branch (`main`, `master`, `develop`, `release/*`...) or when the push is rejected. The stage opens with **the selection question** for the documents to generate, in `Resume/<ID_Task>/`: `Todos` (all), `Selecionar` (select one or more among `pull-request.md`, `qa-tests.md` and `decisions.md`) or `Nenhum` (none), which ends the flow without a document (in automatic mode, it generates all of them). The three documents are self-contained - none of them cites the spec, ADRs, reports or IDs of the flow, which exist only on the machine of whoever ran it; the information is copied into the document:
+The last stage of `jarvis-dev`, mandatory (trigger `delivery`; aliases `entrega`, `pr`, `summary` and `resumo`; `resume`/`retomar` means resuming the work). It starts after the Validation stage is approved (`validate_validation.py` = 0) and the commits of the feature are published - `push_feature.py` does the `git push` to the branch of the same name on the remote, without asking; never with `--force`, and it stops and asks on a protected branch (`main`, `master`, `develop`, `release/*`...) or when the push is rejected. The stage opens with **the selection question** for the documents to generate, in `Resume/<ID_Task>/`: `All`, `Select` (one or more among `pull-request.md`, `qa-tests.md` and `decisions.md`) or `None`, which ends the flow without a document (in automatic mode, it generates all of them). The three documents are self-contained - none of them cites the spec, ADRs, reports or IDs of the flow, which exist only on the machine of whoever ran it; the information is copied into the document:
 
 | File | Agent | Content |
 | ---- | ----- | ------- |
-| `pull-request.md` | `pull-request-writer` | Title in Conventional Commits, What / Why, business and technical details, changed files (checked against the `git diff` of the range), tests, risks, rollback and breaking changes. Self-contained: it does not cite documents, tools or IDs of the flow (spec, QA Tests, Verifier, sensor, validators), which exist only on the machine of whoever ran it - the rule is written out in full. Without the "Como revisar" (How to review) and "Checklist" sections |
+| `pull-request.md` | `pull-request-writer` | Title in Conventional Commits, What / Why, business and technical details, changed files (checked against the `git diff` of the range), tests, risks, rollback and breaking changes. Self-contained: it does not cite documents, tools or IDs of the flow (spec, QA Tests, Verifier, sensor, validators), which exist only on the machine of whoever ran it - the rule is written out in full. Without the "How to review" and "Checklist" sections |
 | `qa-tests.md` | `manual-test-writer` | QA Tests: the business rules written out in full (with an example), each changed endpoint with fields, example request and response, the execution script of the manual test, how to start the system, authentication, test data and each affected scenario (happy path, edge, error, regression) with detailed steps, input JSON, `curl`, expected result and how to check the side effects. It is shared: it has to be enough, on its own, to test what was developed |
 | `decisions.md` | orchestrator (from `decisions_log.py`) | Decisions: in a table - context, question, options, recommendation and decision made -, the decisions made for lack of information in the Jira story (including the assumptions made) and all the questions asked during the flow |
 
@@ -501,7 +501,7 @@ Tips: number the rules (the findings cite them), write what breaks each one, kee
 
 ```
 <docs.dir>/
-└── [<Empresa>/]<Projeto>/
+└── [<Company>/]<Project>/
     ├── as-is/
     └── to-be/
 ```
@@ -574,7 +574,7 @@ Jira is configured **per company** (`companies` block of the configuration file;
 
 ## Version
 
-The version lives in the [`VERSION`](VERSION) file (single source) and appears in the `metadata.version` of each SKILL.md, in `.claude-plugin/plugin.json` (in the `MAJOR.MINOR.PATCH` format), at the top of the dashboard and in the `statistics.md` of each run. `/jarvis version` (or `/jarvis-dev version`; alias `versao`; "qual a versão do jarvis" / "which jarvis version") answers `Jarvis IA <version>`.
+The version lives in the [`VERSION`](VERSION) file (single source) and appears in the `metadata.version` of each SKILL.md, in `.claude-plugin/plugin.json` (in the `MAJOR.MINOR.PATCH` format), at the top of the dashboard and in the `statistics.md` of each run. `/jarvis version` (or `/jarvis-dev version`; alias `versao`; "which jarvis version") answers `Jarvis IA <version>`.
 
 | Command | What it does |
 | --- | --- |
@@ -621,7 +621,7 @@ In the flow, the skill announces the JEV state together with the company and use
 - **Subagents** get RTK from the hook of their own agent. Installed as a plugin (Claude Code ignores hooks of plugin agents) or in Copilot, they receive in the prompt the instruction to prefix long-output commands with `rtk` ([delegation.md › RTK](skills/jarvis-dev/references/delegation.md#rtk-in-the-subagents-payload)); `rtk_bridge.py status` says which one applies (`agents: hook` / `agents: payload line`).
 - **Never through RTK:** `rtk.exclude` (default `git diff` and `git show` - the reviewers read the whole diff) and the skill's scripts.
 - **Not in auto mode:** `rtk.skip_permission_modes` (null = `["auto"]`) - Claude Code's auto mode refuses to review a command changed by a hook, so in those modes the hook leaves the command as it is.
-- **Savings in the dashboard:** section **RTK · economia de tokens** (token savings) per run (difference between two readings of `rtk gain -p`, at the start and at the end), in `statistics.md` and in the general summary (with the estimated avoided cost).
+- **Savings in the dashboard:** section **RTK · token savings** per run (difference between two readings of `rtk gain -p`, at the start and at the end), in `statistics.md` and in the general summary (with the estimated avoided cost).
 
 ```bash
 python setups/setup.py --enable rtk      # enables (checks that rtk exists)   |   --disable rtk / --remove rtk

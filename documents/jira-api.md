@@ -23,12 +23,12 @@ Jarvis IA is used in projects of different companies, and each one has its own J
 
 ## Configuration (once per machine)
 
-The recommended path is the unified setup, `python setups/setup.py`: it completes and tests the Jira of each company listed in the usage file (`<install.project_dir>/jarvis.config.json` (e.g. `C:\Users\voce\source\IA\jarvis.config.json`); see [setup.md](setup.md)) (or of a single one, with `--company <id>`), and writes the `JARVIS_CONFIG` variable pointing to the file used.
+The recommended path is the unified setup, `python setups/setup.py`: it completes and tests the Jira of each company listed in the usage file (`<install.project_dir>/jarvis.config.json` (e.g. `C:\Users\you\source\IA\jarvis.config.json`); see [setup.md](setup.md)) (or of a single one, with `--company <id>`), and writes the `JARVIS_CONFIG` variable pointing to the file used.
 
 | Command | What it does |
 | --- | --- |
 | `python setups/setup.py` | Completes all the companies of the file |
-| `python setups/setup.py --company acme --jira-base-url acme --jira-email voce@acme.com` | One company (created if it does not exist); token typed without echo |
+| `python setups/setup.py --company acme --jira-base-url acme --jira-email you@acme.com` | One company (created if it does not exist); token typed without echo |
 | `python setups/setup.py --company acme --company-name "Grupo Acme" --company-group Acme` | Name and subdirectory of the artifacts |
 | `python setups/setup.py --show` | Companies and source of each token (masked) |
 | `python setups/setup.py --enable jira --company globex` | re-enables the Jira of one company (without --company: all) |
@@ -43,7 +43,7 @@ Format of each company in the file:
   "group": "Acme",
   "jira": {
     "base_url": "https://acme.atlassian.net",
-    "email": "voce@acme.com",
+    "email": "you@acme.com",
     "token": "",
     "store_token": true
   }
@@ -51,7 +51,7 @@ Format of each company in the file:
 ```
 
 - `id`: a short identifier, in lowercase (it is the `--company <id>` of the scripts and the `-Company <id>` of `jira.ps1`).
-- `group` (optional): subdirectory of the company's artifacts in the default directory (`artifacts.dir`) (`<base>/Acme/<Projeto>`).
+- `group` (optional): subdirectory of the company's artifacts in the default directory (`artifacts.dir`) (`<base>/Acme/<Project>`).
 - `store_token: true` keeps the token in the file (plain text); `false` keeps it only in the `JIRA_API_TOKEN_<ID>` environment variable (`<ID>` = the id in uppercase, with anything that is not a letter or a digit replaced by `_`; e.g. `JIRA_API_TOKEN_ACME`).
 - The token is created at <https://id.atlassian.com/manage-profile/security/api-tokens>. The setup tests the credentials against `/rest/api/3/myself` before saving.
 - **Restart the terminal and the editor** (VS Code / Claude Code) after the setup. Processes that are already open do not see new variables.
@@ -80,7 +80,7 @@ Where the scripts look for the file, in this order: `--config`/`-Config`, the `J
 Location: `<jarvis-root>/setups/jira/jira.ps1`, where `<jarvis-root>` is the folder that contains `agents/`, `documents/` and `setups/`:
 
 - in the Jarvis IA repository: the root of the repository;
-- installed in the project: `<projeto>/.claude/` or `<projeto>/.github/`;
+- installed in the project: `<project>/.claude/` or `<project>/.github/`;
 - installed for the user: `~/.claude/` or `~/.copilot/`.
 
 Every command accepts `-Company <id>` (or the `JARVIS_COMPANY` variable). Without it, the client uses the only configured company; with several, it exits with code 2 asking for `-Company`. The output is JSON in UTF-8. Descriptions and comments (Atlassian Document Format) become text on read, and the text sent is converted to ADF on write (`#` headings, `-`/`1.` lists, code blocks). Use `pwsh` when it exists; otherwise, `powershell -ExecutionPolicy Bypass`.
@@ -89,14 +89,14 @@ Every command accepts `-Company <id>` (or the `JARVIS_COMPANY` variable). Withou
 | ------- | --- | ---- |
 | `config` | Company, URL, email and source of the token that would be used (token masked); does not access the network | read |
 | `myself` | Tests the connection and shows the authenticated user and the company | read |
-| `get <CHAVE>` | Normalized card: summary, type, status, priority, assignee, parent, labels, description, acceptance criteria, subtasks, links, attachments, comments and filled-in custom fields. Accepts the card's URL in place of the key. `-Raw` returns the raw JSON of the API | read |
-| `comments <CHAVE>` | All the comments (paginated) | read |
+| `get <KEY>` | Normalized card: summary, type, status, priority, assignee, parent, labels, description, acceptance criteria, subtasks, links, attachments, comments and filled-in custom fields. Accepts the card's URL in place of the key. `-Raw` returns the raw JSON of the API | read |
+| `comments <KEY>` | All the comments (paginated) | read |
 | `search -Jql "<jql>" [-Max 50]` | Searches issues | read |
-| `transitions <CHAVE>` | Available status transitions | read |
-| `comment <CHAVE> -Body "<texto>"` or `-BodyFile <arquivo>` | Adds a comment | **write** |
-| `transition <CHAVE> -To "<transição, status ou id>"` | Changes the status | **write** |
-| `create -Project <P> -Type Story -Summary "<título>" [-Description/-DescriptionFile] [-Labels a,b] [-Parent <CHAVE>]` | Creates an issue | **write** |
-| `update <CHAVE> [-Summary] [-Description/-DescriptionFile] [-Labels a,b] [-Parent] [-FieldsJson '{...}']` | Updates fields | **write** |
+| `transitions <KEY>` | Available status transitions | read |
+| `comment <KEY> -Body "<text>"` or `-BodyFile <file>` | Adds a comment | **write** |
+| `transition <KEY> -To "<transition, status or id>"` | Changes the status | **write** |
+| `create -Project <P> -Type Story -Summary "<title>" [-Description/-DescriptionFile] [-Labels a,b] [-Parent <KEY>]` | Creates an issue | **write** |
+| `update <KEY> [-Summary] [-Description/-DescriptionFile] [-Labels a,b] [-Parent] [-FieldsJson '{...}']` | Updates fields | **write** |
 
 ```bash
 pwsh -NoProfile -File "<jarvis-root>/setups/jira/jira.ps1" get NN-1234 -Company acme
@@ -127,11 +127,11 @@ In PowerShell without the client: `python3 <jarvis-root>/scripts/jarvis_company.
 | Operation | Endpoint (API v3) |
 | --------- | ----------------- |
 | Authenticated user | `GET /rest/api/3/myself` |
-| Card | `GET /rest/api/3/issue/{chave}?expand=names&fields=*all` |
-| Comments | `GET /rest/api/3/issue/{chave}/comment` · `POST` with `{"body": <ADF>}` |
+| Card | `GET /rest/api/3/issue/{key}?expand=names&fields=*all` |
+| Comments | `GET /rest/api/3/issue/{key}/comment` · `POST` with `{"body": <ADF>}` |
 | Search | `POST /rest/api/3/search/jql` with `{"jql": "...", "maxResults": 50, "fields": [...]}` |
-| Transitions | `GET` / `POST /rest/api/3/issue/{chave}/transitions` with `{"transition": {"id": "21"}}` |
-| Create / update | `POST /rest/api/3/issue` · `PUT /rest/api/3/issue/{chave}` with `{"fields": {...}}` |
+| Transitions | `GET` / `POST /rest/api/3/issue/{key}/transitions` with `{"transition": {"id": "21"}}` |
+| Create / update | `POST /rest/api/3/issue` · `PUT /rest/api/3/issue/{key}` with `{"fields": {...}}` |
 
 In API v3, description and comments use Atlassian Document Format (JSON), not plain text. The acceptance criteria usually live in a custom field (`customfield_NNNNN`). With `expand=names`, the response carries the readable name of each field.
 

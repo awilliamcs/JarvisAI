@@ -50,17 +50,17 @@ The suite takes a few minutes. The CI runs the same three checks.
 - **Language:** skills and agents in English; everything generated (artifacts and Jira comments) in the language configured per company (`language`, English by default); README and docs in English, with a Portuguese version (pt-BR, with accents) in `*.pt-BR.md` at the root and in `documents/pt-BR/` - update both versions; scripts (messages, help, comments and docstrings) in English. A new artifact label comes with its Portuguese/English pair in `scripts/labels/` and in both templates (`*-template.md` and `*-template.pt-BR.md`).
 - **Scripts:** Python standard library only. Every new gate comes with a test in `scripts/tests/`.
 - **Comments:** they explain the why, not what the code does. No date, no name of a person, of a company or of a card.
-- **Examples:** fictitious data (`NN-1234`, `meu-servico`, `voce@empresa.com`). No real company name, personal path, token or internal hostname.
+- **Examples:** fictitious data (`NN-1234`, `my-service`, `you@company.com`). No real company name, personal path, token or internal hostname.
 
 ## New or changed agent
 
-1. Create or edit `agents/<categoria>/<nome>.md`, with the frontmatter in the order `name`, `description`, `model`, `color`, `tools`.
+1. Create or edit `agents/<category>/<name>.md`, with the frontmatter in the order `name`, `description`, `model`, `color`, `tools`.
 2. In the `description`, say what the agent does, when to use it and when not to use it.
 3. Run `python setups/gen_agents_doc.py` to regenerate `documents/agents.md`, `documents/agents-index.md` and the router's catalog.
 
 ## New or changed skill
 
-1. The skill lives in `skills/<nome>/SKILL.md`, with `metadata.version` in the frontmatter and the `**Version:**` line in the body, equal to the `VERSION` file.
+1. The skill lives in `skills/<name>/SKILL.md`, with `metadata.version` in the frontmatter and the `**Version:**` line in the body, equal to the `VERSION` file.
 2. The installers find the folder on their own; add the skill to the table in the [README](README.md) (and in [README.pt-BR.md](README.pt-BR.md)).
 
 ## Version
