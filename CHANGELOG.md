@@ -365,12 +365,12 @@ Verifier still reads the spec from scratch: what changes is how and how many tim
   (1.4M tokens in 30 days, 39 times in the `feature-code-reviewer` alone). Used by the `feature-code-reviewer`, the
   Verifier, the `business-validator` and the Entrega writers.
 - **The orchestrator does not read the feature's diff** in the Validation: the surface (`--stat`, `--name-status`,
-  `log`) goes into the payloads; to fix a finding, the cited `arquivo:linha` and, if needed, the diff of that file only.
+  `log`) goes into the payloads; to fix a finding, the cited `file:line` and, if needed, the diff of that file only.
 - **Do not reread:** an excerpt already read stays in context; no rereading after `Edit`/`Write` to confirm; to go back
   to a point, `grep -n` + `Read` with `offset`/`limit`; before the commit, `git diff --staged --stat` is the check. In
   `SKILL.md`, in the worker, in `implement.md`, in the subagents' code graph line and in the `system-architect`
   review of the Plan. The same excerpt reread was 36% of what the orchestrator read.
-- **Re-verification reads the previous report through a digest:** `validate_state.py --reuse-digest <relatório>`
+- **Re-verification reads the previous report through a digest:** `validate_state.py --reuse-digest <report>`
   prints only what the incremental re-verification reuses (header, criteria, sensor, edge cases, gate, fix plans),
   with the lines of the file; task completion, UAT, quality, traceability and summary are re-derived anyway. About a
   quarter less of the previous report.
@@ -392,7 +392,7 @@ Verifier still reads the spec from scratch: what changes is how and how many tim
   and the prompt redid the whole sweep. New thresholds: `dimensions`/`sensitive`/`spec` act 0.60, hint 0.35.
 - **Gates consult the JEV by themselves:** `validate_spec.py` and `validate_tasks.py` run the JEV lint whenever the
   company's block is enabled (`--no-jev` turns it off; `--jev` only adds the `INFO` line when unavailable).
-- **Router collects its signals:** `jev_decide.py route --root <repositório>` detects manifests, frameworks, IaC and CI
+- **Router collects its signals:** `jev_decide.py route --root <repository>` detects manifests, frameworks, IaC and CI
   by file names (two levels, no content); 43% of the router decisions came out as `hint`/`defer` for lack of `--signals`.
 - **Measurement loop without shadow mode:** `stats.py` reconciles each `jev` event with its outcome - the scope with the
   last `stats.py scope`, the agents with the `Agent` lines of the approved `tasks.md`, "skip the Plan?" with the
@@ -401,7 +401,7 @@ Verifier still reads the spec from scratch: what changes is how and how many tim
   "concordância LLM×JEV (sombra ou desfecho)".
 - **Compact output:** `jev_decide.py` prints `answer`, `confidence`, `action`, `detail` and `summary`; `--json` adds
   thresholds, usage, latency and the raw probabilities.
-- **Prompts:** `lessons.py list --status confirmed --for "<resumo>"` is the canonical command in the Specify, Plan,
+- **Prompts:** `lessons.py list --status confirmed --for "<summary>"` is the canonical command in the Specify, Plan,
   Tasks and compact flow; the sensitive surface runs once in the Specify, goes into the new `**Security**` header of
   `tasks.md` and is rerun in the Plan only for a new integration, store or channel; the scope always gets
   `--files-touched` from the code graph and the confirmed scope is recorded again when the user changes it; every
