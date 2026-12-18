@@ -14,7 +14,7 @@
 
 <p><b>English</b> · <a href="README.pt-BR.md">Português</a></p>
 
-**Version:** 2.3 · [CHANGELOG](CHANGELOG.md) · `/jarvis version` shows the installed version
+**Version:** 2.4 · [CHANGELOG](CHANGELOG.md) · `/jarvis version` shows the installed version
 
 </div>
 
@@ -347,7 +347,7 @@ Do you work for more than one company? Register them in `companies` in the confi
 - **Chained deterministic gates:** each stage closes with a Python script (`validate_spec`, `validate_plan`, `validate_tasks`, `validate_state`, `validate_validation`, `validate_resume`), and each `--checkpoint` also runs the gate of the previous stage - there is no way to reach the Execute stage with the spec pending. In Large/Complex scope, `validate_spec.py --strict-ears` fails vague criteria ("properly", "quickly") and IF/THEN without a concrete result.
 - **Constitution by change, not by calendar - and at most every 4 days:** `validate_constitution.py --plan` compares, per document, the hash of the source files that feed it (manifests, CI, linters, test configs, docs; lockfiles excluded) with the `sources_hash` recorded by `--stamp`. Changed sources only ask for an update 4 days after the last one (grace period, `--min-age`), and the update is incremental: the plan lists the files that changed and the sections to review. More than 45 days also triggers an update. Each phase reads only the digest it needs (`--digest <fase>`) and does not rediscover in the code what is already in it.
 - **Code graph - locate before reading:** `code_graph.py` keeps an index of the repository (symbols with signature and lines, imports, tests, routes) and answers short queries (`outline`, `symbol`, `usages`, `impact`, `tests-for`, `slice`, `callers`...), instead of reading whole files. It feeds the Quick gate (`{affected_tests}`), the `Where` of the tasks, the payload of the subagents and the fidelity of `architecture.md`. Every answer carries validity and confidence; the graph locates, the code proves. The dashboard shows the code reading of each run.
-- **Scripted test gate:** `run_gate.py <ID> --level check|quick|full|build|sensor` executes the command from `tasks.md`, records `gate-log.jsonl` (exit, total, passed, failed, skipped per runner) and fails when the test count drops - silently excluding a test becomes an error, not a check done from memory.
+- **Scripted test gate:** `run_gate.py <ID> --level check|quick|full|build|sensor` executes the command from `tasks.md`, records `gate-log.jsonl` (exit, total, passed, failed, skipped per runner) and fails when the test count drops, when the skipped tests rise or when a test that existed at the base of the branch is gone or skipped (names compared with the merge-base, `tests_inventory.py`) - silently excluding or skipping a test becomes an error, not a check done from memory.
 - **Gates without rework:** per task, a slice runs (lint and tests of the changed files); at the end of the phase, the `check` (compiles + lint); the whole suite runs once, in the Verifier. The script normalizes LF/CRLF of the changed files before each gate, does not rerun a gate that already passed for the same code, has a timeout and runs independent parts in parallel; the mutation sensor runs only the test that covers the snippet, re-verification reuses what did not change and the Validation runs one gate per round.
 - **End-to-end traceability:** requirement of the spec → `Requirement` field of each task → `**Hash**` of the commit recorded in the task → `file:line` evidence in the Verifier report → `CT-NN` scenario in the QA Tests. The gates cross-check every link, including task ↔ commit (`validate_tasks.py --commits` on resume).
 - **Traceable commits:** one atomic commit per task (Conventional Commits; `Refs: <KEY>` footer when the feature came from a Jira card), with no code review per task: there is a single code review, over the whole feature, in the Validation. The message mentions neither the task nor the spec, which are not versioned: the task → commit link is the `**Hash**` recorded in `tasks.md` right after the commit.
@@ -639,6 +639,7 @@ python scripts/rtk_bridge.py gain     # totals of the current project (JSON)
 | --- | --- |
 | `python scripts/tests/test_validators.py` | Deterministic gates + companies |
 | `python scripts/tests/test_run_gate.py` | Test gate (run\_gate.py) |
+| `python scripts/tests/test_tests_inventory.py` | Test names against the base of the branch (tests\_inventory.py) |
 | `python scripts/tests/test_stats.py` | Statistics and dashboard |
 | `python scripts/tests/test_jev.py` | JEV: client, catalog and integrations (local fake API, no network) |
 | `python scripts/tests/test_rtk.py` | RTK (bridge, hook, savings per run) and version |

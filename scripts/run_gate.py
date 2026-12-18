@@ -31,6 +31,24 @@ With --allow-decrease "<reason>", the reason is recorded, the gate does not fail
 the count of that record becomes the new baseline: the records before an
 allow-decrease are ignored in the following comparisons.
 
+Two more rules close what the count does not see - a test that stopped running while the total stays
+the same (a skipped test is still counted; a deleted test replaced by another keeps the total):
+
+  Skipped rule: with the same baseline of the count rule (same level, no slice, reset by an
+  allow-decrease) and only among the runs whose command passed, tests_skipped is compared with the
+  LOWEST one seen so far. If it rose, it prints
+    ERROR skipped tests rose (M -> N) - a test turned into a skip? use --allow-decrease "<reason>" if intentional
+  and exits with 1.
+
+  Name rule: the test files changed since the base of the branch (merge-base of HEAD with the default
+  branch of the remote; --base-ref forces another ref) are read at the base and now, statically
+  (tests_inventory.py - nothing runs at the base). A test that existed at the base and is gone, or that
+  gained a skip marker, fails the gate with the list `<path>::<test>`, at the quick, full and build
+  levels - with a slice too, and even when no command ran (a deleted test file leaves nothing in the
+  scope). --allow-decrease "<reason>" accepts the names of that run: they go to `tests_ack` and the
+  following runs do not point them out again. Without a base (not a git repository, no default branch)
+  the rule does not apply and the gate says so.
+
 The last line printed always has this format (for the statistics hook to read):
   run_gate: level=<l> exit=<n> tests=<total|n/d> passed=<p|n/d> failed=<f|n/d> runner=<r> result=<PASS|FAIL|n/d> log=<path>
 `result` is the gate verdict (the same as the script's exit code). The statistics read it from the output because the
@@ -61,23 +79,26 @@ What avoids rework (none of this changes what the gate checks):
 Usage:
   python3 <jarvis-root>/scripts/run_gate.py <ID_Task> --level check|quick|full|build|sensor [--task T3]
                                           [--stage execute|verifier|validation] [--tests "<files>"]
-                                          [--allow-decrease "<reason>"] [--timeout S] [--no-cache]
-                                          [--no-eol] [--dry-run]
+                                          [--allow-decrease "<reason>"] [--base-ref REF] [--timeout S]
+                                          [--no-cache] [--no-eol] [--dry-run]
                                           [--company <id>] [--root <repo>] [--project NAME] [--base DIR]
 
   --level           Level of the Gate Check Commands table.
   --task            Task (e.g. T3) this gate refers to; it only goes to the record.
   --stage           Stage that ran the gate (default: execute with --task, verifier on sensor); it only goes to the record.
   --tests           Test files/filter that cover the mutation (sensor level; becomes `{tests}`).
-  --allow-decrease  Reason why the test count may drop in this run.
+  --allow-decrease  Reason why, in this run, the test count may drop, the skipped tests may rise or a test of
+                    the base may be gone or skipped.
+  --base-ref        Ref the test names are compared with (default: the default branch of the remote).
   --timeout         Limit in seconds (0 = no limit).
   --no-cache        Runs even with a PASS recorded for the same tree.
   --no-eol          Does not check or normalize the line ending of the changed files.
   --dry-run         Shows the resolved command; does not run or write.
 
-Exit codes: 0 gate passed, 1 command exited with an error (timeout = exit 124 in the record) or
-            test count dropped, 2 usage error (tasks.md/table/level missing, base not
-            configured). On the sensor level: the exit code of the command itself.
+Exit codes: 0 gate passed, 1 command exited with an error (timeout = exit 124 in the record),
+            test count dropped, skipped tests rose or a test of the base is gone or skipped, 2 usage
+            error (tasks.md/table/level missing, base not configured, --base-ref that is not a ref).
+            On the sensor level: the exit code of the command itself.
 """
 
 import argparse
@@ -107,7 +128,8 @@ DEFAULT_TIMEOUT = {"check": 900, "quick": 900, "full": 1800, "build": 2700, "sen
 ENV_TIMEOUT = "JARVIS_GATE_TIMEOUT"
 TIMEOUT_EXIT = 124
 PARALLEL_SEP = " +++ "
-UNCOUNTED_LEVELS = ("check", "sensor")  # no test count rule
+UNCOUNTED_LEVELS = ("check", "sensor")  # no test count, skipped or name rule
+MAX_NAMES_SHOWN = 20  # test names listed in the output (the record keeps all of them)
 PLACEHOLDER_RE = re.compile(r"\{(changed|changed_dirs|affected_tests|affected_test_dirs)(?::([\w.,]+))?\}")
 AFFECTED_RE = re.compile(r"\{affected_test")
 MAX_INLINE_TESTS = 60  # above this {affected_tests} becomes the tests' directories (short command line)
@@ -463,6 +485,66 @@ def previous_max(records, level):
     return best
 
 
+def previous_min_skipped(records, level):
+    """Lowest tests_skipped recorded for the level among the runs whose command passed, starting from the last
+    allow_decrease (same baseline as previous_max). A run that failed does not count: a collection error
+    reports no skipped test at all."""
+    best = None
+    for r in records:
+        if (r.get("level") != level or r.get("tests_skipped") is None or r.get("tests_total") is None
+                or r.get("scoped") or r.get("exit") != 0):
+            continue
+        if r.get("allow_decrease"):
+            best = r["tests_skipped"]
+        else:
+            best = r["tests_skipped"] if best is None else min(best, r["tests_skipped"])
+    return best
+
+
+def check_names(root, base_ref, records):
+    """Tests of the base of the branch that are gone or skipped now and were not accepted in a previous run.
+
+    {"base", "base_ref", "gone", "skipped", "uncovered", "reason"}; `base` None = not compared."""
+    try:
+        import tests_inventory
+        inv = tests_inventory.compare(root, base_ref)
+    except Exception as e:  # noqa: BLE001 - the comparison never brings the gate down
+        return {"base": None, "base_ref": base_ref, "gone": [], "skipped": [], "uncovered": [], "reason": f"comparison failed ({e})"}
+    ack = set()
+    for r in records:
+        ack.update(r.get("tests_ack") or [])
+    inv["gone"] = [x for x in inv["gone"] if x not in ack]
+    inv["skipped"] = [x for x in inv["skipped"] if x not in ack]
+    return inv
+
+
+def report_names(names, allow):
+    """Prints what the name rule found; True when it fails the gate."""
+    if not names:
+        return False
+    if not names["base"]:
+        print(f"  WARN  test names not compared with the base of the branch: {names['reason']}")
+        return False
+    if names["uncovered"]:
+        print(f"  WARN  {len(names['uncovered'])} changed test file(s) in a language the name rule does not read "
+              f"(e.g. {names['uncovered'][0]})")
+    items = [("GONE", x) for x in names["gone"]] + [("SKIP", x) for x in names["skipped"]]
+    if not items:
+        return False
+    where = f"{names['base']}, {names['base_ref']}"
+    if allow:
+        print(f"  WARN  {len(items)} test(s) of the base ({where}) gone or skipped - allowed: {allow}")
+    else:
+        print(f"  ERROR {len(items)} test(s) that existed at the base ({where}) are gone or skipped:")
+    for kind, item in items[:MAX_NAMES_SHOWN]:
+        print(f"    {kind}  {item}")
+    if len(items) > MAX_NAMES_SHOWN:
+        print(f"    ... and {len(items) - MAX_NAMES_SHOWN} more (all of them in the record)")
+    if not allow:
+        print('    restore them, or use --allow-decrease "<reason>" if the task really asks for the change')
+    return not allow
+
+
 def _fmt(n):
     return "n/d" if n is None else str(n)
 
@@ -580,7 +662,9 @@ def main(argv=None):
     p.add_argument("--task", default=None, help="task the gate refers to (e.g. T3); it only goes to the record")
     p.add_argument("--stage", default=None, type=str.lower, choices=STAGES, help="stage that ran the gate; it only goes to the record")
     p.add_argument("--tests", default=None, metavar="FILES", help="test files/filter of the mutation (sensor level; becomes {tests})")
-    p.add_argument("--allow-decrease", default=None, metavar="REASON", help="reason why the test count may drop in this run")
+    p.add_argument("--allow-decrease", default=None, metavar="REASON",
+                   help="reason why the test count may drop, the skipped tests may rise or a test of the base may be gone or skipped in this run")
+    p.add_argument("--base-ref", default=None, metavar="REF", help="ref the test names are compared with (default: the remote's default branch)")
     p.add_argument("--timeout", default=None, type=float, metavar="S", help="limit in seconds (0 = no limit; default per level)")
     p.add_argument("--no-cache", action="store_true", help="runs even with a PASS recorded for the same tree")
     p.add_argument("--no-eol", action="store_true", help="does not check or normalize the line ending of the changed files")
@@ -662,23 +746,40 @@ def main(argv=None):
         "scoped": scoped or None,
         "eol_fixed": len(eol_fixed) or None,
         "allow_decrease": args.allow_decrease or None,
+        "base_ref": args.base_ref or None,
     }
 
     hit = None if args.no_cache else cached_pass(records, level, command, tree)
+    # Name rule: static, so it also applies to a slice and to a run with nothing in scope. A cache hit is the same
+    # tree that already went through it.
+    names = None if (hit or level in UNCOUNTED_LEVELS) else check_names(root, args.base_ref, records)
+    if names and args.base_ref and not names["base"]:
+        print(f"run_gate: {names['reason']}", file=sys.stderr)
+        return 2
+    name_fields = {}
+    if names and names["base"]:
+        found = names["gone"] + names["skipped"]
+        name_fields = {"tests_base": names["base"], "tests_gone": names["gone"] or None,
+                       "tests_skipped_new": names["skipped"] or None,
+                       "tests_ack": (found or None) if args.allow_decrease else None}
+
     if hit or not command:
         same = bool(hit) and hit.get("level") == level
         tests = {"runner": (hit or {}).get("runner") or "n/d"}
         for k in ("total", "passed", "failed", "skipped"):
             tests[k] = hit.get(f"tests_{k}") if same else None
         record = dict(base, exit=0, tests_total=tests["total"], tests_passed=tests["passed"], tests_failed=tests["failed"],
-                      tests_skipped=tests["skipped"], runner=tests["runner"], duration_s=0.0, result="PASS")
+                      tests_skipped=tests["skipped"], runner=tests["runner"], duration_s=0.0, result="PASS", **name_fields)
         if hit:
             record.update(cached=True, cached_from=hit.get("ts"))
             print(f"run_gate: tree {tree} already passed the {hit.get('level')} gate at {hit.get('ts')} "
                   f"({hit.get('duration_s')}s) - nothing changed since then, not run again (--no-cache forces it)")
+        names_fail = report_names(names, args.allow_decrease)
+        if names_fail:
+            record["result"] = "FAIL"
         append_log(log_path, record)
-        _final(level, 0, tests, "PASS", log_path, " (cache)" if hit else " (no files in scope)")
-        return 0
+        _final(level, 0, tests, record["result"], log_path, " (cache)" if hit else " (no files in scope)")
+        return 1 if names_fail else 0
 
     timeout = resolve_timeout(args.timeout, level)
     code, output, duration, timed_out = run(command, root, timeout)
@@ -700,13 +801,24 @@ def main(argv=None):
     counted = not scoped and level not in UNCOUNTED_LEVELS
     previous = previous_max(records, level) if counted else None
     decreased = tests["total"] is not None and previous is not None and tests["total"] < previous
-    fail = code != 0 or (decreased and not args.allow_decrease)
+    fewest_skipped = previous_min_skipped(records, level) if counted else None
+    skip_rose = (code == 0 and tests["skipped"] is not None and fewest_skipped is not None
+                 and tests["skipped"] > fewest_skipped)
+    names_bad = bool(names and names["base"] and (names["gone"] or names["skipped"]))
+    fail = code != 0 or ((decreased or skip_rose or names_bad) and not args.allow_decrease)
     result = "n/d" if sensor else ("FAIL" if fail else "PASS")
     record = dict(base, exit=int(code), tests_total=tests["total"], tests_passed=tests["passed"],
                   tests_failed=tests["failed"], tests_skipped=tests["skipped"], runner=tests["runner"],
-                  duration_s=round(duration, 3), result=result, timeout=True if timed_out else None)
+                  duration_s=round(duration, 3), result=result, timeout=True if timed_out else None, **name_fields)
     append_log(log_path, record)
 
+    report_names(names, args.allow_decrease)
+    if skip_rose:
+        if args.allow_decrease:
+            print(f"  WARN  skipped tests rose ({fewest_skipped} → {tests['skipped']}) - allowed: {args.allow_decrease}")
+        else:
+            print(f"  ERROR skipped tests rose ({fewest_skipped} → {tests['skipped']}) - a test turned into a skip? "
+                  'use --allow-decrease "<reason>" if intentional')
     if decreased:
         if args.allow_decrease:
             print(f"  WARN  test count dropped ({previous} → {tests['total']}) - allowed: {args.allow_decrease}")

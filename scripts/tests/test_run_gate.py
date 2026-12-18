@@ -318,7 +318,7 @@ class RunTest(unittest.TestCase):
         self.assertEqual(len(recs), 1)
         r = recs[0]
         self.assertEqual(list(r), ["ts", "feature", "level", "command", "task", "stage", "head", "tree", "scoped", "eol_fixed",
-                                   "allow_decrease", "exit", "tests_total", "tests_passed", "tests_failed", "tests_skipped",
+                                   "allow_decrease", "base_ref", "exit", "tests_total", "tests_passed", "tests_failed", "tests_skipped",
                                    "runner", "duration_s", "result", "timeout"])
         self.assertEqual((r["stage"], r["result"], r["tree"], r["timeout"]), ("execute", "PASS", None, None))  # fora do git: sem árvore
         self.assertRegex(r["ts"], r"^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}$")
@@ -368,6 +368,37 @@ class RunTest(unittest.TestCase):
         e.tasks(quick=e.pyprint("1 passed"))
         self.assertEqual(e.run("NN-1234", "--level", "quick")[0], 1)  # caiu de novo (2 -> 1)
         self.assertEqual(run_gate.previous_max(e.log(), "quick"), 2)
+
+    def test_skipped_tests_rose(self):
+        e = self.e
+        e.tasks(quick=e.pyprint("3 passed"))
+        self.assertEqual(e.run("NN-1234", "--level", "quick")[0], 0)
+        e.tasks(quick=e.pyprint("2 passed, 1 skipped"))  # same total: the count rule does not see it
+        rc, out = e.run("NN-1234", "--level", "quick")
+        self.assertEqual(rc, 1)
+        self.assertNotIn("test count dropped", out)
+        self.assertIn('ERROR skipped tests rose (0 → 1) - a test turned into a skip? use --allow-decrease "<reason>" if intentional', out)
+        self.assertEqual(self.final(out)[1:3], ("0", "3"))
+        self.assertEqual(self.final(out)[6], "FAIL")
+        self.assertEqual((e.log()[1]["exit"], e.log()[1]["tests_skipped"], e.log()[1]["result"]), (0, 1, "FAIL"))
+        # with the reason: it passes and 1 becomes the new baseline
+        rc, out = e.run("NN-1234", "--level", "quick", "--allow-decrease", "depends on a service that is being replaced")
+        self.assertEqual(rc, 0, out)
+        self.assertIn("WARN  skipped tests rose (0 → 1)", out)
+        self.assertEqual(e.run("NN-1234", "--level", "quick")[0], 0)
+        self.assertEqual(run_gate.previous_min_skipped(e.log(), "quick"), 1)
+        e.tasks(quick=e.pyprint("1 passed, 2 skipped"))
+        self.assertEqual(e.run("NN-1234", "--level", "quick")[0], 1)  # rose again (1 -> 2)
+
+    def test_skipped_baseline_ignores_failed_runs_levels_and_slices(self):
+        recs = [{"level": "quick", "exit": 0, "tests_total": 5, "tests_skipped": 2},
+                {"level": "quick", "exit": 1, "tests_total": 1, "tests_skipped": 0},   # collection error: no skip reported
+                {"level": "quick", "exit": 0, "tests_total": 2, "tests_skipped": 0, "scoped": True},
+                {"level": "full", "exit": 0, "tests_total": 9, "tests_skipped": 1},
+                {"level": "quick", "exit": 0, "tests_total": None, "tests_skipped": None}]
+        self.assertEqual(run_gate.previous_min_skipped(recs, "quick"), 2)
+        self.assertEqual(run_gate.previous_min_skipped(recs, "full"), 1)
+        self.assertIsNone(run_gate.previous_min_skipped(recs, "build"))
 
     def test_contagem_e_por_nivel_e_ignora_runner_desconhecido(self):
         e = self.e
@@ -649,6 +680,107 @@ class GitTest(unittest.TestCase):
         self.assertEqual(check_eol._worktree_eol("lf", "", "true"), "crlf")
         self.assertEqual(check_eol._worktree_eol("lf", "text eol=lf", "true"), "lf")
         self.assertEqual(check_eol.scan(os.path.join(e.tmp, "artefatos-inexistente")), [])  # fora do git: nada
+
+
+TEST_A = b"""def test_one():
+    assert total() == 3
+
+
+def test_two():
+    assert total() != 0
+"""
+
+
+@unittest.skipUnless(shutil.which("git"), "git not installed")
+class NamesTest(unittest.TestCase):
+    """Name rule: a test that existed at the base of the branch and is gone or skipped fails the gate."""
+
+    put, commit, tearDown = GitTest.put, GitTest.commit, GitTest.tearDown
+
+    def setUp(self):
+        GitTest.setUp(self)
+        self.put("tests/test_a.py", TEST_A)
+        self.commit("tests")
+        git(self.e.repo, "branch", "-M", "main")
+        git(self.e.repo, "checkout", "-q", "-b", "feature/x")
+        self.e.tasks(quick=self.e.pyprint("2 passed"))
+
+    def test_skip_marker_keeps_the_count_and_fails(self):
+        e = self.e
+        self.put("tests/test_a.py", TEST_A.replace(b"def test_one", b"@pytest.mark.skip(reason='later')\ndef test_one"))
+        rc, out = e.run("NN-1234", "--level", "quick")
+        self.assertEqual(rc, 1, out)
+        self.assertNotIn("test count dropped", out)
+        self.assertIn("ERROR 1 test(s) that existed at the base", out)
+        self.assertIn("SKIP  tests/test_a.py::test_one", out)
+        r = e.log()[-1]
+        self.assertEqual((r["exit"], r["result"], r["tests_skipped_new"], r["tests_gone"], r["tests_ack"]),
+                         (0, "FAIL", ["tests/test_a.py::test_one"], None, None))
+        self.assertEqual(RunTest.final(out)[6], "FAIL")
+        # the reason accepts the names of that run; the following runs do not point them out again
+        rc, out = e.run("NN-1234", "--level", "quick", "--allow-decrease", "the task replaces this behaviour")
+        self.assertEqual(rc, 0, out)
+        self.assertIn("WARN  1 test(s) of the base", out)
+        self.assertEqual(e.log()[-1]["tests_ack"], ["tests/test_a.py::test_one"])
+        rc, out = e.run("NN-1234", "--level", "quick", "--no-cache")
+        self.assertEqual(rc, 0, out)
+        self.assertNotIn("gone or skipped", out)
+        self.assertIsNone(e.log()[-1]["tests_skipped_new"])
+
+    def test_deleted_test_replaced_by_another_fails_even_after_the_commit(self):
+        e = self.e
+        self.put("tests/test_a.py", TEST_A.replace(b"def test_one():\n    assert total() == 3", b"def test_trivial():\n    assert True"))
+        self.commit("swap")  # committed on the branch: the comparison is with the base, not with HEAD
+        rc, out = e.run("NN-1234", "--level", "quick")
+        self.assertEqual(rc, 1, out)
+        self.assertIn("GONE  tests/test_a.py::test_one", out)
+        self.assertEqual(e.log()[-1]["tests_gone"], ["tests/test_a.py::test_one"])
+
+    def test_deleted_test_file_fails_with_nothing_in_scope(self):
+        e = self.e
+        e.tasks(quick="echo {changed:py}")
+        os.remove(os.path.join(e.repo, "tests", "test_a.py"))
+        rc, out = e.run("NN-1234", "--level", "quick")
+        self.assertEqual(rc, 1, out)
+        self.assertIn("GONE  tests/test_a.py::test_one", out)
+        self.assertIn("GONE  tests/test_a.py::test_two", out)
+        self.assertIn("(no files in scope)", out)
+        self.assertEqual((RunTest.final(out)[6], e.log()[-1]["result"]), ("FAIL", "FAIL"))
+
+    def test_moved_test_and_untouched_tests_pass(self):
+        e = self.e
+        one, two = TEST_A.split(b"\n\n\n")
+        self.put("tests/test_a.py", two)
+        self.put("tests/test_b.py", one + b"\n")  # untracked: the test moved there
+        self.put("src/x.py", b"y = 2\n")
+        rc, out = e.run("NN-1234", "--level", "quick")
+        self.assertEqual(rc, 0, out)
+        self.assertNotIn("gone or skipped", out)
+        self.assertEqual((e.log()[-1]["tests_gone"], e.log()[-1]["tests_skipped_new"]), (None, None))
+        self.assertTrue(e.log()[-1]["tests_base"])
+
+    def test_check_level_does_not_compare_and_base_ref_must_exist(self):
+        e = self.e
+        write(e.tasks_path, TASKS_MD.format(quick="echo q", full="echo f", build="echo b").replace(
+            "| Quick |", "| Check | lint | echo check |\n| Quick |"))
+        os.remove(os.path.join(e.repo, "tests", "test_a.py"))
+        rc, out = e.run("NN-1234", "--level", "check")
+        self.assertEqual(rc, 0, out)
+        self.assertNotIn("tests_base", e.log()[-1])
+        rc, out = e.run("NN-1234", "--level", "quick", "--base-ref", "no-such-ref")
+        self.assertEqual(rc, 2)
+        self.assertIn("--base-ref 'no-such-ref' is not a ref", out)
+        rc, out = e.run("NN-1234", "--level", "quick", "--base-ref", "HEAD")  # recorded: the choice of the base is visible
+        self.assertEqual(rc, 1, out)
+        self.assertEqual(e.log()[-1]["base_ref"], "HEAD")
+
+    def test_without_a_base_branch_it_warns_and_does_not_fail(self):
+        e = self.e
+        git(e.repo, "checkout", "-q", "main")
+        os.remove(os.path.join(e.repo, "tests", "test_a.py"))
+        rc, out = e.run("NN-1234", "--level", "quick")
+        self.assertEqual(rc, 0, out)
+        self.assertIn("WARN  test names not compared with the base of the branch", out)
 
 
 class ValidatorsTest(unittest.TestCase):

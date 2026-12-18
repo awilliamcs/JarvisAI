@@ -103,13 +103,13 @@ Run the task's gate through the script, not by hand. This is MANDATORY - not "if
 python3 <jarvis-root>/scripts/run_gate.py <ID_Task> --level <check|quick|full> --task T[N] --company <id> --root <repositório>
 ```
 
-1. The level is the task's `Gate` field; the **last task of each phase** runs, after it, the `check` (the project compiles and passes lint, without repeating the suite). The **full Build does not run per task or per phase**: it runs once, in the Verifier (step 9). The script reads the command from the **Gate Check Commands** section of tasks.md, executes it, records `Plan/[ID_Task]/gate-log.jsonl` (exit, total, passed, failed, skipped) and **fails if the test count dropped** compared with the previous records - silent deletion of tests becomes a deterministic error, not a memory check (the Quick with a `{changed...}` slice is left out of this count: each task runs different tests). Old `tasks.md`, without the Check row: the script falls back to the Build and warns.
+1. The level is the task's `Gate` field; the **last task of each phase** runs, after it, the `check` (the project compiles and passes lint, without repeating the suite). The **full Build does not run per task or per phase**: it runs once, in the Verifier (step 9). The script reads the command from the **Gate Check Commands** section of tasks.md, executes it, records `Plan/[ID_Task]/gate-log.jsonl` (exit, total, passed, failed, skipped) and **fails if the test count dropped** compared with the previous records - silent deletion of tests becomes a deterministic error, not a memory check (the Quick with a `{changed...}` slice is left out of this count: each task runs different tests). The count alone does not see a test that stopped running while the total stays the same, so the script also **fails when the skipped tests rose** and **when a test that existed at the base of the branch is gone or gained a skip marker**: the names are compared statically with the merge-base of the branch (slice or not, and even when the command had nothing to run), and the output lists them as `GONE` / `SKIP <file>::<test>`. Old `tasks.md`, without the Check row: the script falls back to the Build and warns.
 
    **What the script already does for you (do not repeat it by hand):**
    - **Line endings:** before running, it normalizes LF/CRLF of the changed files (`EOL ...` in the output) - the CRLF error that used to break lint and force the gate to be redone. Do not run `check_eol.py` on your own.
    - **Same tree, same result:** if this gate (or a Build) has already passed for exactly this code, it answers `(cache)` and does not run again. Do not try to work around it; `--no-cache` is only for a flaky test or an external dependency.
    - **Timeout:** a hung command is killed at the level's limit and the gate fails (`--timeout <s>` for a project whose build takes longer than the default).
-2. A non-zero exit code = STOP. Fix the failure. Run it again. Do not proceed until it passes. An intentionally lower count (genuinely wrong test, confirmed with the user) requires `--allow-decrease "<motivo>"`.
+2. A non-zero exit code = STOP. Fix the failure. Run it again. Do not proceed until it passes. An intentionally lower count, more skipped tests or a test of the base that the task really removes, renames or disables (genuinely wrong test, confirmed with the user as the test integrity constraints above require) needs `--allow-decrease "<motivo>"`: the names accepted go to the gate-log and are not pointed out again. Never pass it on your own to get a green gate - restore the test - and never use `--base-ref` to move the base of the comparison.
    **No pipe:** never pipe the gate (`| tail`, `| head`, `| grep`) - the exit code becomes that of the last command in the pipe and a failure passes as green. The script's output is already short and ends with the line `run_gate: ... result=PASS|FAIL`. A long Build can run in the background: wait for the completion notice and read the `result=`.
 3. Without a code execution tool, run the command from the Gate Check Commands by hand and write the numbers down in the task log.
 
@@ -132,7 +132,7 @@ not the agent's self-assessment.
 
 After the gate check passes:
 
-1. Check the test count: are there at least as many test cases as before? (prevents silent deletion)
+1. Check the test count: are there at least as many test cases as before, with none of them skipped? (prevents silent deletion; the gate compares the names with the base of the branch)
 2. Check whether the implementation diverged from the spec/plan (SPEC_DEVIATION). The deviation does **not** go into the code or into the commit message: record it in the task's block in the `tasks.md`, together with the hash in step 7:
 
 ```
@@ -427,7 +427,7 @@ Written in the artifacts' language: the headings and labels below are the Englis
 - **Plain language in prose** - Commit bodies and the validation summary follow the writing rules in [coding-principles.md](coding-principles.md): start with what changed, no padding
 - **Code review in Validation** - There is no per-task code review; the `feature-code-reviewer` reviews the whole feature after the Verifier PASS (step 10)
 - **Validate the commit message** - `python3 <jarvis-root>/scripts/check_commit.py --message "..." --task T[N] [--jira <CHAVE>]` before committing
-- **Gate through the script** - `run_gate.py` records the gate-log and catches a lower test count; do not run the test command by hand when there is an execution tool
+- **Gate through the script** - `run_gate.py` records the gate-log and catches a lower test count, more skipped tests and a test of the base that is gone or skipped; do not run the test command by hand when there is an execution tool
 - **Build only at the end** - per task, its own gate; at the end of the phase, plus the `check`; the whole suite runs once, in the Verifier
 - **Line endings belong to the script** - `run_gate.py` normalizes LF/CRLF of the changed files and `check_commit.py` checks the stage; do not spend a gate on that
 - **Do not reread** - an excerpt already read is still in context; after `Edit`/`Write`, do not reopen the file to confirm (the tool fails when the change does not apply; the gate proves the code); to go back to a point, `grep -n` + `Read` with `offset`/`limit`; before the commit, `git diff --staged --stat` is the check - not the full diff of what you have just written

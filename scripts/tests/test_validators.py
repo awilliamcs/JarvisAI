@@ -70,13 +70,14 @@ def commit_all(repo, message):
     return git(repo, "rev-parse", "HEAD")
 
 
-def gate_rec(level="build", exit=0, tests_total=10, allow_decrease=None, task=None):
+def gate_rec(level="build", exit=0, tests_total=10, allow_decrease=None, task=None, **extra):
     """Uma linha do gate-log.jsonl no schema do run_gate.py."""
     rec = {
         "ts": "2026-09-30T12:00:00Z", "feature": "NN-1", "level": level, "command": "yarn test", "exit": exit,
         "tests_total": tests_total, "tests_passed": tests_total, "tests_failed": 0, "tests_skipped": 0,
         "runner": "jest", "duration_s": 1.5, "task": task, "allow_decrease": allow_decrease,
     }
+    rec.update(extra)
     return json.dumps(rec) + "\n"
 
 
@@ -392,6 +393,37 @@ class TestValidateState(unittest.TestCase):
             rc, out = run_capture(validate_state.main, [fdir, "--root", tmp])
             self.assertEqual(rc, 0, out)  # null não compara; linha ilegível só avisa
             self.assertIn("unreadable line(s)", out)
+            write(log, "\n")
+            rc, out = run_capture(validate_state.main, [fdir, "--root", tmp])
+            self.assertIn("empty", out)
+
+    def test_gate_log_skipped_rose_or_test_of_the_base_lost_fails_unless_allowed(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            fdir = self.feature(tmp, validation=VALIDATION_OK)
+            log = os.path.join(fdir, "gate-log.jsonl")
+            # same total, one more skipped
+            write(log, gate_rec(tests_skipped=1) + gate_rec(exit=1, tests_skipped=0) + gate_rec(tests_skipped=2))
+            rc, out = run_capture(validate_state.main, [fdir, "--root", tmp])
+            self.assertEqual(rc, 1)
+            self.assertIn("skipped tests rose (1 → 2)", out)  # the failed run does not lower the baseline
+            self.assertNotIn("test count dropped", out)
+            write(log, gate_rec(tests_skipped=1) + gate_rec(tests_skipped=2, allow_decrease="reason"))
+            self.assertEqual(run_capture(validate_state.main, [fdir, "--root", tmp])[0], 0)
+            write(log, gate_rec(tests_skipped=1) + gate_rec(tests_skipped=2, allow_decrease="reason") + gate_rec(tests_skipped=2))
+            self.assertEqual(run_capture(validate_state.main, [fdir, "--root", tmp])[0], 0)
+            write(log, gate_rec(level="quick", tests_skipped=0) + gate_rec(tests_skipped=0, scoped=True) + gate_rec(tests_skipped=3))
+            self.assertEqual(run_capture(validate_state.main, [fdir, "--root", tmp])[0], 0)  # other level and slice: no baseline
+            # names against the base of the branch
+            lost = {"tests_gone": ["tests/a.py::test_one"], "tests_skipped_new": ["tests/a.py::test_two"]}
+            write(log, gate_rec(result="FAIL", **lost))
+            rc, out = run_capture(validate_state.main, [fdir, "--root", tmp])
+            self.assertEqual(rc, 1)
+            self.assertIn("2 test(s) that existed at the base of the branch are gone or skipped in the 'build' gate "
+                          "(tests/a.py::test_one, tests/a.py::test_two)", out)
+            write(log, gate_rec(allow_decrease="the task replaces it", tests_ack=sum(lost.values(), []), **lost))
+            self.assertEqual(run_capture(validate_state.main, [fdir, "--root", tmp])[0], 0)
+            write(log, gate_rec(result="FAIL", **lost) + gate_rec(tests_gone=None, tests_skipped_new=None))
+            self.assertEqual(run_capture(validate_state.main, [fdir, "--root", tmp])[0], 0)  # restored: the last gate decides
             write(log, "\n")
             rc, out = run_capture(validate_state.main, [fdir, "--root", tmp])
             self.assertEqual(rc, 0, out)

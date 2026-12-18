@@ -137,7 +137,7 @@ These defaults may exceed the repository's current depth. That is intentional - 
 > See [implement.md](implement.md) › Tiered gates.
 >
 > **Execution:** the gates run through `python3 <jarvis-root>/scripts/run_gate.py <ID_Task> --level <check|quick|full|build|sensor>`,
-> which executes the command from this table, records `Plan/[ID_Task]/gate-log.jsonl` and fails a lower test count.
+> which executes the command from this table, records `Plan/[ID_Task]/gate-log.jsonl` and fails a lower test count, more skipped tests and a test of the base of the branch that is gone or skipped.
 > The commands must run from the repository root and exit with a code ≠ 0 on failure.
 
 **How to write the commands (this is where Execute's time is won or lost).** The numbers from 51 features: the Build is 64% of the gate time and, in frontends, a "Quick" that runs almost the whole suite takes minutes per task; three out of every four failed Builds went down because of lint or compilation, not because of a test.

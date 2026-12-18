@@ -3,7 +3,7 @@ name: jarvis
 description: Jarvis IA - router for the team of specialist agents (development, infrastructure, database, business, design and tools). The user names the agent ("use postgres-dba", "usa o postgres-dba", "@python-engineer", "design team", "time de design") or Jarvis picks one, dispatches, coordinates and consolidates the delivery. Use when someone calls "jarvis", asks "which agent solves this", "call agent X", "put a team together for this" ("qual agente resolve isso", "chama o agente X", "monta um time pra isso"), or on a technical/product request that benefits from a specialist. `general-summary [company]` (or `resumo_geral`) opens the overall summary (time, tokens, cost) of the jarvis-dev features of one company. Triage of a code change - a small adjustment (up to three files, one sentence) goes through the compact flow (`quick` - Specify, Tasks, Execute, Validation, one question); a feature with spec, tasks and verification belongs to the jarvis-dev skill.
 argument-hint: "[agent | quick | dev | docs | agents | general-summary [company] | version] <request>"
 metadata:
-  version: "2.3"
+  version: "2.4"
 # Hooks, active only while the skill is in use: RTK (rtk_bridge.py, in <jarvis-root>/scripts = this skill's ../../scripts, with
 # `rtk.enabled: true` in the configuration file) and the statistics dashboard (stats.py, in the background) of the compact
 # flow (`/jarvis quick`), which this skill runs without activating jarvis-dev - the same hooks as the flow's; without an
@@ -64,7 +64,7 @@ hooks:
 
 # Jarvis IA - Agent Router
 
-**Version:** 2.3
+**Version:** 2.4
 
 Take the request, pick the right specialist, deliver the result. The user picks the agent whenever they want; when they do not, you pick for them. A request that changes code goes through the [Triage](#triage---three-lanes): direct lane (an agent), compact flow (`quick`) or full flow (`jarvis-dev`).
 
