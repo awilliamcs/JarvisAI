@@ -2,12 +2,12 @@
 name: jarvis-sdlc
 description: Jarvis IA unattended SDLC flow - takes one Jira card through the jarvis-dev flow without a terminal, driven by a Python orchestrator (sdlc_run.py) that calls an LLM tool (Claude Code, Codex, Copilot) one stage at a time and runs the same deterministic gates of jarvis-dev between stages. Planning (Constitution, Specify, Plan) keeps people in the loop - every doubt becomes a question to a person - and development only starts after a named approver gives the OK; from there Tasks, Execute, Validation, push and Delivery run without questions. Use to plan a card with the team, record an approval, run or resume the unattended development of an approved card, or see its status. Triggers - "jarvis-sdlc", "sdlc plan", "sdlc run", "sdlc status", "roda o card sem intervenção", "run the card unattended", "aprova o card", "approve the card". Do not use for interactive development with one confirmation per stage (use jarvis-dev) or for system documentation (use jarvis-docs).
 metadata:
-  version: "2.3"
+  version: "2.4"
 ---
 
 # jarvis-sdlc - one Jira card through the flow, without a terminal
 
-**Version:** 2.3
+**Version:** 2.4
 
 Request: $ARGUMENTS
 

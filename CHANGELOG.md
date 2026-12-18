@@ -6,6 +6,33 @@ Versions of Jarvis IA. The single source of the version is the [`VERSION`](VERSI
 `python setups/bump_version.py <new>` (writes `VERSION`, `.claude-plugin/plugin.json`, the SKILL.md files and the READMEs
 and opens the section here and in [CHANGELOG.pt-BR.md](CHANGELOG.pt-BR.md)) and reinstall with `python setups/setup.py --non-interactive`. `/jarvis version` shows the installed version.
 
+## [2.4] - 2026-12-18
+
+**The gate sees a test that stopped running, not only a lower count.** The count rule compared the total of tests,
+and a skipped test is still in the total: turning a failing test into a skip, or deleting a test and adding a
+trivial one, kept the number and passed. Two rules close it, in `run_gate.py` and in the closing check of
+`validate_state.py`.
+
+- **Names against the base of the branch:** new `scripts/tests_inventory.py`. The test files changed since the
+  merge-base of the branch with the default branch of the remote are read at the base and now, statically (nothing
+  runs at the base), and a test that existed there and is gone, or that gained a skip marker (`@pytest.mark.skip`,
+  `xfail`, `it.skip`, `xit`, a new `.only`, `t.Skip(`, `[Fact(Skip = ...)]`, `[Ignore]`, `@Disabled`...), fails the
+  gate with the list `GONE` / `SKIP <file>::<test>`. It runs at the quick, full and build levels, with a slice
+  too, and even when the command had nothing to run - a deleted test file leaves nothing in the scope. Python,
+  TS/JS, Go and C#/Java/Kotlin; a changed test file in another language is reported as not covered. A test moved to
+  another test file is not gone. `--base-ref <ref>` compares with another base, and is recorded.
+- **Skipped tests rose:** the gate fails when `tests_skipped` is higher than the lowest one already recorded for the
+  same level, with the baseline of the count rule (no slice, reset by an allow-decrease) and only among the runs
+  whose command passed. It catches the skip decided at run time, which has no marker in the code.
+- **One exception, the same as before:** `--allow-decrease "<reason>"` now covers the three rules. The names
+  accepted go to `tests_ack` in the gate-log and are not pointed out again in the following runs. It is still only
+  for a test the task really changes, confirmed with the user; in `jarvis-sdlc` that is the existing `test-wrong`
+  stop, which asks a person.
+- **Gate-log:** new fields `base_ref`, `tests_base`, `tests_gone`, `tests_skipped_new` and `tests_ack`. A feature in
+  progress whose branch already removed or skipped a test of the base fails at its next gate.
+- **What stays out:** an assertion emptied inside a test that still runs (the mutation sensor of the Verifier), a
+  case removed from a parametrized list, and a repository with no base branch to compare with (the gate warns).
+
 ## [2.3] - 2026-12-12
 
 **Atlassian: the MCP of the tool first, the REST API as the fallback.** Whenever the tool that runs the skill (VS

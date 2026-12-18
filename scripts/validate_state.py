@@ -34,7 +34,10 @@ What it checks (heuristic markdown inspection, not a full parser):
            of the diff range (git log <range>) - every finished task has its commit
   ERROR  - gate-log.jsonl (written by run_gate.py in Plan/<ID_Task>/): the last record
            has exit != 0, or its tests_total dropped against the highest previous tests_total
-           of the same level without allow_decrease ('test count dropped (M → N)')
+           of the same level without allow_decrease ('test count dropped (M → N)'), or its
+           tests_skipped rose against the lowest previous one ('skipped tests rose (M → N)'), or it
+           lists tests of the base of the branch that are gone or skipped (tests_gone /
+           tests_skipped_new) without allow_decrease
   ERROR  - dirty repository tree (git status --porcelain not empty): sensor mutation not
            reverted or artifact written inside the repository (--allow-dirty -> WARN)
   ERROR  - nothing was checked (Plan/ directory empty or missing)
@@ -330,7 +333,8 @@ def _count(value):
 
 
 def _check_gate_log(fdir, errors, warnings, name, profile="full"):
-    """gate-log.jsonl (run_gate.py): last gate passed, at build level (quick profile: quick, full or build), with no drop in the test count."""
+    """gate-log.jsonl (run_gate.py): last gate passed, at build level (quick profile: quick, full or build), with no drop
+    in the test count, no rise in the skipped tests and no test of the base gone or skipped."""
     path = os.path.join(fdir, GATE_LOG_FILE)
     if not os.path.isfile(path):
         warnings.append(f"{name}: {GATE_LOG_FILE} missing - gates not recorded by run_gate.py")
@@ -382,6 +386,29 @@ def _check_gate_log(fdir, errors, warnings, name, profile="full"):
                 f"{name}: test count dropped ({best} → {total}) in the '{level}' gate - tests removed or "
                 "skipped without justification (run run_gate.py --allow-decrease \"<reason>\" if the drop is intentional)"
             )
+    skipped = _count(last.get("tests_skipped"))
+    if skipped is not None and total is not None and last.get("exit") == 0 and not last.get("allow_decrease"):
+        # Same baseline as run_gate.py (previous_min_skipped): same level, no slice, only runs whose command
+        # passed, reset by an allow_decrease.
+        fewest = None
+        for r in records[:-1]:
+            prev = _count(r.get("tests_skipped"))
+            if (r.get("level") != level or prev is None or _count(r.get("tests_total")) is None
+                    or r.get("scoped") or r.get("exit") != 0):
+                continue
+            fewest = prev if (r.get("allow_decrease") or fewest is None) else min(fewest, prev)
+        if fewest is not None and skipped > fewest:
+            errors.append(
+                f"{name}: skipped tests rose ({fewest} → {skipped}) in the '{level}' gate - a test turned into a "
+                "skip without justification (run run_gate.py --allow-decrease \"<reason>\" if it is intentional)"
+            )
+    lost = [x for key in ("tests_gone", "tests_skipped_new") for x in (last.get(key) or []) if isinstance(x, str)]
+    if lost and not last.get("allow_decrease"):
+        shown = ", ".join(lost[:3]) + (f" and {len(lost) - 3} more" if len(lost) > 3 else "")
+        errors.append(
+            f"{name}: {len(lost)} test(s) that existed at the base of the branch are gone or skipped in the '{level}' "
+            f"gate ({shown}) - restore them (or run run_gate.py --allow-decrease \"<reason>\" if the task asks for the change)"
+        )
 
 
 def _check_clean_tree(root, allow_dirty, errors, warnings):

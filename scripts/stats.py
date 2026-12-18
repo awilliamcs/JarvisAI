@@ -387,7 +387,7 @@ SKILL_SCRIPTS = set(GATE_SCRIPTS) | {"jarvis_paths"}
 INTEREST_RE = re.compile(r"(validate_\w+|check_commit|run_gate|jarvis_paths)\.py|\bgit\b[^|&;\n]*\bcommit\b")
 STATS_CMD_RE = re.compile(r"\bstats\.py\b")
 VALUE_OPTS = {"--root", "--project", "--base", "--language", "--idioma", "--jira", "--message", "-m", "--file", "--task", "--group", "--company",
-              "--level", "--allow-decrease", "--docs", "--only", "--range"}
+              "--level", "--allow-decrease", "--base-ref", "--docs", "--only", "--range"}
 ID_RE = re.compile(r"^[\w.-]{1,80}$")
 SHELL_TOOLS = ("Bash", "PowerShell")
 # Code reading (dashboard panel "Code reading"): what entered the context to NAVIGATE the code - Read of a code

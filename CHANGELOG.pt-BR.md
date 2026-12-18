@@ -6,6 +6,33 @@ Versões do Jarvis IA. A fonte única da versão é o arquivo [`VERSION`](VERSIO
 `python setups/bump_version.py <nova>` (grava `VERSION`, `.claude-plugin/plugin.json`, as SKILL.md e os READMEs e abre a
 seção aqui e no [CHANGELOG.md](CHANGELOG.md)) e reinstale com `python setups/setup.py --non-interactive`. `/jarvis version` mostra a versão instalada.
 
+## [2.4] - 2026-12-18
+
+**O gate enxerga o teste que parou de rodar, não só a contagem menor.** A regra de contagem comparava o total de
+testes, e um teste pulado continua no total: transformar um teste que falha em skip, ou apagar um teste e criar um
+trivial, mantinha o número e passava. Duas regras fecham isso, no `run_gate.py` e no fechamento do
+`validate_state.py`.
+
+- **Nomes contra a base do branch:** novo `scripts/tests_inventory.py`. Os arquivos de teste alterados desde o
+  merge-base do branch com o branch padrão do remoto são lidos na base e agora, de forma estática (nada roda na
+  base), e um teste que existia lá e sumiu, ou que ganhou marcador de skip (`@pytest.mark.skip`, `xfail`,
+  `it.skip`, `xit`, um `.only` novo, `t.Skip(`, `[Fact(Skip = ...)]`, `[Ignore]`, `@Disabled`...), reprova o gate
+  com a lista `GONE` / `SKIP <arquivo>::<teste>`. Roda nos níveis quick, full e build, com recorte também, e mesmo
+  quando o comando não tinha o que rodar - um arquivo de teste apagado não deixa nada no escopo. Python, TS/JS, Go
+  e C#/Java/Kotlin; arquivo de teste alterado em outra linguagem é avisado como não coberto. Teste movido para
+  outro arquivo de teste não conta como sumido. `--base-ref <ref>` compara com outra base, e fica gravado.
+- **Pulados subiram:** o gate reprova quando `tests_skipped` é maior que o menor já gravado para o mesmo nível, com
+  a base da regra de contagem (sem recorte, zerada por um allow-decrease) e só entre as execuções em que o comando
+  passou. Pega o skip decidido em tempo de execução, que não tem marcador no código.
+- **Uma exceção, a mesma de antes:** `--allow-decrease "<motivo>"` agora vale para as três regras. Os nomes aceitos
+  vão para `tests_ack` no gate-log e não são apontados de novo nas execuções seguintes. Continua sendo só para o
+  teste que a tarefa realmente muda, confirmado com o usuário; no `jarvis-sdlc` é a parada `test-wrong` que já
+  existia, que pergunta a uma pessoa.
+- **Gate-log:** campos novos `base_ref`, `tests_base`, `tests_gone`, `tests_skipped_new` e `tests_ack`. Uma feature
+  em andamento cujo branch já removeu ou pulou um teste da base reprova no próximo gate.
+- **O que fica de fora:** asserção esvaziada num teste que continua rodando (sensor de mutação do Verifier), caso
+  removido de uma lista parametrizada e repositório sem branch de base para comparar (o gate avisa).
+
 ## [2.3] - 2026-12-12
 
 **Atlassian: o MCP da ferramenta primeiro, a API REST como alternativa.** Sempre que a ferramenta que executa a

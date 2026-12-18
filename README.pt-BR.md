@@ -14,7 +14,7 @@
 
 <p><a href="README.md">English</a> · <b>Português</b></p>
 
-**Versão:** 2.3 · [CHANGELOG](CHANGELOG.pt-BR.md) · `/jarvis version` mostra a versão instalada
+**Versão:** 2.4 · [CHANGELOG](CHANGELOG.pt-BR.md) · `/jarvis version` mostra a versão instalada
 
 </div>
 
@@ -347,7 +347,7 @@ Trabalha em mais de uma empresa? Cadastre-as em `companies` no arquivo de config
 - **Gates determinísticos encadeados:** cada etapa fecha com um script Python (`validate_spec`, `validate_plan`, `validate_tasks`, `validate_state`, `validate_validation`, `validate_resume`), e cada `--checkpoint` roda também o gate da etapa anterior - não há como chegar ao Execute com a spec pendente. Em escopo Grande/Complexo, `validate_spec.py --strict-ears` reprova critérios vagos ("adequadamente", "rapidamente") e IF/THEN sem resultado concreto.
 - **Constitution por mudança, não por calendário - e no máximo a cada 4 dias:** `validate_constitution.py --plan` compara, por documento, o hash dos arquivos-fonte que o alimentam (manifestos, CI, linters, configs de teste, docs; lockfiles fora) com o `fontes_hash` gravado por `--stamp`. Fontes alteradas só pedem atualização depois de 4 dias da última (carência, `--min-age`), e a atualização é incremental: o plano lista os arquivos que mudaram e as seções a revisar. Mais de 45 dias também atualiza. Cada fase lê só o digest de que precisa (`--digest <fase>`) e não redescobre no código o que já está nele.
 - **Grafo de código - localizar antes de ler:** `code_graph.py` mantém um índice do repositório (símbolos com assinatura e linhas, imports, testes, rotas) e responde a consultas curtas (`outline`, `symbol`, `usages`, `impact`, `tests-for`, `slice`, `callers`...), no lugar de ler arquivos inteiros. Alimenta o gate Quick (`{affected_tests}`), o `Where` das tarefas, o payload dos sub-agentes e a fidelidade do `architecture.md`. Toda resposta traz validade e confiança; o grafo localiza, o código prova. O painel mostra a leitura de código de cada execução.
-- **Gate de testes por script:** `run_gate.py <ID> --level check|quick|full|build|sensor` executa o comando do `tasks.md`, grava `gate-log.jsonl` (exit, total, passaram, falharam, pulados por runner) e reprova quando a contagem de testes cai - a exclusão silenciosa de teste vira erro, não uma checagem de memória.
+- **Gate de testes por script:** `run_gate.py <ID> --level check|quick|full|build|sensor` executa o comando do `tasks.md`, grava `gate-log.jsonl` (exit, total, passaram, falharam, pulados por runner) e reprova quando a contagem de testes cai, quando os pulados sobem ou quando um teste que existia na base do branch sumiu ou foi pulado (nomes comparados com o merge-base, `tests_inventory.py`) - excluir ou pular um teste em silêncio vira erro, não uma checagem de memória.
 - **Gates sem reprocesso:** por tarefa roda um recorte (lint e testes dos arquivos alterados); no fim da fase, o `check` (compila + lint); a suíte inteira roda uma vez, no Verifier. O script normaliza LF/CRLF dos arquivos alterados antes de cada gate, não roda de novo um gate que já passou para o mesmo código, tem timeout e roda partes independentes em paralelo; o sensor de mutação roda só o teste que cobre o trecho, a re-verificação reaproveita o que não mudou e a Validation roda um gate por rodada.
 - **Rastreabilidade ponta a ponta:** requisito da spec → campo `Requirement` de cada tarefa → `**Hash**` do commit gravado na tarefa → evidência `arquivo:linha` no relatório do Verifier → cenário `CT-NN` nos Testes QA. Os gates cruzam cada elo, inclusive tarefa ↔ commit (`validate_tasks.py --commits` na retomada).
 - **Commits rastreáveis:** um commit atômico por tarefa (Conventional Commits; rodapé `Refs: <CHAVE>` quando a feature veio de um card do Jira), sem code review por tarefa: a revisão de código é uma só, sobre a feature inteira, na Validation. A mensagem não cita a tarefa nem a spec, que não são versionadas: o vínculo tarefa → commit é o `**Hash**` gravado no `tasks.md` logo depois do commit.
@@ -639,6 +639,7 @@ O [RTK](https://github.com/rtk-ai/rtk) resume a saída dos comandos de shell (gi
 | --- | --- |
 | `python scripts/tests/test_validators.py` | Gates determinísticos + empresas |
 | `python scripts/tests/test_run_gate.py` | Gate de testes (run\_gate.py) |
+| `python scripts/tests/test_tests_inventory.py` | Nomes de teste contra a base do branch (tests\_inventory.py) |
 | `python scripts/tests/test_stats.py` | Estatísticas e painel |
 | `python scripts/tests/test_jev.py` | JEV: cliente, catálogo e integrações (API falsa local, sem rede) |
 | `python scripts/tests/test_rtk.py` | RTK (bridge, hook, economia por execução) e versão |

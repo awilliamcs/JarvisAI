@@ -1,7 +1,7 @@
 {
   "name": "jarvis",
   "description": "Jarvis IA - a team of specialist agents (development, infrastructure, databases, business, design and tooling), the jarvis router skill, the jarvis-dev SDD workflow and the jarvis-docs system documentation flow (As-Is / To-Be, Local or Confluence).",
-  "version": "2.3.0",
+  "version": "2.4.0",
   "author": {
     "name": "Jarvis IA"
   },
