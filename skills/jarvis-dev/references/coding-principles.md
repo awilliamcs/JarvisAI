@@ -49,6 +49,7 @@ Behavioral bias, not a checklist. Read before every implementation.
 - NEVER weaken an existing test assertion to make it pass
 - NEVER delete a test to reduce the failure count
 - NEVER use the test framework's skip/disable/pending mechanism to get around a failing test
+- NEVER write the implementation before seeing the task's tests fail (the red run); a test that passes before the implementation proves nothing
 - NEVER modify a task's tests afterwards to make the implementation pass
 - If a test is genuinely wrong, STOP and confirm with the user before changing it
 - The tests are the spec - the implementation conforms to the tests, not the other way around

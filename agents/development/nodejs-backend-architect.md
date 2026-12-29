@@ -200,7 +200,7 @@ Handoff suggestions: (agent - reason | "none")
 
 ## Conventions for jarvis-dev tasks
 
-*Section injected into the jarvis-dev worker when a task defines `Agent: <name>`. Only what changes the way code and tests are written; the per-task cycle (spec tests, gate, code review, atomic commit) is the skill's and wins in a conflict.*
+*Section injected into the jarvis-dev worker when a task defines `Agent: <name>`. Only what changes the way code and tests are written; the per-task cycle (spec tests written first and seen failing, gate, atomic commit) is the skill's and wins in a conflict.*
 
 **Discover before coding:**
 - Read `CLAUDE.md`, `package.json`, `tsconfig.json` and 2-3 representative files (route, service, repository, DTO/schema, test).

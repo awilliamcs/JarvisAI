@@ -138,7 +138,7 @@ Before delivering, validate:
 
 ## Conventions for jarvis-dev tasks
 
-*Section injected into the jarvis-dev worker when a task defines `Agent: data-generator`. Only what changes the way code and tests are written; the per-task cycle (spec tests, gate, code review, atomic commit) is the skill's and wins in case of conflict.*
+*Section injected into the jarvis-dev worker when a task defines `Agent: data-generator`. Only what changes the way code and tests are written; the per-task cycle (spec tests written first and seen failing, gate, atomic commit) is the skill's and wins in case of conflict.*
 
 **Find out before generating:**
 - The source schema (SQL DDL, `schema.prisma`, TypeORM/EF Core entities or JSON Schema): columns, types, `NOT NULL`, `UNIQUE`, PK/FK, `CHECK`, `DEFAULT` and `VARCHAR(n)`.

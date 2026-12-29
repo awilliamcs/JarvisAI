@@ -6,6 +6,39 @@ Versions of Jarvis IA. The single source of the version is the [`VERSION`](VERSI
 `python setups/bump_version.py <new>` (writes `VERSION`, `.claude-plugin/plugin.json`, the SKILL.md files and the READMEs
 and opens the section here and in [CHANGELOG.pt-BR.md](CHANGELOG.pt-BR.md)) and reinstall with `python setups/setup.py --non-interactive`. `/jarvis version` shows the installed version.
 
+## [2.6] - 2026-12-28
+
+**Development is now test first: red, green, refactor, at the size of a task.** The flow already told the model to
+write the tests before the code, but nothing ran them before the implementation and nothing recorded the order: a
+test that would pass with any implementation was only found by the Verifier's sensor, at the end of the feature - and
+never in the compact flow, which has no Verifier. Now the failing test is a recorded fact and the gates ask for it.
+
+- **Red level in `run_gate.py`:** `--level red --task T[N] --tests "<new tests>"` runs the `Sensor` row of the Gate
+  Check Commands (a `Red` row wins) on the tests the task has just written, with the verdict inverted: the tests
+  failing is `result=PASS`, the tests passing is `result=FAIL` (they prove nothing). The record goes to the gate-log
+  as `level: red` with `red: tests | error` (failing tests counted, or a failure without one - compilation or
+  collection, valid only when what is missing is a symbol the task creates). No cache, no count rule, no name rule.
+- **The green gate asks for the red:** with `**Cycle**: tdd` in the header of `tasks.md`, the `quick`/`full`/`build`
+  gate of a task whose `Tests` is not `none` fails before running when the gate-log has no red of that task.
+  `--no-red "<reason>"` records why a task has none (a refactoring that changes no behavior; a test for behavior that
+  already existed) and lets the gate run.
+- **`validate_state.py` closes the loop,** in the full and in the quick profile: a task with tests and neither a red
+  nor a `--no-red` fails the feature. Red runs, like the sensor's, are not gates: they do not count as the last gate.
+- **Per-task cycle:** test list → tests → red → minimal implementation → gate (green) → refactor with the tests green
+  → adequacy → commit, in `implement.md`, in the worker's cycle, in the compact flow and in the unattended SDLC. One
+  red and one green per task, one commit per task with tests and code together, as before.
+- **Fixes too:** a Validation fix that changes behavior and a fix task of the Verifier or of the UAT start with the
+  test seen failing through the script (`--level red --stage validation` in the Validation).
+- **Verifier:** reads every `no_red` reason of the gate-log; a reason that does not fit becomes a ranked gap and the
+  sensor targets that task first. The sensor itself did not change.
+- **`**Cycle**: tdd` in the templates** (`**Ciclo**: tdd` in Portuguese) and a `Red seen` box in the tasks.
+  `validate_tasks.py` warns when the header is missing and fails another value. A `tasks.md` without it is older
+  than the cycle: nothing is demanded, `validate_state.py` only warns.
+- **Statistics and dashboard:** a red run is not a failed gate; the Gates line shows the red runs, the tasks whose
+  tests were seen failing and the tasks that ran without a red, with the reason; in the Tasks section each task shows its
+  own mark (`red → green`, red without a green gate yet, red whose tests passed, no red, green without a red).
+- **Cost:** one more run of the runner per task with tests, only on the new test files. The Build still runs once.
+
 ## [2.5] - 2026-12-28
 
 **The Constitution was measured, and what it puts into the context got smaller.** In 83 real runs the stage is

@@ -789,6 +789,18 @@
 "{n} failed": "{n} reprovado(s)",
 "{n} avoided by the cache (~{time})": "{n} evitado(s) pelo cache (~{time})",
 "{n} file(s) with line endings normalized": "{n} arquivo(s) com fim de linha normalizado",
+"{n} task(s) with the tests seen failing first": "{n} tarefa(s) com os testes vistos falhando antes",
+"{n} red run(s) where the tests passed": "{n} red em que os testes passaram",
+"without a red": "sem red",
+"Test first": "Teste primeiro",
+"red (no green gate yet)": "red (ainda sem gate verde)",
+"red: the tests passed": "red: os testes passaram",
+"no red": "sem red",
+"green without a red": "green sem red",
+"{n} red run(s)": "{n} execução(ões) de red",
+"{n} test(s) seen failing": "{n} teste(s) visto(s) falhando",
+"failed without a failing test in the count (compilation or collection)": "falhou sem teste reprovado na contagem (compilação ou coleta)",
+"reason": "motivo",
 "per stage": "por etapa",
 "Stages in detail": "Etapas em detalhe",
 "Forecast": "Previsão",
@@ -1522,6 +1534,11 @@ window.JARVIS_MOCK = {"version": 7, "generated": "2026-09-30T23:15:00", "base": 
       .replace(/^(\s*)[-*] \[[xX]\] /gm, "$1☑ ").replace(/^(\s*)[-*] \[ \] /gm, "$1☐ ")
       .replace(/\*\*([^*\n]+)\*\*/g, "<b>$1</b>").replace(/`([^`\n]+)`/g, "<code>$1</code>");
   }
+  // TDD por tarefa (gate-log): testes vistos falhando antes da implementação (red) e o gate verde depois.
+  function tddLabel(d) {
+    return { red_green: "red → green", red: T("red (no green gate yet)"), red_not_seen: T("red: the tests passed"),
+             no_red: T("no red"), green_only: T("green without a red") }[d.state] || "";
+  }
   function tasksSection(t) {
     const list = (t.execute && t.execute.tasks) || [];
     if (!t.task) return "";
@@ -1535,11 +1552,12 @@ window.JARVIS_MOCK = {"version": 7, "generated": "2026-09-30T23:15:00", "base": 
     html += `<div id="body-tasks"><p class="muted" style="margin:0 0 10px;font-size:12.5px">${resumo} · ${docs ? T("one task per document, in the order of the waves · click a task to see what it generates") : T("in execution order · click a task to see its specification")}</p>`;
     html += `<div class="flow tasks" role="list" aria-label="${T("Tasks in execution order")}">` + list.map((x, i) => {
       const pressed = x.id === selectedTask;
-      return `${i ? `<span class="arrow" aria-hidden="true">→</span>` : ""}<div class="node ${x.status === "pending" ? "pending" : x.status}" role="listitem"><button type="button" data-task="${esc(x.id)}" aria-pressed="${pressed}" aria-label="${esc(x.id)}: ${esc(TD(x.status_label, "task"))}"><div class="n">${esc(x.id)}</div><span class="pill ${TPILL[x.status] || "queued"}">${esc(TD(x.status_label, "task"))}</span><div class="tt" title="${esc(x.title)}">${esc(x.title)}</div></button></div>`;
+      return `${i ? `<span class="arrow" aria-hidden="true">→</span>` : ""}<div class="node ${x.status === "pending" ? "pending" : x.status}" role="listitem"><button type="button" data-task="${esc(x.id)}" aria-pressed="${pressed}" aria-label="${esc(x.id)}: ${esc(TD(x.status_label, "task"))}"><div class="n">${esc(x.id)}</div><span class="pill ${TPILL[x.status] || "queued"}">${esc(TD(x.status_label, "task"))}</span><div class="tt" title="${esc(x.title)}">${esc(x.title)}</div>${x.tdd ? `<div class="muted" style="font-size:11.5px;margin-top:2px" title="${esc(T("Test first"))}">${esc(tddLabel(x.tdd))}</div>` : ""}</button></div>`;
     }).join("") + `</div>`;
     const sel = list.find((x) => x.id === selectedTask);
     if (sel) {
       html += `<div class="details" aria-live="polite"><div class="dhead"><b>${esc(sel.id)}: ${esc(sel.title)}</b><span class="pill ${TPILL[sel.status] || "queued"}">${esc(TD(sel.status_label, "task"))}</span>${sel.phase ? `<span class="muted">${esc(tPhase(sel.phase))}</span>` : ""}${sel.boxes ? `<span class="muted">Done when ${sel.checked}/${sel.boxes}</span>` : ""}</div>`
+        + (sel.tdd ? `<div class="muted" style="font-size:12.5px;margin:6px 0">${esc(T("Test first"))}: <b>${esc(tddLabel(sel.tdd))}</b>${sel.tdd.red_runs ? ` · ${T("{n} red run(s)", { n: sel.tdd.red_runs })}` : ""}${sel.tdd.red_failed ? ` · ${T("{n} test(s) seen failing", { n: sel.tdd.red_failed })}` : ""}${sel.tdd.red_kind === "error" ? ` · ${esc(T("failed without a failing test in the count (compilation or collection)"))}` : ""}${sel.tdd.green ? ` · gate ${esc(sel.tdd.green)}` : ""}${sel.tdd.reason ? ` · ${esc(T("reason"))}: ${esc(sel.tdd.reason)}` : ""}</div>` : "")
         + `<div class="spec">${specHtml(sel.spec || T("(no specification)"))}</div></div>`;
     }
     return html + `</div></section>`;
@@ -2532,6 +2550,10 @@ window.JARVIS_MOCK = {"version": 7, "generated": "2026-09-30T23:15:00", "base": 
       if (gl.cached) bits.push(T("{n} avoided by the cache (~{time})", { n: gl.cached, time: dur(gl.cache_saved_s) }));
       if (gl.timeouts) bits.push(`${gl.timeouts} timeout(s)`);
       if (gl.sensor_runs) bits.push(`sensor ${gl.sensor_runs}× · ${dur(gl.sensor_time_s)}`);
+      // TDD: os testes de cada tarefa vistos falhando antes da implementação (nível red) e as tarefas que rodaram sem red.
+      if (gl.red_runs) bits.push(`red ${gl.red_runs}× · ${dur(gl.red_time_s)} · ${T("{n} task(s) with the tests seen failing first", { n: gl.red_tasks || 0 })}` +
+        (gl.red_not_seen ? ` · ${T("{n} red run(s) where the tests passed", { n: gl.red_not_seen })}` : ""));
+      if ((gl.no_red || []).length) bits.push(`${T("without a red")}: ${gl.no_red.map(x => `${esc(x.task)} (${esc(x.reason)})`).join(", ")}`);
       if (gl.eol_fixed) bits.push(T("{n} file(s) with line endings normalized", { n: gl.eol_fixed }));
       const st = (gl.by_stage || []).map(s => `${esc(TD(s.name))} ${dur(s.time_s)} (${s.runs})`).join(" · ");
       html += `<div class="muted" style="margin-top:8px;font-size:12.5px">Gates: ${bits.join(" · ")}${st ? ` — ${T("per stage")}: ${st}` : ""}</div>`;

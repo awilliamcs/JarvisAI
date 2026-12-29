@@ -41,6 +41,8 @@ Author ≠ verifier still holds: you are a fresh subagent; what is reused is evi
 
 Go through `tasks.md`: does every task have all its `Done when` boxes checked? Is any partial or blocked? Check that each `### T[N]` has the `**Hash**` of a commit in the range (`git log --format=%h <intervalo>`); `validate_state.py` also cross-checks this and warns when a commit message cites a task or the spec. Note the `**Spec deviation**` entries of the tasks: they become a `spec_deviation` signal in the report.
 
+**Test first (red → green).** `validate_state.py` already fails a task with tests that has no red run in the gate-log (`tasks.md` with `**Cycle**: tdd`); what is yours is the judgment the script cannot make. List the exceptions - `grep -n '"no_red": "' <artefatos>/Plan/[ID_Task]/gate-log.jsonl` - and read the reason of each one: it is only valid for a refactoring that changes no behavior or for a test added for behavior that already existed. A `--no-red` on a task that created or changed behavior is a ranked gap (the tests of that task were never seen failing) and an `ac_gap` signal; the sensor of step 5 then targets the code of that task first.
+
 ### 2. Spec-anchored coverage (evidence-or-zero)
 
 For **each** acceptance criterion of `spec.md` and each listed edge case, find the assertion that proves it and record `file:line` + the assertion expression. Rules:

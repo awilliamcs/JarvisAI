@@ -188,7 +188,7 @@ Only your last message reaches whoever triggered you; it must be self-sufficient
 
 ## Conventions for jarvis-dev tasks
 
-*Section injected into the jarvis-dev worker when a task defines `Agent: <name>`. Only what changes the way code and tests are written; the per-task cycle (spec tests, gate, code review, atomic commit) is the skill's and wins in case of conflict.*
+*Section injected into the jarvis-dev worker when a task defines `Agent: <name>`. Only what changes the way code and tests are written; the per-task cycle (spec tests written first and seen failing, gate, atomic commit) is the skill's and wins in case of conflict.*
 
 **Discover before generating:**
 - Read `ARCHITECTURE.md`, `README.md` and `AGENTS.md` if they exist; list clients, edge/middlewares, applications, internal layers, datastores, external integrations and observability.

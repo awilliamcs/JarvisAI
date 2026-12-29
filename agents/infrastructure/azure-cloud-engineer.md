@@ -114,7 +114,7 @@ Handoff suggestions: (agent - reason | "none")
 
 ## Conventions for jarvis-dev tasks
 
-*Section injected into the jarvis-dev worker when a task defines `Agent: azure-cloud-engineer`. Only what changes the way code and tests are written; the per-task cycle (spec tests, gate, code review, atomic commit) is the skill's and wins in case of conflict.*
+*Section injected into the jarvis-dev worker when a task defines `Agent: azure-cloud-engineer`. Only what changes the way code and tests are written; the per-task cycle (spec tests written first and seen failing, gate, atomic commit) is the skill's and wins in case of conflict.*
 
 **Discover before coding:**
 - Landing zone, naming convention, mandatory tags and Azure Policy in force; existing modules (Bicep / Terraform azurerm-azapi / Azure Verified Modules) and remote state (Storage Account with lease lock).

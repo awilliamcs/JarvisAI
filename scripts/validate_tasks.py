@@ -651,6 +651,13 @@ def check(tasks_path):
     check_matrix(lines, errors)
     check_gate_commands(lines, errors, warnings)
 
+    cycle = header_field(lines, "Ciclo")
+    if cycle is None:
+        warnings.append("header `**Cycle**: tdd` missing - without it the gates do not require the red run of each task "
+                        "(tests seen failing before the implementation); add it unless this tasks.md is older than the cycle")
+    elif not cycle.strip().strip("*`").lower().startswith("tdd"):
+        errors.append(f"`Cycle` = '{cycle}' invalid (expected `tdd`: tests first, seen failing, then the implementation)")
+
     # Field presence + granularity signal.
     spec_header = (header_field(lines, "Spec") or "").lower()
     inline_spec = spec_header.startswith("inline") or " inline" in spec_header

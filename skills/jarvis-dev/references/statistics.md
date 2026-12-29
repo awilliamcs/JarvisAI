@@ -280,10 +280,13 @@ Read from `Plan/<ID_Task>/gate-log.jsonl`, which `run_gate.py` writes at every e
 
 | Field | What it is |
 | ----- | ------- |
-| `runs`, `time_s`, `failed` | Gates executed (without the sensor), summed time and how many failed |
+| `runs`, `time_s`, `failed` | Gates executed (without the sensor and the red runs), summed time and how many failed |
 | `cached`, `cache_saved_s` | Gates that did not run because the same code had already passed (cache per tree) and the time this avoided - the duration of the original gate |
 | `timeouts` | Gates interrupted at the level's time limit |
 | `sensor_runs`, `sensor_time_s` | Executions of the Verifier's mutation sensor (`--level sensor`), separately: they are not gates |
+| `red_runs`, `red_time_s`, `red_tasks`, `red_not_seen` | Red runs (`--level red`: the tests of a task seen failing before the implementation), their time, how many tasks have one whose tests failed and how many runs had the tests passing (a red that proved nothing). They are not gates, and their exit ≠ 0 is not a failure |
+| `no_red` | Tasks whose gate ran with `--no-red`, each with the reason |
+| `tasks[].tdd` (per task, in the Tasks section) | The red → green of the task: `state` (`red_green`, `red`, `red_not_seen`, `no_red`, `green_only`), `red_runs`, `red_kind`, `red_failed`, the `green` level and the `--no-red` `reason`. All the runs of the feature count; a task with `Tests: none` has no mark |
 | `eol_fixed` | Changed files that had their line ending (LF/CRLF) normalized before a gate |
 | `by_stage[]` | `stage`, `name`, `runs`, `time_s`, `failed` per stage that ran the gate: Execute, Verifier, Validation or "no stage" |
 

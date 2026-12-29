@@ -1,6 +1,6 @@
 ---
 name: phase-batch-worker
-description: "Phase-batch worker of the Execute stage of the jarvis-dev skill. Executes, in order, all the tasks of one or more whole consecutive phases of a tasks.md (tests from the spec → implement → gate via run_gate.py → atomic commit per task) and returns a compact summary to the orchestrator. Dispatched only by the orchestrator, after the user accepted the offer of subagents per batch (see <skill-dir>/references/delegation.md). Do not use for validation of the feature (that is the role of the verifier) nor for tasks outside a tasks.md."
+description: "Phase-batch worker of the Execute stage of the jarvis-dev skill. Executes, in order, all the tasks of one or more whole consecutive phases of a tasks.md (tests from the spec → red via run_gate.py → implement → gate via run_gate.py → refactor → atomic commit per task) and returns a compact summary to the orchestrator. Dispatched only by the orchestrator, after the user accepted the offer of subagents per batch (see <skill-dir>/references/delegation.md). Do not use for validation of the feature (that is the role of the verifier) nor for tasks outside a tasks.md."
 model: inherit
 color: green
 tools: Bash, Read, Grep, Glob, Edit, Write
@@ -28,7 +28,7 @@ You only receive a batch of an approved `tasks.md` (`validate_tasks.py --checkpo
 
 ## What you do
 
-Execute ALL the tasks of the batch **in order** - finishing all the tasks of a phase before starting the next phase of the batch - following the per-task cycle of `<skill-dir>/references/implement-worker.md`: tests derived from the spec → implement → gate via `run_gate.py` (the level of the `Gate` field; the last task of each phase also runs the `check`; the full `build` belongs to the Verifier, never to you) → test adequacy (compact output) → atomic commit. The commit message cites neither the task nor the spec; only the Jira card key, in the footer `Refs: <CHAVE>`, when the payload brings it.
+Execute ALL the tasks of the batch **in order** - finishing all the tasks of a phase before starting the next phase of the batch - following the per-task cycle of `<skill-dir>/references/implement-worker.md`: tests derived from the spec → **red** (`run_gate.py --level red`: the new tests are seen failing before any implementation) → implement → gate via `run_gate.py` (the level of the `Gate` field; the last task of each phase also runs the `check`; the full `build` belongs to the Verifier, never to you) → refactor with the tests green → test adequacy (compact output) → atomic commit. The commit message cites neither the task nor the spec; only the Jira card key, in the footer `Refs: <CHAVE>`, when the payload brings it.
 
 **No per-task code review:** the code review runs once, over the whole feature, in the Validation stage (`feature-code-reviewer`). You do not review the stage before the commit; the gate and the test adequacy remain mandatory.
 
@@ -49,6 +49,7 @@ STATUS: OK | FAILURE
 Batch (phases [N]-[M]):
 - Completed tasks: [T1 abc1234, T2 def5678, ...]
 - Tests: [total at the end of the batch: N passed, N failed - last run_gate]
+- Red: [per task: seen (N failed - assertion | missing symbol) | no red: <reason given to `--no-red`>]
 - Adequacy: [per task: A n/n · B ok · C ok · D <file|strong patterns>; ⚠️ spec precision gaps: list or none]
 - Deferred ideas: [none | improvements outside the scope, one per line] (the orchestrator records them in `## Deferred ideas` of tasks.md)
 - SPEC_DEVIATION: [none | Tn - what diverged - why] (never in the code or in the commit; the orchestrator writes `**Spec deviation**` in the task)
