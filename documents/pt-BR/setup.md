@@ -84,6 +84,7 @@ Comandos úteis:
 | `python setups/setup.py --company acme --company-name "Grupo Acme"` | Nome mostrado nas opções |
 | `python setups/setup.py --company acme --company-artifacts-dir D:\acme\artefatos --company-projects-root C:\Projetos\Acme` | Artefatos da empresa |
 | `python setups/setup.py --company acme --company-language en` | Idioma dos artefatos da empresa (padrao: language da raiz, senao en) |
+| `python setups/setup.py --company acme --tracker github --github-repo acme-org/shop` | Os cards da empresa são issues do GitHub em vez de cards do Jira; token pedido sem eco ([github-issues.md](github-issues.md)) |
 | `python setups/setup.py --enable jev --company acme` | Liga o JEV (TypeSafe) da empresa e pede a chave (sem eco); testa a API |
 | `python setups/setup.py --enable jev --jev-global` | Liga o JEV do roteador /jarvis (bloco `jev` da raiz, separado das empresas) |
 | `python setups/setup.py --company acme --jev-model jev-1.13.0 --jev-shadow on` | Fixa a versão e liga o modo sombra (calibração) |
@@ -257,6 +258,15 @@ Pelo setup unificado é o passo [3/3]: para cada empresa em `companies`, ele com
 Segurança: o token fica em texto puro (no arquivo ou na variável de ambiente do seu usuário). Prefira digitá-lo no prompt (sem `--jira-token`) para não deixá-lo no histórico do shell, e revogue-o se vazar.
 
 O cliente `setups/jira/jira.ps1` (`config`, `myself`, `get`, `comments`, `search`, `comment`, `transitions`, `transition`, `create`, `update`, sempre com `-Company <id>`) é o que os agentes usam. Saída sempre em JSON; códigos de saída 0 ok, 1 erro da API, 2 erro de uso, empresa não informada ou configuração incompleta. Referência completa: [jira-api.md](jira-api.md).
+
+**Cards no GitHub Issues em vez do Jira.** Uma empresa cujos cards são issues do GitHub tem `"tracker": "github"` e um bloco `github` no lugar das credenciais do Jira:
+
+```json
+{ "id": "acme", "tracker": "github",
+  "github": { "repo": "acme-org/shop", "api_url": null, "token": null, "store_token": false } }
+```
+
+O `tracker` é `jira` por padrão (`null` é Jira), então nada muda para as empresas que já existem. `github.repo` é `owner/nome` (`null` = o `origin` de cada projeto), `github.api_url` só para GitHub Enterprise Server (`https://<host>/api/v3`). O token é um token fine-grained com **Issues** leitura/escrita no repositório (mais **Contents** e **Pull requests** para os pull requests do `jarvis-sdlc`), guardado no arquivo (`store_token: true`) ou em `JARVIS_GITHUB_TOKEN_<ID>`; `GITHUB_TOKEN` / `GH_TOKEN` nunca são lidos. As flags são `--tracker github`, `--github-repo`, `--github-api-url` e `--github-token` (prefira o prompt seguro), sempre com `--company <id>`; o setup testa o token antes de salvar, e o setup interativo pergunta `jira | github` para uma empresa nova ainda sem Jira. O resto - como citar uma issue, os canais de leitura, as labels do `jarvis-sdlc`: [github-issues.md](github-issues.md).
 
 <p align="right"><a href="#top">↑ topo</a></p>
 

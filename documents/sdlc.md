@@ -75,6 +75,12 @@ Rules that do not bend:
   ([atlassian-access.md](atlassian-access.md)); this flow does not: its orchestrator and gates are scripts on a
   runner, which cannot call the MCP of a tool and have no signed-in user. The card is read, commented and moved
   with the company's e-mail and token (`JIRA_API_TOKEN_<ID>`).
+- **Or a GitHub issue.** For a company with `companies[].tracker = "github"`, the card is an issue of the company's
+  repository, with the key `GH-<number>` (`#123`, `owner/repo#123` and the issue URL become `GH-123`). It is read and
+  commented through the REST API with the company's GitHub token (`JARVIS_GITHUB_TOKEN_<ID>`), the statuses become
+  labels (`sdlc.github_labels`), `close` closes the issue, and the pull request cites it with `Refs`, never `Closes #N`.
+  Only comments of the repository's owners, members and collaborators are read, and no label or comment approves a
+  card. See [github-issues.md](github-issues.md).
 
 ## LLM tools
 
@@ -136,6 +142,11 @@ Per company:
 }
 ```
 
+For a company whose cards are GitHub issues, `jira_status` gives way to `github_labels` (the label of each status;
+`null` = the default `jarvis:approved`, `jarvis:in-progress`, `jarvis:in-review`, `jarvis:blocked`, no label for
+`done`; `false` = no label). `done` always closes the issue, and an `approved` label set explicitly is also required by
+`card_ready.py` ([github-issues.md](github-issues.md#jarvis-sdlc-with-github-issues)).
+
 Secrets are better kept out of the file. Each has a variable named after the company (`<ID>` is the company id in
 upper case):
 
@@ -143,7 +154,7 @@ upper case):
 | --- | --- |
 | Jira token | `JIRA_API_TOKEN_<ID>` |
 | Slack bot token / webhook | `JARVIS_SLACK_TOKEN_<ID>` / `JARVIS_SLACK_WEBHOOK_<ID>` |
-| GitHub token of the pull request | `JARVIS_GITHUB_TOKEN_<ID>` |
+| GitHub token of the pull request (and of the issues, with `tracker = "github"`) | `JARVIS_GITHUB_TOKEN_<ID>` |
 | LLM tokens (one per line) / API key | `JARVIS_AGENT_<TOOL>_CREDENTIALS` / `JARVIS_AGENT_<TOOL>_API_KEY` |
 | Central dashboard | `JARVIS_DASHBOARD_TOKEN` |
 

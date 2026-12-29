@@ -2,7 +2,7 @@
 
 <p align="center"><a href="../../README.md">← README</a> · <a href="../../documents/sdlc.md">How jarvis-sdlc works</a> · <a href="../../documents/sdlc-setup.md">Setup guide</a> · <b>English</b> · <a href="README.pt-BR.md">Português</a></p>
 
-Four workflows take a Jira card through the flow on a runner. They are installed in the **code repository** of the company, one repository per company:
+Four workflows take a card (a Jira card, or a GitHub issue for a company with `tracker: "github"`) through the flow on a runner. They are installed in the **code repository** of the company, one repository per company:
 
 ```bash
 python setups/github/install.py --repo <path of the code repository>
@@ -65,6 +65,8 @@ Whoever can send this request can record an approval: give the token only to the
 
 In `JARVIS_CONFIG_JSON`, the company needs at least: `jira.base_url`, `jira.email`, `sdlc.enabled`, `sdlc.approvers`, `sdlc.slack.channel`, `sdlc.jira_status` and `sdlc.artifacts_repo`. Without `artifacts_repo` each job starts with no artifacts, and a card planned in one job cannot be developed in the next.
 
+A company whose cards are GitHub issues (`tracker: "github"`) needs `tracker` instead of `jira.*` and `sdlc.jira_status` (`sdlc.github_labels` is optional) and, when the issues are not in this repository, `github.repo`. The card key is then `GH-<number>`. See [documents/github-issues.md](../../documents/github-issues.md).
+
 ## Repository secrets
 
 | Secret | Needed | Value |
@@ -72,13 +74,15 @@ In `JARVIS_CONFIG_JSON`, the company needs at least: `jira.base_url`, `jira.emai
 | `JARVIS_AGENT_CREDENTIALS` | One of the two | Subscription tokens of the LLM tool: a JSON list (`["...", "..."]`) or one per line. Used in order, switched when one is in use or reached its limit |
 | `JARVIS_AGENT_API_KEY` | One of the two | API key of the LLM tool. Used last, only when every token is at its limit |
 | `JARVIS_SLACK_TOKEN` | Yes | Bot token with `chat:write` (or `JARVIS_SLACK_WEBHOOK`, which cannot reply in a thread) |
-| `JARVIS_JIRA_TOKEN` | Yes | API token of the company's Jira service account |
-| `JARVIS_PR_TOKEN` | Recommended | Token (GitHub App or fine-grained) with `contents` and `pull requests` write on the code repository and write on the artifacts repository |
+| `JARVIS_JIRA_TOKEN` | Yes, for Jira cards | API token of the company's Jira service account (not used when the cards are GitHub issues) |
+| `JARVIS_PR_TOKEN` | Recommended | Token (GitHub App or fine-grained) with `contents` and `pull requests` write on the code repository and write on the artifacts repository; with cards in GitHub Issues, also `issues` write on the repository of the issues |
 | `JARVIS_DASHBOARD_TOKEN` | No | Token of the central dashboard, when `dashboard.url` is in the configuration (setups/dashboard/README.md) |
 | `JARVIS_TEST_SECRETS` | Only with acceptance tests | A JSON object `{"<NAME>": "<value>"}` with the secrets the company's tests file names (`user_env`, `password_env`, `key_env`); each one reaches the scripts as `JARVIS_TEST_<ID>_<NAME>` |
 | `JARVIS_REPO_TOKEN` | When Jarvis IA is private | Token that reads the Jarvis IA repository |
 
 Without `JARVIS_PR_TOKEN` the job's own token opens the pull request, and GitHub does not start other workflows for it: the checks of the pull request would not run. The job's token also cannot reach another repository, so the artifacts repository needs this secret.
+
+The workflows request `issues: write`, and `jarvis-sdlc-close.yml` passes `PR_TOKEN` (`JARVIS_PR_TOKEN`, else the job's token) so that it can close the card's issue. Without `JARVIS_PR_TOKEN`, the job's token labels, comments and closes issues of this repository only; issues in another repository need `JARVIS_PR_TOKEN` with `issues` write on it.
 
 A secret is the company's because the repository is the company's: never reuse one repository's secrets for another company.
 

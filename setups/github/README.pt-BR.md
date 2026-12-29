@@ -2,7 +2,7 @@
 
 <p align="center"><a href="../../README.pt-BR.md">← README</a> · <a href="../../documents/pt-BR/sdlc.md">Como o jarvis-sdlc funciona</a> · <a href="../../documents/pt-BR/sdlc-setup.md">Guia de configuração</a> · <a href="README.md">English</a> · <b>Português</b></p>
 
-Quatro workflows levam um card do Jira pelo fluxo num runner. Eles são instalados no **repositório de código** da empresa, um repositório por empresa:
+Quatro workflows levam um card (um card do Jira, ou uma issue do GitHub para uma empresa com `tracker: "github"`) pelo fluxo num runner. Eles são instalados no **repositório de código** da empresa, um repositório por empresa:
 
 ```bash
 python setups/github/install.py --repo <caminho do repositório de código>
@@ -65,6 +65,8 @@ Quem consegue enviar essa requisição consegue registrar uma aprovação: entre
 
 No `JARVIS_CONFIG_JSON`, a empresa precisa de pelo menos: `jira.base_url`, `jira.email`, `sdlc.enabled`, `sdlc.approvers`, `sdlc.slack.channel`, `sdlc.jira_status` e `sdlc.artifacts_repo`. Sem o `artifacts_repo` cada job começa sem artefatos, e um card planejado num job não pode ser desenvolvido no seguinte.
 
+Uma empresa cujos cards são issues do GitHub (`tracker: "github"`) precisa de `tracker` no lugar de `jira.*` e `sdlc.jira_status` (`sdlc.github_labels` é opcional) e, quando as issues não estão neste repositório, de `github.repo`. A chave do card passa a ser `GH-<número>`. Veja [documents/pt-BR/github-issues.md](../../documents/pt-BR/github-issues.md).
+
 ## Segredos do repositório
 
 | Segredo | Necessário | Valor |
@@ -72,12 +74,14 @@ No `JARVIS_CONFIG_JSON`, a empresa precisa de pelo menos: `jira.base_url`, `jira
 | `JARVIS_AGENT_CREDENTIALS` | Um dos dois | Tokens de assinatura da ferramenta de LLM: uma lista JSON (`["...", "..."]`) ou um por linha. Usados em ordem, trocados quando um está em uso ou chegou ao limite |
 | `JARVIS_AGENT_API_KEY` | Um dos dois | Chave de API da ferramenta de LLM. Usada por último, só quando todos os tokens estão no limite |
 | `JARVIS_SLACK_TOKEN` | Sim | Token do bot com `chat:write` (ou `JARVIS_SLACK_WEBHOOK`, que não consegue responder numa thread) |
-| `JARVIS_JIRA_TOKEN` | Sim | API token da conta de serviço do Jira da empresa |
-| `JARVIS_PR_TOKEN` | Recomendado | Token (GitHub App ou fine-grained) com escrita em `contents` e `pull requests` no repositório de código e escrita no repositório de artefatos |
+| `JARVIS_JIRA_TOKEN` | Sim, para cards do Jira | API token da conta de serviço do Jira da empresa (não é usado quando os cards são issues do GitHub) |
+| `JARVIS_PR_TOKEN` | Recomendado | Token (GitHub App ou fine-grained) com escrita em `contents` e `pull requests` no repositório de código e escrita no repositório de artefatos; com cards no GitHub Issues, também escrita em `issues` no repositório das issues |
 | `JARVIS_DASHBOARD_TOKEN` | Não | Token do painel central, quando `dashboard.url` está na configuração ([setups/dashboard/README.pt-BR.md](../dashboard/README.pt-BR.md)) |
 | `JARVIS_REPO_TOKEN` | Quando o Jarvis IA é privado | Token que lê o repositório do Jarvis IA |
 
 Sem o `JARVIS_PR_TOKEN` o token do próprio job abre o pull request, e o GitHub não inicia outros workflows para ele: as verificações do pull request não rodariam. O token do job também não alcança outro repositório, então o repositório de artefatos precisa desse segredo.
+
+Os workflows pedem `issues: write`, e o `jarvis-sdlc-close.yml` repassa o `PR_TOKEN` (`JARVIS_PR_TOKEN`, senão o token do job) para poder fechar a issue do card. Sem o `JARVIS_PR_TOKEN`, o token do job põe label, comenta e fecha só issues deste repositório; issues de outro repositório precisam do `JARVIS_PR_TOKEN` com escrita em `issues` nele.
 
 Um segredo é da empresa porque o repositório é da empresa: nunca reutilize os segredos de um repositório para outra empresa.
 
