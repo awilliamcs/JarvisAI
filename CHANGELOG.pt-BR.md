@@ -6,6 +6,38 @@ Versões do Jarvis IA. A fonte única da versão é o arquivo [`VERSION`](VERSIO
 `python setups/bump_version.py <nova>` (grava `VERSION`, `.claude-plugin/plugin.json`, as SKILL.md e os READMEs e abre a
 seção aqui e no [CHANGELOG.md](CHANGELOG.md)) e reinstale com `python setups/setup.py --non-interactive`. `/jarvis version` mostra a versão instalada.
 
+## [2.11] - 2026-12-29
+
+**Google Antigravity como alvo de instalação e ferramenta do jarvis-sdlc.** As skills e os agentes agora são instalados
+para o Google Antigravity (o app, a IDE e a CLI `agy`), e o `jarvis-sdlc` pode rodar suas etapas com o `agy`. O Claude
+Code continua sendo a referência; nada do caminho dele muda. Tudo foi escrito pela documentação do Antigravity e não rodou
+contra a ferramenta real. Guia: [antigravity.md](documents/pt-BR/antigravity.md).
+
+- **`--target antigravity`** no `install.py`, no `plugin_install.py` e no `setup.py` (também no `all` e no
+  `install.target`). Escopo de usuário `~/.gemini/config/{skills,agents,hooks.json}`, de projeto `<projeto>/.agents/`. As
+  skills ficam só com `name` e `description`, com um bloco de equivalências do Antigravity depois do título (perguntas,
+  `invoke_subagent`, nomes de ferramenta, hooks, permissões, `AGENTS.md` / `GEMINI.md`).
+- **Agentes como subagentes do Antigravity.** Um `agents/<nome>.md` plano por agente: ferramentas mapeadas
+  (`read_file`, `edit_file`, `write_file`, `run_command` + `manage_task`, `search_web`), `opus` → `pro`, `haiku` →
+  `flash`, o resto `inherit`, `subagent: true`, `mainAgent: false`, sem `color`. Uma ferramenta sem equivalente faz a
+  instalação falhar. Os agentes só de leitura não recebem ferramenta de edição; os que rodam os scripts do Jarvis
+  recebem `commandExecutionPolicy: auto`.
+- **`.agents/skills` compartilhado com o Codex.** No escopo de projeto as duas ferramentas leem a mesma pasta: cada
+  `SKILL.md` leva então as notas das duas, e o `.jarvis-targets.json` as mantém ao reinstalar uma delas. Uma instalação
+  só do Codex não muda.
+- **Estatísticas.** O hook `jarvis-ia` é mesclado no `hooks.json` do Antigravity (backup do arquivo anterior;
+  `--antigravity-hooks stats|none`). O `stats.py hook antigravity` lê o payload em camelCase (`conversationId`,
+  `toolCall`, `result`, `error`); um comando rodado dentro do Antigravity acha a sessão pelos hooks, como no Codex (o
+  `JARVIS_SESSION_ID` continua tendo prioridade). O RTK não tem modo Antigravity: `rtk_bridge.py hook antigravity` não
+  faz nada.
+- **Arquivos de instrução.** O `GEMINI.md` é fonte da Constitution, e o digest deixa de fora as regras do `AGENTS.md` e
+  do `GEMINI.md` quando `JARVIS_TOOL=antigravity`. Um repositório com `GEMINI.md` vê a Constitution atualizada uma vez.
+- **`jarvis-sdlc`.** Driver `antigravity`: `agy --output-format json --mode accept-edits`, o prompt num arquivo
+  temporário que o `-p` pede para a ferramenta ler, o envelope JSON lido para status, resposta e tokens. Uma ação negada
+  na execução sem terminal (saída 0, aviso no stderr) faz a execução não ser sucesso. Nunca
+  `--dangerously-skip-permissions` por padrão. Toda execução recebe `JARVIS_TOOL=<ferramenta>`. `agents.tools.antigravity`
+  na configuração; os workflows instalam o `agy` pelo script oficial e a chave de API vai como `GEMINI_API_KEY`.
+
 ## [2.10] - 2026-12-29
 
 **GitHub Issues como fonte do card, ao lado do Jira.** Uma empresa que planeja no GitHub Issues agora pode iniciar o
