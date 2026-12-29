@@ -1,0 +1,68 @@
+{
+  "version": 1,
+  "defaults": {
+    "suite": "generated",
+    "kinds": ["api", "ui"],
+    "timeout_s": 1200,
+    "retention_days": 30,
+    "publish": { "jira_comment": true, "attach": "html" },
+    "personal_data": { "env_has_real": false, "tracker_allows": false }
+  },
+  "environments": [
+    { "id": "local", "target": "local", "env_file": ".env.test", "vars": { "LOG_LEVEL": "warn" } },
+    { "id": "qa", "target": "environment", "protected": false, "vars": { "GATEWAY_URL": "https://gateway.qa.acme.example" } }
+  ],
+  "projects": [
+    {
+      "id": "acme-backoffice-front",
+      "repo": "acme-backoffice-front",
+      "kinds": ["ui"],
+      "environment": "local",
+      "up": "docker compose -f docker-compose.test.yml up -d --build",
+      "down": "docker compose -f docker-compose.test.yml down -v",
+      "ready": { "url": "http://localhost:3000/health", "status": 200, "timeout_s": 180 },
+      "base_url": "http://localhost:3000",
+      "auth": { "mode": "credentials", "account": "admin" },
+      "depends_on": ["acme-payments-api"],
+      "mask_selectors": ["[data-testid=customer-document]"]
+    },
+    {
+      "id": "acme-payments-api",
+      "repo": "acme-payments-api",
+      "kinds": ["api"],
+      "environment": "local",
+      "up": "make test-up",
+      "down": "make test-down",
+      "ready": { "url": "http://localhost:8080/health", "status": 200, "timeout_s": 120 },
+      "api_url": "http://localhost:8080",
+      "auth": { "mode": "api_key", "key_env": "PAYMENTS_API_KEY" },
+      "seed": "make db-seed-test"
+    }
+  ],
+  "accounts": [
+    { "id": "admin", "user_env": "QA_USER", "password_env": "QA_PASSWORD", "notes": "full access to the backoffice" },
+    { "id": "operator", "user_env": "QA_OPER_USER", "password_env": "QA_OPER_PASSWORD", "projects": ["acme-backoffice-front"] }
+  ],
+  "data": [
+    { "id": "default_distributor", "projects": ["*"], "value": { "id": 1001, "state": "active" } },
+    {
+      "id": "approved_order_without_invoice",
+      "projects": ["acme-payments-api"],
+      "lookup": "GET /api/operations?status=APPROVED&invoice=none",
+      "pick": "first"
+    }
+  ],
+  "recipes": [
+    {
+      "id": "new_order",
+      "project": "acme-payments-api",
+      "create": "POST /api/orders",
+      "body_file": "recipes/new_order.json",
+      "cleanup": "DELETE /api/orders/{id}"
+    }
+  ],
+  "rules": [
+    "Every scenario that writes creates its own data through a recipe; it never depends on a fixed id",
+    "Documents are fictitious, valid only in format"
+  ]
+}
