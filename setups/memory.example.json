@@ -1,0 +1,32 @@
+{
+  "version": 1,
+  "mode": "local",
+  "url": null,
+  "workspace": null,
+  "token": null,
+  "store_token": false,
+  "local": {
+    "image": "docker.io/akitaonrails/ai-memory:3.8.4",
+    "port": null,
+    "container": null,
+    "volume": null
+  },
+  "query": {
+    "stages": [
+      "constitution",
+      "specify",
+      "plan"
+    ],
+    "limit": 5,
+    "timeout_s": 10
+  },
+  "publish": {
+    "enabled": true,
+    "decisions": true,
+    "lessons": true,
+    "summary": true
+  },
+  "backup": {
+    "keep": 7
+  }
+}

@@ -133,6 +133,13 @@ COMPANY = {
         "enabled": None,      # null = on when there is a file (only false turns it off)
         "file": None,         # the company's tests file (model: setups/tests.example.json); null = no acceptance tests
     },
+    # ai-memory server of the company (long-term memory shared by its features and tools; off by default): local - one
+    # Docker container per company (scripts/memory_server.py) - or remote. Everything lives in ONE file of the company,
+    # and this block only points to it. Same path rules.
+    "memory": {
+        "enabled": None,      # null/false = off; only true turns it on (it sends the project's decisions to a server)
+        "file": None,         # the company's memory file (model: setups/memory.example.json)
+    },
     "sdlc": SDLC,
 }
 

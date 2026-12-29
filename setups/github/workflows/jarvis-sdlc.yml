@@ -119,4 +119,5 @@ jobs:
           AGENT_API_KEY: ${{ secrets.JARVIS_AGENT_API_KEY }}
           JARVIS_DASHBOARD_TOKEN: ${{ secrets.JARVIS_DASHBOARD_TOKEN }}
           TEST_SECRETS: ${{ secrets.JARVIS_TEST_SECRETS }}
+          MEMORY_TOKEN: ${{ secrets.JARVIS_MEMORY_TOKEN }}
         run: python jarvis/scripts/sdlc_ci.py

@@ -177,6 +177,8 @@ The numbers on the statistics line come from `python3 <jarvis-root>/scripts/stat
 
 Update the feature's Handoff (`handoff.md`, written whole; see [memory.md](memory.md)) to record the feature as complete, with the Entrega selection and the paths of the generated documents.
 
+With the company's ai-memory on, publish what the next features should know: `python3 <jarvis-root>/scripts/memory_bridge.py publish <ID_Task> --company <id>` (the active decisions, the confirmed lessons and a summary of the feature go to the company's server as pages; `result=OFF` = the company has no memory, nothing to do; `UNAVAILABLE` = say so in the closing message and go on).
+
 ---
 
 ## Templates

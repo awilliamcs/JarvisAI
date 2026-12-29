@@ -41,6 +41,8 @@ FILES = {
     "documents/github-issues.md": None,
     "documents/evals.md": None,
     "documents/pt-BR/evals.md": None,
+    "documents/memory.md": None,
+    "documents/pt-BR/memory.md": None,
     "documents/pt-BR/codex.md": None,
     "documents/pt-BR/github-issues.md": None,
     "documents/pt-BR/setup.md": None,

@@ -19,7 +19,7 @@ and in its own config, so a rebase joins both sides instead of stopping on a con
 (`*.jsonl`) by union, and lessons.md - rendered from lessons.json - keeps the local side until the next write.
 
 Never published: the statistics (`.stats/`), the lock of a card (`run.lock`), the write locks of shared files
-(`*.lock`) and their temporary files, the local credential locks (`.sdlc-locks/`) and, of the acceptance tests of a card (`acceptance_vN/`), the evidence files, the suite and the logs
+(`*.lock`) and their temporary files, the backups of the company's ai-memory server (`.memory-backup/`), the local credential locks (`.sdlc-locks/`) and, of the acceptance tests of a card (`acceptance_vN/`), the evidence files, the suite and the logs
 of the projects - only the plan, the results and the report travel. The repository carries specs, plans and reports of ONE company; use one repository per company.
 
 Usage:
@@ -39,7 +39,7 @@ if HERE not in sys.path:
     sys.path.insert(0, HERE)
 
 EXCLUDES = (":(exclude,glob)**/.stats/**", ":(exclude).stats", ":(exclude,glob)**/*.lock", ":(exclude,glob)**/.sdlc-locks/**",
-            ":(exclude).sdlc-locks", ":(exclude,glob)**/*.tmp", ":(exclude,glob)**/acceptance_v*/evidence/**",
+            ":(exclude).sdlc-locks", ":(exclude,glob)**/*.tmp", ":(exclude,glob)**/.memory-backup/**", ":(exclude).memory-backup", ":(exclude,glob)**/acceptance_v*/evidence/**",
             ":(exclude,glob)**/acceptance_v*/suite/**", ":(exclude,glob)**/acceptance_v*/logs/**")
 MERGE_ATTRIBUTES = (
     "lessons.json merge=jarvis-lessons",

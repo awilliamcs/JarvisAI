@@ -242,6 +242,7 @@ issue of the same repository; an issue in another repository needs `JARVIS_PR_TO
 | `JARVIS_REPO_TOKEN` | Only when the Jarvis IA repository is private |
 | `JARVIS_DASHBOARD_TOKEN` | Only with the central dashboard (step 8) |
 | `JARVIS_TEST_SECRETS` | Only with acceptance tests: a JSON object `{"<NAME>": "<value>"}` with the secrets the company's tests file names. The tests file itself travels in the artifacts repository (a relative `tests.file` is looked up there on the runner) |
+| `JARVIS_MEMORY_TOKEN` | Only with ai-memory in remote mode ([memory.md](memory.md)): the token of the company's server |
 
 For Claude Code, each subscription token is created with `claude setup-token`, signed in as one of the company's
 development accounts. For Copilot the tokens are fine-grained personal access tokens with the "Copilot Requests"
@@ -330,6 +331,7 @@ the thread, and the card goes to the `blocked` status when the flow needs a pers
 | LLM subscription tokens | the tool's own login | `JARVIS_AGENT_CREDENTIALS` | - |
 | LLM API key | `JARVIS_AGENT_<TOOL>_API_KEY` | `JARVIS_AGENT_API_KEY` | - |
 | Dashboard token | `JARVIS_DASHBOARD_TOKEN` | `JARVIS_DASHBOARD_TOKEN` | - |
+| ai-memory token | `JARVIS_MEMORY_TOKEN_<ID>` | `JARVIS_MEMORY_TOKEN` | - |
 
 <p align="right"><a href="#top">↑ top</a></p>
 

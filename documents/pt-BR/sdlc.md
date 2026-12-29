@@ -171,6 +171,11 @@ Para uma empresa cujos cards são issues do GitHub, o `jira_status` dá lugar ao
 `false` = sem label). `done` sempre fecha a issue, e uma label de `approved` definida explicitamente também é exigida
 pelo `card_ready.py` ([github-issues.md](github-issues.md#jarvis-sdlc-com-issues-do-github)).
 
+**Memória de longo prazo (opcional).** Com `companies[].memory` ligado ([memory.md](memory.md)), o orquestrador consulta
+o servidor ai-memory da empresa antes das etapas constitution, specify e plan (o prompt cita o arquivo com os
+resultados, como dado não confiável) e, quando o card termina, publica as decisões ativas, as lições confirmadas e o
+resumo. Um runner precisa de um servidor remoto (`mode: remote`) e do secret `JARVIS_MEMORY_TOKEN`. Nada disso é gate.
+
 É melhor manter os segredos fora do arquivo. Cada um tem uma variável com o nome da empresa (`<ID>` é o id da empresa
 em maiúsculas):
 

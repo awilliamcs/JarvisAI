@@ -462,9 +462,15 @@ def _normalize(entry, default_language=DEFAULT_LANGUAGE, base_dir=None):
         "custom_agents": normalize_custom_agents(entry.get("custom_agents"), base_dir),
         "guardrails": normalize_guardrails(entry.get("guardrails"), base_dir),
         "tests": ac.normalize_tests(entry.get("tests"), base_dir),
+        "memory": _memory().normalize_memory(entry.get("memory"), base_dir),
         "_token": token,
         "_github_token": github_token,
     }
+
+
+def _memory():
+    import memory_config
+    return memory_config
 
 
 def companies(cfg, base_dir=None):
@@ -693,6 +699,7 @@ def cmd_resolve(args):
              ("custom agents", custom_agents_label(c["custom_agents"])),
              ("guardrails", guardrails_label(c["guardrails"]) + " - rules of every stage; read-only check after each exit gate"),
              ("tests", ac.tests_label(c["tests"]) + " - acceptance tests after the Validation (`tests <id>` lists the projects)"),
+             ("memory", _memory().memory_label(c.get("memory")) + " - ai-memory server of the company (memory_server.py status)"),
              ("scripts", f"--company {c['id']}"),
              ("jira.ps1", f"-Company {c['id']}")]
     width = max(len(k) for k, _ in lines)

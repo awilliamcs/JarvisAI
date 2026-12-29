@@ -243,6 +243,7 @@ fechar uma issue do mesmo repositório; uma issue de outro repositório precisa 
 | `JARVIS_REPO_TOKEN` | Só quando o repositório do Jarvis IA é privado |
 | `JARVIS_DASHBOARD_TOKEN` | Só com o painel central (passo 8) |
 | `JARVIS_TEST_SECRETS` | Só com testes de aceitação: um objeto JSON `{"<NOME>": "<valor>"}` com os segredos que o arquivo de testes da empresa nomeia. O arquivo de testes viaja no repositório de artefatos (um `tests.file` relativo é procurado lá no runner) |
+| `JARVIS_MEMORY_TOKEN` | Só com ai-memory em modo remoto ([memory.md](memory.md)): o token do servidor da empresa |
 
 No Claude Code, cada token de assinatura é criado com `claude setup-token`, logado como uma das contas de
 desenvolvimento da empresa. No Copilot os tokens são personal access tokens fine-grained com a permissão "Copilot
@@ -333,6 +334,7 @@ informada na thread, e o card vai para o status `blocked` quando o fluxo precisa
 | Tokens de assinatura da LLM | o login da própria ferramenta | `JARVIS_AGENT_CREDENTIALS` | - |
 | Chave de API da LLM | `JARVIS_AGENT_<FERRAMENTA>_API_KEY` | `JARVIS_AGENT_API_KEY` | - |
 | Token do painel | `JARVIS_DASHBOARD_TOKEN` | `JARVIS_DASHBOARD_TOKEN` | - |
+| Token do ai-memory | `JARVIS_MEMORY_TOKEN_<ID>` | `JARVIS_MEMORY_TOKEN` | - |
 
 <p align="right"><a href="#top">↑ topo</a></p>
 
