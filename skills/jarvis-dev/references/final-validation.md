@@ -132,7 +132,7 @@ With the gate of step 7 at 0 and the acceptance tests of step 7.5 passed (or not
 python3 <jarvis-root>/scripts/push_feature.py <ID_Task> --company <id> --root <repositório>
 ```
 
-The script chains `validate_validation.py` and `validate_acceptance.py`, requires a clean tree and publishes the current branch to the branch of the same name on the remote (`git push -u` when there is no upstream yet). Never use `git push` directly, never `--force`. Read the last line (`result=...`) and the exit code:
+The script chains `validate_validation.py` and `validate_acceptance.py`, requires a clean tree, checks that the branch merges with the base of the pull request (`git merge-tree`, without touching any tree; with `companies[].ci.merged_build: true` and a base that moved, it also runs the Build on the merge - `run_gate.py --level merged`, in a throwaway worktree) and publishes the current branch to the branch of the same name on the remote (`git push -u` when there is no upstream yet). It then confirms on the remote that the branch is at the validated HEAD and records that commit in `Plan/<ID_Task>/push.json`, the commit the CI is read for and the pull request is opened from. Never use `git push` directly, never `--force`. Read the last line (`result=...`) and the exit code:
 
 | `result` (exit) | What to do |
 | ---------------- | ----------- |
@@ -141,9 +141,29 @@ The script chains `validate_validation.py` and `validate_acceptance.py`, require
 | `NO_REMOTE` (0) | The repository has no remote: warn in one line and proceed |
 | `PROTECTED` (3) | The branch is protected (`main`, `master`, `develop`, `development`, `release/*`, `hotfix/*` or the remote's default branch). **Stop and ask**, even in automatic mode: publish to it anyway (run again with `--allow-protected`) · proceed to the Entrega without a push · stop here <!-- stop:push-protected --> |
 | `REJECTED` (4) | The push failed (remote ahead, no credentials, no network, timeout). **Stop and ask**, even in automatic mode, showing the error: try again · proceed to the Entrega without a push · stop here. Never `--force`, `pull` or `rebase` on your own |
-| `BLOCKED` (1 or 2) | Precondition not met (Validation red, dirty tree, detached HEAD, ambiguous remote): fix the cause and run again. `motivo=acceptance`: the acceptance scenarios did not pass on HEAD, or the projects of the run are still up - go back to step 7.5; never `--no-chain` |
+| `REMOTE_MOVED` (4) | The branch on the remote is not at the validated HEAD (someone else pushed to it). **Stop and ask**, the same options as `REJECTED`: what is on the remote was not validated |
+| `CONFLICT` (5) | The branch conflicts with the base of the pull request (`base=` and the files): the pull request could not be merged and its CI would not run on it. **Stop and ask**, even in automatic mode: bring the base into the branch (merge or rebase - the user's decision), then a new gate and Validation of the result · publish it as it is (run again with `--allow-conflict`) · stop here. Never merge or rebase on your own <!-- stop:push-conflict --> |
+| `BLOCKED` (1 or 2) | Precondition not met (Validation red, dirty tree, detached HEAD, ambiguous remote): fix the cause and run again. `motivo=acceptance`: the acceptance scenarios did not pass on HEAD, or the projects of the run are still up - go back to step 7.5; never `--no-chain`. `motivo=merged-build`: the Build fails on the merge with the base - the pull request's CI would fail: tell the user and ask (bring the base in and fix · publish anyway with `--no-chain` is not an option: stop here). `motivo=folder-in-use`: another feature holds the folder's lock - work in this feature's worktree (`worktree.py ensure`) |
 
 The Entrega only starts with the push done (`PUSHED` / `UP_TO_DATE` / `NO_REMOTE`) or with the user's decision to proceed without it - record that decision in the feature's Handoff (`handoff.md`; `**Push**: not published - <reason>, user decision on <date>`).
+
+### 8.5. The CI of the published commit
+
+With the push done and a GitHub remote, read the CI of the commit that was published - without asking:
+
+```bash
+python3 <jarvis-root>/scripts/ci_status.py wait <ID_Task> --company <id> --root <repositório>
+```
+
+It reads the checks (GitHub Actions and any app) and the commit statuses of the commit of `push.json` until they finish (`companies[].ci`: `timeout_s` 1800, `appear_s` 180 for the first check to show up), writes `Plan/<ID_Task>/ci-status.json` and prints one line per failed check, with the file:line of its annotations:
+
+| `result` (exit) | What to do |
+| ---------------- | ----------- |
+| `GREEN` (0) | Proceed. One line in the summary |
+| `NONE` (5) | No CI for that commit (the repository has none, or it only runs on pull requests). Say so in the summary and proceed; recommend opening the PR as a draft and checking its CI there |
+| `PENDING` (4) | Still running after the timeout. Say so in the summary and proceed; `ci_status.py status <ID_Task>` reads it again later |
+| `RED` (1) | **Stop and ask**, even in automatic mode, showing the failed checks: fix them · proceed to the Entrega with the red CI · stop here. Fixing follows steps 4, 6 and 7 of this file (source `CI <check>` in the `## Fixes` table), a new push and a new read; never change the CI configuration or a test's expectation to turn it green <!-- stop:ci-red --> |
+| `NO_TOKEN` / `UNSUPPORTED` / `FAILED` (3) | The CI cannot be read (no GitHub token for the company, another forge, an API error). One line in the summary and proceed |
 
 Then show only this in the chat (in the user's language - the wording below is the English sample) and ask the **[Entrega](resume.md) question** - the selection of the documents to generate (`All` · `Only pull-request.md` · `Only decisions.md` · `None`, which ends the flow), which is the advance question of this transition and ends the turn. In automatic mode, announce it and proceed with All:
 
@@ -155,6 +175,7 @@ Then show only this in the chat (in the user's language - the wording below is t
 - Fixes: [N] commit(s) · Verifier again: [PASS | not needed]
 - Acceptance tests: [N] passed · [N] manual · round [N] · `<run_dir>/report.html` | not applicable - [reason] | not run - [reason], user decision
 - Push: `<branch>` → `<remote>/<branch>` ([N] commits) | already published | no remote | not published - [reason]
+- CI of `<sha>`: green ([N] checks) | red - [checks], [decision] | still running | no CI for the commit | not read - [reason]
 - Guardrails: `<agent>` PASS | WARN - [n] points | FAIL - [decision] · `<report>`   (only when the company has them)
 - Custom agent: `<agent>` PASS | WARN - [n] points | FAIL - [decision] · `<report>`   (only when the company has one)
 - Report: `<artefatos>/Plan/[ID_Task]/final-validation.md`

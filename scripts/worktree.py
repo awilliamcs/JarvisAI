@@ -92,7 +92,7 @@ class WorktreeError(Exception):
 # --------------------------------------------------------------------------- settings and paths
 
 def settings(block):
-    """The `worktree` block of the company: {"enabled", "dir", "branch"} (true/false alone sets `enabled`)."""
+    """The `worktree` block of the company: {"enabled", "dir", "branch", "copy", "setup"} (true/false alone sets `enabled`)."""
     if isinstance(block, bool):
         block = {"enabled": block}
     raw = block if isinstance(block, dict) else {}

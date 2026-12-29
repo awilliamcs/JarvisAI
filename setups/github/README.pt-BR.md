@@ -76,11 +76,11 @@ Uma empresa cujos cards são issues do GitHub (`tracker: "github"`) precisa de `
 | `JARVIS_AGENT_KEYS` | Sim | Credenciais dos provedores de LLM, um objeto JSON: `{"claude": {"subscription": "...", "api_key": "..."}, "codex": {"api_key": "..."}}`. No máximo uma assinatura e uma chave de API por provedor. As assinaturas são usadas pela prioridade da `agents.order`, depois as chaves de API na mesma ordem ([sdlc.md](../../documents/pt-BR/sdlc.md#ferramentas-e-provedores-de-llm)) |
 | `JARVIS_SLACK_TOKEN` | Sim | Token do bot com `chat:write` (ou `JARVIS_SLACK_WEBHOOK`, que não consegue responder numa thread) |
 | `JARVIS_JIRA_TOKEN` | Sim, para cards do Jira | API token da conta de serviço do Jira da empresa (não é usado quando os cards são issues do GitHub) |
-| `JARVIS_PR_TOKEN` | Recomendado | Token (GitHub App ou fine-grained) com escrita em `contents` e `pull requests` no repositório de código e escrita no repositório de artefatos; com cards no GitHub Issues, também escrita em `issues` no repositório das issues |
+| `JARVIS_PR_TOKEN` | Recomendado | Token (GitHub App ou fine-grained) com escrita em `contents` e `pull requests` e leitura em `checks` e `commit statuses` no repositório de código, e escrita no repositório de artefatos; com cards no GitHub Issues, também escrita em `issues` no repositório das issues |
 | `JARVIS_DASHBOARD_TOKEN` | Não | Token do painel central, quando `dashboard.url` está na configuração ([setups/dashboard/README.pt-BR.md](../dashboard/README.pt-BR.md)) |
 | `JARVIS_REPO_TOKEN` | Quando o Jarvis IA é privado | Token que lê o repositório do Jarvis IA |
 
-Sem o `JARVIS_PR_TOKEN` o token do próprio job abre o pull request, e o GitHub não inicia outros workflows para ele: as verificações do pull request não rodariam. O token do job também não alcança outro repositório, então o repositório de artefatos precisa desse segredo.
+Sem o `JARVIS_PR_TOKEN` o token do próprio job abre o pull request, e o GitHub não inicia outros workflows para ele: as verificações do pull request não rodariam, e a etapa `ci` não encontraria CI para o commit publicado (`NONE`, que só para o card com `ci.required`). A etapa `ci` espera no mesmo job que as verificações terminem (`ci.timeout_s`, 30 minutos por padrão), dentro do `timeout-minutes` do job. O token do job também não alcança outro repositório, então o repositório de artefatos precisa desse segredo.
 
 Os workflows pedem `issues: write`, e o `jarvis-sdlc-close.yml` repassa o `PR_TOKEN` (`JARVIS_PR_TOKEN`, senão o token do job) para poder fechar a issue do card. Sem o `JARVIS_PR_TOKEN`, o token do job põe label, comenta e fecha só issues deste repositório; issues de outro repositório precisam do `JARVIS_PR_TOKEN` com escrita em `issues` nele.
 

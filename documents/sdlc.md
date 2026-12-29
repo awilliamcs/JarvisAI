@@ -36,7 +36,7 @@ keeps the state in files. That is what makes it independent of the tool.
 | Segment | Stages | Ends in |
 | --- | --- | --- |
 | `plan` | constitution, specify, plan (optional) | `NEEDS_INPUT` (a question for people) or `AWAITING_APPROVAL` |
-| `run` | approve (writes the approval in the checkpoints), tasks, execute, validation, tests, push, delivery, pr | `DONE` with the pull request open |
+| `run` | approve (writes the approval in the checkpoints), tasks, execute, validation, tests, push, delivery, pr, ci | `DONE` with the pull request open and its CI green |
 | `review` | rounds of agent review, each with its fix and push | `DONE`, or `FAILED` when blocking findings remain after the last round |
 
 Rules that do not bend:
@@ -61,6 +61,22 @@ Rules that do not bend:
   and only a person's answer lets it go on without the tests - recorded with the person's name and cited in the pull
   request. A project whose authentication needs a person to sign in skips the stage in this flow. Without a tests
   file the stage is `skipped`. Each review round that changes code runs the scenarios again before its push.
+- **What is reviewed is what was built and published.** The last Build that passed must have run on the code of the
+  commit that is published (`validate_state.py` compares the tree of the Build with the tree of HEAD), the push
+  confirms on the remote that the branch is at that commit and records it (`Plan/<KEY>/push.json`), and the pull
+  request is opened only from it. The `tasks` gate requires the `## Pre-PR Coverage` of `tasks.md`: each step of the
+  pull request's CI (Lint, Typecheck, Build, Tests) maps to the part of the Build command that runs it, or `n/a` with
+  a reason.
+- **The branch merges with the base before it is published.** The push stops when the branch conflicts with the base
+  of the pull request (`base-conflict`: a person brings the base in, or answers "proceed" to publish it as it is).
+  With `companies[].ci.merged_build: true` and a base that moved, the Build also runs on the merge, in a throwaway
+  worktree, as the pull request's CI would.
+- **The CI of the published commit before a person reviews.** With `companies[].ci` on (the default) and a GitHub
+  remote, the pull request is opened as a draft and the stage `ci` reads the checks and statuses of the published
+  commit until they finish: green (or no CI, unless `ci.required`) marks the pull request ready for review; red goes to
+  a fix with the failed checks, a push and a new read, up to `ci.max_rounds`, and then stops (`ci-red`). Still running
+  after `ci.timeout_s` stops as `ci-pending`; no CI with `ci.required` stops as `ci-none`. An answer starting with
+  "proceed" hands the pull request over as it is; any other answer gives one more round.
 - **Nobody merges.** The flow opens or updates the pull request and comments on it; the merge is a person's.
 - **The session belongs to the card, not to the tool.** Each stage is a fresh session of whichever tool runs it, and
   the orchestrator gives every one the identity of the task: `JARVIS_RUN_ID` (one command on one card), `JARVIS_TASK`,
@@ -168,13 +184,17 @@ every `fix-N`): it takes the provider asked for the review when that one wrote n
 writes: DeepSeek on the Claude Code tool reviews code written by `claude`. When every provider at hand wrote code, the
 card stops with `stop=review-tool`. The provider of each round is in the events (`review_tool`).
 
-**Several cards on one machine (optional).** With `sdlc.worktree.enabled: true`, the run segment and the review work in
-a worktree of the card's own - `<dir>/<KEY>`, by default `<parent of the repository>/<repository>-worktrees/<KEY>`,
-never inside the repository - instead of switching the repository to the card's branch. The main checkout is never
-touched (it does not need to be clean), two cards run side by side, and the artifacts still resolve to the same project.
-`close` removes the worktree when nothing in it is uncommitted (the branch stays). On a GitHub runner each job has its
-own checkout, so the option matters on a self-hosted runner or a developer's machine. `review` always puts the
-repository (or the worktree) on the card's branch first.
+**Several cards on one machine.** With worktrees on, the plan and run segments and the review work in a worktree of
+the card's own - `<dir>/<KEY>`, by default `<parent of the repository>/<repository>-worktrees/<KEY>`, never inside the
+repository - instead of switching the repository to the card's branch. The main checkout is never touched (it does
+not need to be clean), two cards run side by side, and the artifacts still resolve to the same project. A new worktree
+gets the company's `worktree.copy` files and runs its `worktree.setup`; a card branch with no commits of its own is
+brought up to its base when the card comes back to it (a card planned days before its approval starts from a fresh
+base). `close` removes the worktree when nothing in it is uncommitted (the branch stays). `sdlc.worktree.enabled`
+decides when it says `true` or `false`; `null` follows the company's `worktree.enabled` (on by default), except on a
+CI runner (`CI` or `GITHUB_ACTIONS` set), whose checkout is already the card's alone. `review` always puts the
+repository (or the worktree) on the card's branch first. Each working folder has a lock (`worktree.py`): the gates,
+the commit check and the push refuse to work for another card in a folder whose lock is held.
 
 ## Configuration
 
@@ -221,6 +241,22 @@ Per company:
 }
 ```
 
+Next to `sdlc`, two blocks of the company, also read by `jarvis-dev`:
+
+```json
+"worktree": { "enabled": null, "dir": null, "branch": null, "copy": [".env.local"], "setup": "npm ci" },
+"ci": { "enabled": null, "timeout_s": null, "interval_s": null, "appear_s": null, "required": null,
+        "max_rounds": null, "ignore": null, "merged_build": null }
+```
+
+`worktree`: `enabled` (`null` = on), `dir` (folder of the worktrees), `branch` (with `{key}`; `null` = `feature/{key}`),
+`copy` (files git does not carry that a new worktree needs, copied from the main checkout, never overwriting) and
+`setup` (the command that prepares a new worktree; a text, or `{"<repository>": "<command>", "*": "<default>"}`).
+`ci`: `enabled` (`null` = on), `timeout_s` (1800), `interval_s` (30), `appear_s` (how long to wait for the first check,
+180), `required` (`true` = a commit with no CI stops the card), `max_rounds` (fix rounds of a red CI, 2), `ignore`
+(names of checks to leave out, with `*`) and `merged_build` (`true` = the Build also runs on the merge with the base
+before the push).
+
 For a company whose cards are GitHub issues, `jira_status` gives way to `github_labels` (the label of each status;
 `null` = the default `jarvis:approved`, `jarvis:in-progress`, `jarvis:in-review`, `jarvis:blocked`, no label for
 `done`; `false` = no label). `done` always closes the issue, and an `approved` label set explicitly is also required by
@@ -238,7 +274,7 @@ upper case):
 | --- | --- |
 | Jira token | `JIRA_API_TOKEN_<ID>` |
 | Slack bot token / webhook | `JARVIS_SLACK_TOKEN_<ID>` / `JARVIS_SLACK_WEBHOOK_<ID>` |
-| GitHub token of the pull request (and of the issues, with `tracker = "github"`) | `JARVIS_GITHUB_TOKEN_<ID>` |
+| GitHub token of the pull request and of its CI (and of the issues, with `tracker = "github"`) | `JARVIS_GITHUB_TOKEN_<ID>` |
 | Subscription / API key of a provider | `JARVIS_AGENT_<PROVIDER>_SUBSCRIPTION` / `JARVIS_AGENT_<PROVIDER>_API_KEY` |
 | Central dashboard | `JARVIS_DASHBOARD_TOKEN` |
 

@@ -10,6 +10,8 @@ This is where the code gets written. Every task follows the same cycle, which is
 
 **Entry gate:** `python3 <jarvis-root>/scripts/validate_tasks.py <feature> --checkpoint` must exit with 0 - the `tasks.md` exists, is structurally valid and was approved by the user. Without a `tasks.md`, or with the checkpoint failing, STOP and go back to [Tasks](tasks.md): the phase is mandatory in every scope and Execute never replaces it with an inline list.
 
+**The feature's own working folder** - `python3 <jarvis-root>/scripts/worktree.py ensure <ID_Task> --company <id> --root <repositório>`, once, before the first change to the code (SKILL.md rule 15). It prints `result=CREATED|EXISTING|MAIN|DISABLED path=<pasta>`: from then on every edit, every git command and every script of the feature runs in `<pasta>` (`--root <pasta>`), and the folder goes into the Handoff (`**Worktree**`). A worker receives the folder in its payload and never runs `ensure` itself. `folder in use by feature X` from a gate or from `check_commit.py` means you are in another feature's folder: stop and use this feature's worktree; never unlock another feature's folder.
+
 **Read the Constitution digest** - `python3 <jarvis-root>/scripts/validate_constitution.py --digest execute --company <id>` (code standards, errors and logs, tests, security, Definition of Done, AI rules, allowed and forbidden dependencies; see [constitution.md](constitution.md)). The rules there take precedence over the general preferences in [coding-principles.md](coding-principles.md). Need a dependency outside the allowed list? Stop and ask. Run it once per execution of the stage. A worker runs the same command itself, once, at the start of its batch - the payload carries the command, never the text (the Verifier runs `--digest verifier`).
 
 **Read [coding-principles.md](coding-principles.md) and state:**
@@ -371,7 +373,8 @@ With `python3 <jarvis-root>/scripts/validate_state.py <feature>` exiting with 0,
 - if there was a fix, run the Verifier again;
 - close with `python3 <jarvis-root>/scripts/validate_validation.py <feature>` = 0;
 - run the acceptance tests when the company has a tests file for the repository ([acceptance.md](acceptance.md));
-- publish the commits: `python3 <jarvis-root>/scripts/push_feature.py <feature>` (without asking; protected branch or rejected push = stop and ask).
+- publish the commits: `python3 <jarvis-root>/scripts/push_feature.py <feature>` (without asking; protected branch, rejected push, remote branch moved or a conflict with the base of the pull request = stop and ask);
+- read the CI of the published commit: `python3 <jarvis-root>/scripts/ci_status.py wait <feature>` ([final-validation.md](final-validation.md) step 8.5; red = stop and ask).
 
 ### 11. Entrega (after Validation is approved - MANDATORY, always runs)
 

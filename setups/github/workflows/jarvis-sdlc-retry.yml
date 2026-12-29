@@ -11,6 +11,8 @@ permissions:
   contents: write
   pull-requests: write
   issues: write         # companies whose cards are GitHub issues (tracker = github): labels, comments, closing
+  checks: read          # the CI of the published commit (ci_status.py), before the pull request is marked ready
+  statuses: read
 
 concurrency:
   group: jarvis-sdlc-retry

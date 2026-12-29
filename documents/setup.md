@@ -19,6 +19,7 @@ A guide to what needs to be done, once per machine, to use the `jarvis` and `jar
 - [4d. Custom agents per company - optional](#4d-custom-agents-per-company---optional)
 - [4e. Guardrails per company - optional](#4e-guardrails-per-company---optional)
 - [4f. Acceptance tests per company - optional](#4f-acceptance-tests-per-company---optional)
+- [4g. Worktrees and CI before the pull request - optional](#4g-worktrees-and-ci-before-the-pull-request---optional)
 - [5. Restart terminal and editor](#5-restart-terminal-and-editor)
 - [6. Check the setup](#6-check-the-setup)
 - [7. Commit hook (optional)](#7-commit-hook-optional)
@@ -115,6 +116,7 @@ Two steps also have a script of their own: [`setups/install.py`](#2-install-skil
 | 4d | Custom agents per company (end of Execute, Validation and Entrega) | No (never a gate) | edit `companies[].custom_agents` in the usage file |
 | 4e | Guardrails per company (rules of every stage of `jarvis-dev` and `jarvis-sdlc`) | No (never a gate) | edit `companies[].guardrails` in the usage file |
 | 4f | Acceptance tests per company (the project runs and the scenarios of the feature are executed before the push) | No (without it the stage does not exist) | `setup.py --enable tests --company <id>` → `companies[].tests` + the tests file + `JARVIS_TEST_<ID>_<NAME>` |
+| 4g | Worktrees and CI before the pull request (one worktree per feature; the CI of the published commit) | No (both on by default) | edit `companies[].worktree` and `companies[].ci` in the usage file |
 | 5 | Restart terminal and editor | Yes, after 3 and 4 | - |
 | 6 | Check the setup | Recommended | `setup.py --show` + `jarvis_paths.py` |
 | 7 | `commit-msg` hook | No | [Commit hook](#7-commit-hook-optional) |
@@ -413,6 +415,30 @@ python setups/setup.py --remove tests --company acme          # clears the prope
 | `python scripts/jarvis_company.py tests acme --project <repo> --check` | The project's entry and what is missing on this machine (repositories of `depends_on`, env files, variables of the secrets) |
 
 Full procedure: [acceptance.md](../skills/jarvis-dev/references/acceptance.md).
+
+<p align="right"><a href="#top">↑ top</a></p>
+
+## 4g. Worktrees and CI before the pull request - optional
+
+Both are on by default; these blocks of the company only adjust them (they apply on the next run; the setup does not ask):
+
+```json
+"companies": [
+  { "id": "acme", ...,
+    "worktree": { "enabled": null, "dir": null, "branch": null, "copy": [".env.local"], "setup": "npm ci" },
+    "ci": { "enabled": null, "timeout_s": null, "required": null, "ignore": ["codecov/*"], "merged_build": null } }
+]
+```
+
+- **One worktree per feature.** At the start of the Execute, `worktree.py ensure <ID>` puts the feature's branch in a folder of its own outside the repository (`<repository>-worktrees/<ID>` by default), and every command of the feature runs there: several sessions and features run at the same time without sharing a tree. A new worktree has only what git carries: `copy` lists the files it also needs (env files of local development, copied from the main checkout, never overwriting) and `setup` the command that installs its dependencies (a text, or one per repository: `{"loja": "npm ci", "*": "uv sync"}`; a setup that fails is a warning). `enabled: false` = the feature runs in the repository itself. Either way each working folder has a lock: the gates, the commit check and the push refuse to work for another feature in a folder whose lock is held. `worktree.py list` shows the worktrees and who holds each; `worktree.py prune --dry-run` lists the ones that are done.
+- **CI of the published commit.** After the push, `ci_status.py wait <ID>` reads the checks and commit statuses of the commit that was published (GitHub; the token is the company's GitHub token, else `gh auth token`). Red stops and asks; no CI for the commit (a workflow that only runs on pull requests) is said in the summary. `required: true` makes a commit with no CI stop `jarvis-sdlc`; `ignore` leaves checks out by name; `merged_build: true` runs the Build also on the merge with the base before the push, as the pull request's CI would.
+- **Pre-PR Coverage.** Every `tasks.md` maps each CI step of a pull request (Lint, Typecheck, Build, Tests) to the part of its Build command that runs it, so the Build that passes locally is the one the CI runs ([tasks.md](../skills/jarvis-dev/references/tasks.md#pre-pr-coverage)).
+
+| Command | What it does |
+| --- | --- |
+| `python scripts/worktree.py status --root <folder>` | Who holds the lock of a folder |
+| `python scripts/worktree.py list --root <repository>` | The worktrees of the repository: branch, lock, uncommitted changes, whether the branch is in the base |
+| `python scripts/ci_status.py status <ID> --company acme --root <repository>` | The CI of the published commit, read once |
 
 <p align="right"><a href="#top">↑ top</a></p>
 
