@@ -37,7 +37,7 @@ O Jarvis IA tem como principal função auxiliar no desenvolvimento de software:
 
 As skills e os agentes são escritos em inglês. Tudo o que o Jarvis gera (artefatos, com títulos e rótulos, e comentários no Jira) sai no idioma configurado por empresa (`language`; inglês por padrão). O README e a documentação existem em português e em inglês.
 
-Time de 59 agentes especialistas + quatro skills, compatível com **Claude Code**, **GitHub Copilot** (VS Code, Copilot CLI) e **OpenAI Codex** ([documents/pt-BR/codex.md](documents/pt-BR/codex.md)) e com qualquer harness que siga o padrão Agent Skills.
+Time de 59 agentes especialistas + quatro skills, compatível com **Claude Code**, **GitHub Copilot** (VS Code, Copilot CLI), **OpenAI Codex** ([documents/pt-BR/codex.md](documents/pt-BR/codex.md)) e **Google Antigravity** ([documents/pt-BR/antigravity.md](documents/pt-BR/antigravity.md)) e com qualquer harness que siga o padrão Agent Skills.
 
 | Skill | O que faz |
 | ----- | --------- |
@@ -181,6 +181,7 @@ Todos os documentos guardados em subdiretórios deste repositório. Os guias exi
 | Evals | Como os prompts do próprio Jarvis são medidos: os três tipos de caso, quando rodam, o gate de versão e como uma falha real vira um caso | [evals.md](documents/evals.md) | [evals.md](documents/pt-BR/evals.md) |
 | Configuração do jarvis-sdlc | Uma empresa do zero até o primeiro card, passo a passo: Jira + Slack + GitHub | [sdlc-setup.md](documents/sdlc-setup.md) | [sdlc-setup.md](documents/pt-BR/sdlc-setup.md) |
 | OpenAI Codex | Instalação para o Codex, o que difere do Claude Code e o que ainda não foi verificado contra a ferramenta real | [codex.md](documents/codex.md) | [codex.md](documents/pt-BR/codex.md) |
+| Google Antigravity | Instalação para o Antigravity (app, IDE, CLI `agy`), o que difere do Claude Code, o driver `agy` do jarvis-sdlc e o que não foi verificado | [antigravity.md](documents/antigravity.md) | [antigravity.md](documents/pt-BR/antigravity.md) |
 | Acesso à Atlassian | MCP da ferramenta primeiro, API REST como alternativa: a verificação que todo agente e skill faz antes de acessar o Jira ou o Confluence | [atlassian-access.md](documents/atlassian-access.md) | [atlassian-access.md](documents/pt-BR/atlassian-access.md) |
 | GitHub Issues | Uma empresa cujos cards são issues do GitHub em vez de cards do Jira: configuração, como citar uma issue (`GH-123`), canais de leitura, segurança e as labels do `jarvis-sdlc` | [github-issues.md](documents/github-issues.md) | [github-issues.md](documents/pt-BR/github-issues.md) |
 | API do Jira | O canal alternativo: como os agentes acessam o Jira com o e-mail e o token da empresa, e o cliente `jira.ps1` | [jira-api.md](documents/jira-api.md) | [jira-api.md](documents/pt-BR/jira-api.md) |
@@ -255,6 +256,7 @@ Todos os documentos guardados em subdiretórios deste repositório. Os guias exi
 | `documents/agents-index.md` | Só a tabela-índice dos agentes (gerada; é o que o jarvis-dev lê no Tasks) |
 | `documents/setup.md` | Setup inicial, scripts de setup e rotinas do jarvis-dev (português: documents/pt-BR/setup.md) |
 | `documents/codex.md` | Jarvis IA no OpenAI Codex: instalação e diferenças (português: documents/pt-BR/codex.md) |
+| `documents/antigravity.md` | Jarvis IA no Google Antigravity: instalação e diferenças (português: documents/pt-BR/antigravity.md) |
 | `documents/atlassian-access.md` | A verificação que escolhe entre o MCP da Atlassian da ferramenta e a API REST (português: documents/pt-BR/atlassian-access.md) |
 | `documents/github-issues.md` | GitHub Issues como origem dos cards de uma empresa (português: documents/pt-BR/github-issues.md) |
 | `documents/jira-api.md` | Referência da API do Jira usada pelos agentes (português: documents/pt-BR/jira-api.md) |
@@ -301,7 +303,8 @@ Todos os documentos guardados em subdiretórios deste repositório. Os guias exi
 python setups/install.py --target claude  --scope project --project /caminho/do/projeto
 python setups/install.py --target copilot --scope project --project /caminho/do/projeto
 python setups/install.py --target codex   --scope user        # ~/.agents (skills) e ~/.codex (agentes, hooks)
-python setups/install.py --target all     --scope user        # ~/.claude, ~/.copilot, ~/.agents e ~/.codex
+python setups/install.py --target antigravity --scope user    # ~/.gemini/config (skills, subagentes, hooks.json)
+python setups/install.py --target all     --scope user        # ~/.claude, ~/.copilot, ~/.agents, ~/.codex e ~/.gemini/config
 ```
 
 No Copilot, os agentes são gravados em `.github/agents/<nome>.agent.md` (sem subpastas), com `tools` convertido para os aliases do Copilot e sem `model` (o agente usa o modelo selecionado no chat).
@@ -315,6 +318,8 @@ No Copilot, os agentes são gravados em `.github/agents/<nome>.agent.md` (sem su
 **GitHub Copilot:** no chat do VS Code ou no Copilot CLI, use `/jarvis ...` depois de instalar com `--target copilot`.
 
 **OpenAI Codex:** depois de instalar com `--target codex`, rode `/hooks` uma vez no Codex para confiar nos hooks do Jarvis, libere a pasta de artefatos e a rede no sandbox e chame as skills como `$jarvis ...`, `$jarvis-dev ...`. As skills são instaladas com frontmatter só de `name` e `description`, os agentes como agentes personalizados em TOML e os hooks no `hooks.json` do Codex (globais, não restritos à skill). O que muda em relação ao Claude Code e o que não foi verificado contra a ferramenta real: [documents/pt-BR/codex.md](documents/pt-BR/codex.md).
+
+**Google Antigravity:** depois de instalar com `--target antigravity`, abra uma conversa nova (no app, confie no workspace numa instalação de projeto), libere a pasta de artefatos, `python`/`git` e a rede nas regras de permissão e chame as skills como `/jarvis ...`, `/jarvis-dev ...`. As skills ficam só com `name` e `description`, cada agente vira um subagente plano do Antigravity com as ferramentas mapeadas (`read_file`, `edit_file`, `write_file`, `run_command`, `search_web`) e o hook de estatísticas vai para o `hooks.json` do Antigravity. No escopo de projeto o Codex e o Antigravity compartilham `.agents/skills`: cada `SKILL.md` leva então as notas dos dois. Detalhes e o que não foi verificado: [documents/pt-BR/antigravity.md](documents/pt-BR/antigravity.md).
 
 ## Diretório dos artefatos
 

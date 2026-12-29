@@ -89,17 +89,18 @@ Rules that do not bend:
 | Claude Code | Reference; exercised against the real tool | list of subscription tokens (`CLAUDE_CODE_OAUTH_TOKEN`), API key as the last option |
 | Codex | Written from the documentation; not yet run against the real tool | API key (`CODEX_API_KEY`); its subscription login is a file, so there is no token list |
 | GitHub Copilot CLI | Written from the documentation; not yet run against the real tool | list of fine-grained tokens with "Copilot Requests" (`COPILOT_GITHUB_TOKEN`); no API key exists |
+| Google Antigravity CLI (`agy`) | Written from the documentation; not yet run against the real tool ([antigravity.md](antigravity.md)) | API key (`GEMINI_API_KEY`, with `"modelProvider": "gemini"` in its `settings.json`); its subscription login lives in the keyring, so there is no token list |
 
 What a tool does not do natively runs through a neutral path, and the result of the card says so in `reduced`:
 
-| Feature | Claude Code | Codex | Copilot | Neutral path |
-| --- | --- | --- | --- | --- |
-| Structured answer | yes | yes | no | `stage.json` written by the tool and checked by `sdlc_result.py` |
-| Subagents | yes | no | no | one process per role |
-| Resume a session | yes | yes | no | fresh session from the files |
-| Tokens and cost | yes | yes | no | "not available" |
-| Turn / spend limit | yes | no | no | time limit of the stage |
-| Loads skills by itself | yes | no | no | the prompt cites the files |
+| Feature | Claude Code | Codex | Copilot | Antigravity | Neutral path |
+| --- | --- | --- | --- | --- | --- |
+| Structured answer | yes | yes | no | no | `stage.json` written by the tool and checked by `sdlc_result.py` |
+| Subagents | yes | no | no | no | one process per role |
+| Resume a session | yes | yes | no | no | fresh session from the files |
+| Tokens and cost | yes | yes | no | tokens, no cost | "not available" |
+| Turn / spend limit | yes | no | no | no | time limit of the stage |
+| Loads skills by itself | yes | no | no | no | the prompt cites the files |
 
 `python scripts/agent_driver.py capabilities` prints this table from the code. The command and the arguments of a tool
 are replaced in `agents.tools.<tool>.command` / `.args` without touching the code - for example, to narrow Copilot from
@@ -175,7 +176,7 @@ python scripts/sdlc_run.py status  ABC-123 --company acme [--json]
 python scripts/sdlc_run.py pending --company acme                # cards stopped for lack of credential
 ```
 
-Options: `--tool claude|codex|copilot`, `--from <stage>` (run again from a stage), `--offline` (no Jira, Slack,
+Options: `--tool claude|codex|copilot|antigravity`, `--from <stage>` (run again from a stage), `--offline` (no Jira, Slack,
 GitHub or central dashboard: a local test).
 
 The last line of the output is always `status=<STATUS> key=<KEY> ...`.
@@ -219,7 +220,7 @@ server). Not yet done at the time of version 2.0:
 - a card from end to end with a real LLM;
 - the workflows on a real runner, and the suite on Linux (the CI job exists; its first run is pending);
 - Slack, GitHub and Jira against the real services;
-- the Codex and Copilot drivers against the real tools, including how each reports a reached limit;
+- the Codex, Copilot and Antigravity drivers against the real tools, including how each reports a reached limit;
 - the acceptance tests stage (2.9) with a real LLM and on a real runner - there, the repositories of `depends_on` must
   sit next to the code or start from images.
 

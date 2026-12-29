@@ -220,7 +220,7 @@ Commit the four files it writes under `.github/workflows/` to the default branch
 | `JARVIS_COMPANY` | `acme` |
 | `JARVIS_REPO` | `owner/name` of the Jarvis IA repository |
 | `JARVIS_CONFIG_JSON` | The usage file as text, **without any secret**: keep `token`, `api_key`, `credentials` as `null` |
-| `JARVIS_TOOL` | `claude` (default), `codex` or `copilot` |
+| `JARVIS_TOOL` | `claude` (default), `codex`, `copilot` or `antigravity` |
 | `JARVIS_REF`, `JARVIS_RUNNER`, `JARVIS_TOOL_INSTALL`, `JARVIS_BRANCH_PREFIX`, `JARVIS_CLOSE_ON_MERGE` | Optional - see [setups/github/README.md](../setups/github/README.md) |
 
 `JARVIS_CONFIG_JSON` needs, for the company: `jira.base_url`, `jira.email`, and the `sdlc` block of step 4. The
