@@ -932,7 +932,7 @@ class Orchestrator:
             result["command"] = command
             return self._finish(result, sr.FAILED, stage=None, stop="branch", error=str(e))
         if isinstance(path, str) and path:
-            if os.path.normcase(os.path.abspath(path)) != os.path.normcase(self.ctx.root):
+            if os.path.normcase(os.path.realpath(path)) != os.path.normcase(os.path.realpath(self.ctx.root)):
                 self._event(event="worktree", path=path)
             self.ctx.root = os.path.abspath(path)
         return None

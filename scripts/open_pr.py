@@ -118,12 +118,18 @@ def _main_checkout(root):
     return jp.repo_root(root) or os.path.abspath(root)
 
 
+def _real(path):
+    """The path as the file system names it: realpath also expands a Windows short name (C:\\Users\\RUNNER~1), which
+    git never prints - abspath alone would see two names of one folder as two folders."""
+    return os.path.normcase(os.path.normpath(os.path.realpath(path)))
+
+
 def _same(a, b):
-    return os.path.normcase(os.path.normpath(os.path.abspath(a))) == os.path.normcase(os.path.normpath(os.path.abspath(b)))
+    return _real(a) == _real(b)
 
 
 def _inside(path, folder):
-    path, folder = os.path.normcase(os.path.abspath(path)), os.path.normcase(os.path.abspath(folder))
+    path, folder = _real(path), _real(folder)
     return path == folder or path.startswith(folder.rstrip(os.sep) + os.sep)
 
 

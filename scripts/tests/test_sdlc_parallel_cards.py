@@ -104,6 +104,26 @@ class WorktreeTest(RepoCase):
         path = open_pr.worktree_path(self.repo, {"worktree": {"enabled": True, "dir": "cards"}}, "NN/1")
         self.assertTrue(same(path, os.path.join(self.tmp.name, "cards", "NN-1")))
 
+    def test_a_windows_short_name_is_the_same_folder(self):
+        """A runner's temp folder may come as C:\\Users\\RUNNER~1\\...; git always prints the long name."""
+        if os.name != "nt":
+            self.skipTest("short names exist only on Windows")
+        import ctypes
+        long_parent = os.path.join(self.tmp.name, "a-long-folder-name-for-the-cards")
+        os.makedirs(long_parent)
+        buf = ctypes.create_unicode_buffer(1024)
+        ctypes.windll.kernel32.GetShortPathNameW(long_parent, buf, 1024)
+        if not buf.value or buf.value.lower() == long_parent.lower():
+            self.skipTest("this volume does not generate short names")
+        moved = os.path.join(long_parent, "loja")
+        os.rename(self.repo, moved)
+        short_repo = os.path.join(buf.value, "loja")
+        self.assertTrue(open_pr._same(short_repo, moved))
+        _, path, _ = open_pr.ensure_worktree(short_repo, self.block, "NN-1")
+        self.assertEqual(open_pr.ensure_worktree(short_repo, self.block, "NN-1")[0], "EXISTING")
+        self.assertEqual(open_pr.remove_worktree(short_repo, self.block, "NN-1"), "REMOVED")
+        self.assertFalse(os.path.exists(path))
+
     def test_remove_only_when_clean(self):
         self.assertEqual(open_pr.remove_worktree(self.repo, self.block, "NN-1"), "NONE")
         _, path, _ = open_pr.ensure_worktree(self.repo, self.block, "NN-1")
