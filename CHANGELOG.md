@@ -86,7 +86,6 @@ several subscription tokens of one tool, the locks of a busy credential and the 
   repository the stage runs (tests, build) cannot read them. Before, a stage received every token of the pool.
 - **Visible cost.** Each stage records `provider` and `credential_kind`; the end message in Slack lists the stages that
   ran on an API key ("Ran on an API key").
-
 - **Statistics: who queries the code graph.** `statistics.json` gains `leitura.graph_usage`: the `code_graph.py` queries
   split `by_command` (the subcommand; Portuguese aliases folded into the official name, `?` when it cannot be read),
   `by_agent` and `by_stage`, each row with `calls` and `tokens`. The same breakdown goes to `statistics.md` ("Code graph

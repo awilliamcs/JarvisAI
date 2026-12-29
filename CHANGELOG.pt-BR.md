@@ -87,7 +87,6 @@ tokens de assinatura de uma ferramenta, os locks de credencial ocupada e a esper
   a etapa roda (testes, build) não conseguir lê-las. Antes, uma etapa recebia todos os tokens do pool.
 - **Custo visível.** Cada etapa registra `provider` e `credential_kind`; a mensagem final no Slack lista as etapas que
   rodaram em chave de API ("Rodou em API key").
-
 - **Estatística: quem consulta o grafo de código.** O `statistics.json` ganha `leitura.graph_usage`: as consultas ao
   `code_graph.py` separadas `by_command` (o subcomando; apelidos em português viram o nome oficial, `?` quando não dá para
   ler), `by_agent` e `by_stage`, cada linha com `calls` e `tokens`. O mesmo recorte vai para o `statistics.md` ("Grafo de
