@@ -67,7 +67,7 @@
     "Select a card.": "Selecione um card.", "Stage": "Etapa", "Status": "Situação", "Attempts": "Tentativas", "Time": "Tempo",
     "Tool": "Ferramenta", "Summary": "Resumo", "Stages": "Etapas", "Last events": "Últimos eventos", "Question waiting for an answer": "Pergunta aguardando resposta",
     "Error": "Erro", "Approval": "Aprovação", "Open the flow (time, tokens, cost)": "Abrir o fluxo (tempo, tokens, custo)", "updated": "atualizado",
-    "started": "iniciado", "command": "comando", "stopped at": "parou em", "Reduced": "Reduzido", "finding(s)": "achado(s)", "accepted by": "aceito por", "Gate": "Gate", "Review": "Revisão",
+    "started": "iniciado", "command": "comando", "stopped at": "parou em", "Reduced": "Reduzido", "Without a red": "Sem red", "finding(s)": "achado(s)", "accepted by": "aceito por", "Gate": "Gate", "Review": "Revisão",
     "disconnected - trying again…": "sem conexão - tentando de novo…", "Approved by": "Aprovado por", "Pull request": "Pull request",
     "RUNNING": "EM EXECUÇÃO", "DONE": "CONCLUÍDO", "FAILED": "FALHOU", "NEEDS_INPUT": "AGUARDA RESPOSTA", "AWAITING_APPROVAL": "AGUARDA APROVAÇÃO",
     "done": "concluída", "failed": "falhou", "running": "em execução", "pending": "pendente", "skipped": "pulada", "needs_input": "aguarda resposta",
@@ -142,6 +142,7 @@
         el("td", null, s.name), el("td", null, badge(s.status)), el("td", { class: "num" }, s.attempts ?? ""), el("td", { class: "num" }, s.seconds ? seconds(s.seconds) : ""),
         el("td", null, s.tool || ""),
         el("td", null, s.summary || "", (s.reduced || []).length ? el("div", { class: "muted" }, `${T("Reduced")}: ${s.reduced.join(", ")}`) : null,
+          (s.no_red || []).length ? el("div", { class: "muted" }, `${T("Without a red")}: ${s.no_red.map((x) => `${x.task} (${x.reason})`).join(", ")}`) : null,
           s.gate && s.gate.command ? el("div", { class: "muted" }, `${T("Gate")}: ${s.gate.command} (exit ${s.gate.exit})`) : null,
           s.guardrail && s.guardrail.result ? el("div", { class: "muted" }, `Guardrails (${s.guardrail.name || "-"}): ${s.guardrail.result}` +
             ((s.guardrail.findings || []).length ? ` · ${s.guardrail.findings.length} ${T("finding(s)")}` : "") +

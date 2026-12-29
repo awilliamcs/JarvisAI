@@ -45,6 +45,13 @@ Rules that do not bend:
   in the checkpoints as `sdlc (OK by <approver>, <reference>)`, where the reference is the link of the OK message.
 - **A red gate is never skipped.** The stage runs again with the gate's output, up to `sdlc.attempts` (default 3); then
   the card stops as `FAILED`.
+- **Development is test first.** In `execute`, the tests of each task are written and seen failing
+  (`run_gate.py --level red`) before the implementation, and the stage's gate fails a task with tests and no red run.
+  The `tasks` gate fails a `tasks.md` without `**Cycle**: tdd` in the header, which is what turns that rule on. A task
+  that cannot have a failing test (a refactoring that changes no behavior, a test for behavior that already existed)
+  runs with `--no-red "<reason>"`; those tasks and their reasons go to the card's result (`no_red` of the stage
+  `execute`, shown on the central dashboard) for a person to read. A fix of the validation or of a review round that
+  changes behavior starts with its failing test too.
 - **Every execution of a card posts a start and an end message in Slack**, whatever the outcome. Without Slack
   configured the execution is refused (except `--offline`, for a local test).
 - **Nobody merges.** The flow opens or updates the pull request and comments on it; the merge is a person's.

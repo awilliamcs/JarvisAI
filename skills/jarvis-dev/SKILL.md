@@ -3,7 +3,7 @@ name: jarvis-dev
 description: Jarvis IA SDD flow. Asks for the company (Jira, artifacts and language per company), requires the Constitution (guidelines, business, architecture + optional Jira card) and runs Specify → Plan (optional) → Tasks (always generates tasks.md) → Execute → Validation (business validation + code review of the whole feature, with automatic fixes in up to 5 rounds) → push of the commits → Entrega (Delivery - the user selects the documents among pull-request.md, qa-tests.md, decisions.md, all or none), with chained Python gates, one confirmation per stage (or automatic advance requested in the prompt), EARS requirements, one Conventional Commit per task, independent Verifier (evidence-or-zero, discrimination sensor), decisions in state.md and lessons. Artifacts outside the repository, in the company's language (pt-BR by default). Use to plan, implement or validate a feature against the spec. Triggers - "constitution", Jira card key/URL, "specify feature", "discuss feature", "plan", "design", "tasks", "implement", "validate", "verify work", "UAT", "validation", "final validation", "validação final", "feature code review", "code review da feature", "delivery", "entrega", "summary", "resumo", "PR text", "texto da PR", "QA tests", "testes QA", "manual tests", "testes manuais", "decisions", "decisões", "flow questions", "perguntas do fluxo", "record decision", "pause work", "resume work". Do not use for one-off architecture analysis.
 argument-hint: "[company <id>] <quick | constitution | jira | specify | plan | tasks | implement | validate | validation | delivery | resume | version> <Jira card, feature or request>"
 metadata:
-  version: "2.6"
+  version: "2.6.1"
 # Hooks for the statistics dashboard (stats.py, in the background), for the dashboard link on questions (ask-link) and for RTK
 # (rtk_bridge.py), active only while the skill is in use. The scripts live in <jarvis-root>/scripts (shared by the skills); each
 # command tests the candidate roots in order: the skill's ../.., the plugin root, the plugin root's ../.. (outside a plugin,
@@ -64,7 +64,7 @@ hooks:
 
 # Jarvis IA - Spec-Driven Development
 
-**Version:** 2.6
+**Version:** 2.6.1
 
 Plan and implement features with precision. Granular tasks. Clear dependencies. The right tools. Zero ceremony.
 

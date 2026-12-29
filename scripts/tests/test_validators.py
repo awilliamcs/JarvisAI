@@ -892,6 +892,21 @@ class TestValidateTasks(unittest.TestCase):
         self.assertTrue(any("`Cycle` = 'test-after' invalid" in e for e in e3), e3)
         self.assertTrue(missing or "**Cycle**" in TASKS_OK, warnings)
 
+    def test_require_cycle_turns_the_missing_header_into_an_error(self):
+        without = "\n".join(ln for ln in TASKS_OK.splitlines() if not ln.startswith(("**Cycle**", "**Ciclo**")))
+        with tempfile.TemporaryDirectory() as tmp:
+            path = os.path.join(tmp, "NN-1", "tasks.md")
+            write(path, without)
+            lenient_errors, lenient_warnings = validate_tasks.check(path)
+            strict_errors, strict_warnings = validate_tasks.check(path, require_cycle=True)
+            write(path, without.replace("**Status**:", "**Cycle**: tdd\n**Status**:", 1))
+            ok_errors, _ = validate_tasks.check(path, require_cycle=True)
+        self.assertFalse(any("Cycle" in e for e in lenient_errors), lenient_errors)
+        self.assertTrue(any("`**Cycle**: tdd` missing" in w for w in lenient_warnings), lenient_warnings)
+        self.assertTrue(any("`**Cycle**: tdd` missing - this flow requires it" in e for e in strict_errors), strict_errors)
+        self.assertFalse(any("Cycle" in w for w in strict_warnings), strict_warnings)
+        self.assertEqual(ok_errors, lenient_errors)
+
     def test_gate_invalido_reprova(self):
         bad = TASKS_OK.replace("**Tests**: unit\n**Gate**: full", "**Tests**: unit\n**Gate**: rapido")
         errors, _ = self.run_check(bad)

@@ -6,6 +6,34 @@ Versions of Jarvis IA. The single source of the version is the [`VERSION`](VERSI
 `python setups/bump_version.py <new>` (writes `VERSION`, `.claude-plugin/plugin.json`, the SKILL.md files and the READMEs
 and opens the section here and in [CHANGELOG.pt-BR.md](CHANGELOG.pt-BR.md)) and reinstall with `python setups/setup.py --non-interactive`. `/jarvis version` shows the installed version.
 
+## [2.6.1] - 2026-12-29
+
+**The unattended flow was checked against the Constitution changes of 2.5 and the test first cycle of 2.6.** Almost
+all of it already arrived through the references of `jarvis-dev`, which every stage follows, and through the gate
+scripts, which are the same. Two things did not, and three smaller ones were tightened.
+
+- **The stage no longer inherits the session of another tool:** the orchestrator handed its whole environment to the
+  tool of the stage. Started from inside Claude Code with Codex or Copilot as the tool, the stage's digest took the
+  session for Claude Code and left the rules that come from `CLAUDE.md` to a file that tool never loads.
+  `agent_driver.tool_env` now removes the session variables of the other tools (`CLAUDECODE`,
+  `CLAUDE_CODE_SESSION_ID`, `CLAUDE_CODE_ENTRYPOINT`, `CODEX_THREAD_ID`, `CODEX_HOME`); the tool's own stay. On a
+  runner nothing changes.
+- **`**Cycle**: tdd` is mandatory in the unattended flow:** without the header, `validate_tasks.py` only warned and no
+  later gate asked for the red run - with nobody watching, a `tasks.md` generated without it turned the cycle off with
+  every gate green. `validate_tasks.py --require-cycle` fails it, and the `tasks` gate of `jarvis-sdlc` uses the flag.
+  In `jarvis-dev` it is still a warning: a `tasks.md` may be older than the cycle.
+- **Tasks developed without a failing test go to the card's result:** the reason of a `--no-red` is written by the
+  tool that implemented the task. After the green gate of `execute`, the orchestrator copies those tasks and their
+  reasons from the gate-log to the stage's record (`no_red`), shown on the cards page of the central dashboard; the
+  stage's prompt restricts `--no-red` to the two cases of the reference and asks for the list in its summary.
+- **The review of the pull request loads the rules of the project:** its criteria named the Constitution, but the
+  stage never loaded it. It now runs `validate_constitution.py --digest execute` once, at the start, and checks that
+  a behavior the change adds or fixes has a test that would fail without it.
+- `documents/sdlc.md` describes the test first rule; the tests cover the environment, the flag, the record and the
+  text of the prompts.
+- Not exercised: a card with a real tool. The environment fix was checked with the digest's own detection function,
+  not with Codex or Copilot running.
+
 ## [2.6] - 2026-12-28
 
 **Development is now test first: red, green, refactor, at the size of a task.** The flow already told the model to
