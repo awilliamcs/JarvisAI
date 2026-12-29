@@ -69,6 +69,10 @@ SDLC = {
     "attempts": None,     # attempts of one stage until its gate is green; null = 3
     "artifacts_repo": None,  # git repository that carries the artifacts between runners; null = local artifacts only
     "branch": None,       # branch of a card, with {key}; null = feature/{key}
+    "worktree": {         # one worktree per card: several cards on one machine, the main checkout never switched
+        "enabled": None,  # true = the run and the review work in <dir>/<KEY>; null = the repository is put on the branch
+        "dir": None,      # folder of the worktrees, outside the repository; relative = from its parent; null = <repo>-worktrees
+    },
     "pr": {
         "enabled": None,  # null/true = opens the pull request after the Delivery; false = stops at the push
         "base": None,     # target branch; null = the remote's default branch
@@ -83,6 +87,7 @@ SDLC = {
     "review": {
         "max_rounds": None,  # rounds of agent review on the PR; null = 3
         "blocking": None,    # levels that send the PR back to the fix; null = ["High"]
+        "independent_tool": None,  # true = the review runs on a provider that wrote no code of the card; null = any provider
     },
     "jira_status": {      # names of the statuses of the company's board (exactly as in Jira); null = no transition
         "approved": None,
@@ -142,6 +147,13 @@ COMPANY = {
         "enabled": None,      # null = on when there is a file (only false turns it off)
         "file": None,         # the company's tests file (model: setups/tests.example.json); null = no acceptance tests
     },
+    # ai-memory server of the company (long-term memory shared by its features and tools; off by default): local - one
+    # Docker container per company (scripts/memory_server.py) - or remote. Everything lives in ONE file of the company,
+    # and this block only points to it. Same path rules.
+    "memory": {
+        "enabled": None,      # null/false = off; only true turns it on (it sends the project's decisions to a server)
+        "file": None,         # the company's memory file (model: setups/memory.example.json)
+    },
     "sdlc": SDLC,
 }
 
@@ -184,6 +196,8 @@ ROOT = {
         "order": None,        # priority of the providers, e.g. ["claude", "codex", "gemini", "deepseek"]: their
                               # subscriptions in this order, then their API keys in this order; null = only the default
         "cooldown_s": None,   # seconds a credential stays aside in a run after reaching its limit; null = 3600
+        "roles": {},          # provider per stage (the session belongs to the card, not to the provider): {"execute": "codex",
+                              # "review": "gemini"}; a stage not listed uses `default`. The model per stage is in tools.<id>.models
         "tools": {
             "claude": AGENT_TOOL,
             "codex": AGENT_TOOL,

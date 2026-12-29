@@ -1,8 +1,25 @@
 # Memory Layer
 
-**File:** `<artefatos>/state.md` (lowercase name; a legacy `STATE.md` is renamed to `state.md` the first time the flow touches it)
+**Files:**
 
-A single file with two parts delimited by section. Each section has its own lifecycle; writes are always targeted - they never overwrite the whole file.
+| File | Belongs to | Holds | Written by |
+| ---- | ---------- | ----- | ---------- |
+| `<artefatos>/state.md` | the project | `## Decisions` - the AD-NNN log | `state_memory.py decision add` (never by hand) |
+| `<artefatos>/Plan/[ID_Task]/handoff.md` | one feature | the pause snapshot (`## Handoff`) | you, the whole file, on every pause |
+
+Several features of the same project can be under way at the same time - other terminals, other worktrees, the unattended jarvis-sdlc with each stage on a different tool. That is why the snapshot lives in the feature's own folder (a pause of one feature never touches another's) and why the AD numbers come from the script, which takes the next number under a lock: two features never take the same AD-NNN. (Lowercase names; a legacy `STATE.md` is renamed to `state.md` the first time the flow touches it.)
+
+**Diary of the feature** (`Plan/[ID_Task]/diary.jsonl`): one line per stage attempt - stage, tool, model, outcome, summary. jarvis-sdlc writes it on its own after every stage; in this skill it is optional - `task_memory.py note <ID_Task> --stage <stage> --summary "<what happened>" --company <id>` at a pause adds context that the Handoff does not keep (what was tried and failed). On resume, `task_memory.py brief <ID_Task> --company <id>` shows it, when there is one.
+
+**Former layout:** older projects keep a single `## Handoff` section at the end of `state.md`, shared by every feature. It is still read - `state_memory.py handoff show <ID_Task>` falls back to it when the feature has no `handoff.md` and that section names the feature - but never written again: the next pause writes the feature's `handoff.md`, and the old section stays as it is.
+
+```
+python3 <jarvis-root>/scripts/state_memory.py decision add --decision "<one sentence>" --reason "<why>" --trade-off "<what was given up>" --scope "<what it governs>" [--supersedes AD-NNN] --company <id>
+python3 <jarvis-root>/scripts/state_memory.py decision list [--active] --company <id>
+python3 <jarvis-root>/scripts/state_memory.py handoff path <ID_Task> --company <id>    # where to write the snapshot
+python3 <jarvis-root>/scripts/state_memory.py handoff show <ID_Task> --company <id>    # the snapshot (or the former one)
+python3 <jarvis-root>/scripts/state_memory.py handoff list --company <id>              # features with a snapshot
+```
 
 ---
 
@@ -23,7 +40,7 @@ Heuristic: would another feature need to know this? If yes → project-level. If
 
 If any of them is missing, skip it: an easy-to-reverse choice you simply reverse; an unsurprising choice nobody questions; a choice with no alternative records nothing beyond "we did the obvious". What normally qualifies: architectural shape, integration patterns between areas, technology choices that bring lock-in, boundary and ownership decisions, and deliberate deviations from the obvious path. A choice that meets the three conditions but is only local to the feature stays in `plan.md`.
 
-**Format** (one entry per decision):
+**Format** (one entry per decision - `decision add` writes it; shown here so that you can read the log):
 
 ```markdown
 ## Decisions
@@ -37,11 +54,11 @@ If any of them is missing, skip it: an easy-to-reverse choice you simply reverse
 - **Status**: active | superseded by AD-NNN
 ```
 
-**Supersession rule:** When a new decision replaces an old one, append a new `AD-NNN` entry and update the `status` field of the old entry to `superseded by AD-NNN`. Never delete old entries - the history is the audit trail.
+**Supersession rule:** When a new decision replaces an old one, run `decision add ... --supersedes AD-NNN`: it appends the new entry and sets the `status` of the old one to `superseded by AD-NNN`. Never delete old entries - the history is the audit trail.
 
 ---
 
-### `## Handoff` - pause snapshot (~500 tokens, overwritten on every pause)
+### `## Handoff` - pause snapshot of the feature (`Plan/[ID_Task]/handoff.md`, ~500 tokens, overwritten on every pause)
 
 Captures the mid-task / in-progress state so that the work can be resumed without rereading the whole task history. It complements `tasks.md` and the git evidence: on resume, the Handoff is an initial hypothesis that must be reconciled with the real branch, commits and working tree (see Resume below).
 
@@ -84,13 +101,9 @@ English structure - used when the artifacts' language is not Portuguese (the def
 ## Decisions
 
 [AD-NNN entries…]
-
-## Handoff
-
-[most recent snapshot…]
 ```
 
-If the file does not exist yet, create it with the two section headings and empty bodies.
+`decision add` creates `state.md` when it does not exist. The feature's `handoff.md` is the `## Handoff` heading followed by the snapshot above - written whole, with `handoff path` telling where.
 
 ---
 
@@ -99,30 +112,24 @@ If the file does not exist yet, create it with the two section headings and empt
 | Trigger | Section | Operation |
 | ------- | ------- | --------- |
 | Plan phase, Step 1 (Load context) | `## Decisions` | **Read** - follow the active decisions or supersede them |
-| Plan phase, step 2 (Architectural Decisions) | `## Decisions` | **Append** - only for project-level decisions |
-| Pause work / end of session | `## Handoff` | **Replace** - overwrite only the Handoff section |
-| Resume work / start of session | `## Handoff` | **Read** - load the snapshot and then reconcile with git before acting |
+| Plan phase, step 2 (Architectural Decisions) | `## Decisions` | **Append** - `decision add`, only for project-level decisions |
+| Pause work / end of session | `handoff.md` | **Replace** - write the feature's whole file |
+| Resume work / start of session | `handoff.md` | **Read** - `handoff show`, then reconcile with git before acting |
 | Resume work / start of session | `## Decisions` | **Read** - reconfirm the active constraints before designing |
-| Closing of the Delivery (`Entrega`) stage (Resume) | `## Handoff` | **Replace** - feature completed + the push (`**Push**`) + the Delivery selection (`**Entrega**`: documents generated between `pull-request.md` and `decisions.md`, or `no document`) with the paths |
-| User postpones the advance to the next stage | `## Handoff` | **Replace** - stage completed and the next one pending confirmation |
-| User accepts the offer of a fresh context (entry of the Execute or of the Entrega) | `## Handoff` | **Replace** - stage approved, `Next step` (the first task of the Execute, or `delivery_prepare.py --docs <seleção>`) and what was answered in the question; after `/compact` or in the new session, the Handoff is the source |
+| Closing of the Delivery (`Entrega`) stage (Resume) | `handoff.md` | **Replace** - feature completed + the push (`**Push**`) + the Delivery selection (`**Entrega**`: documents generated between `pull-request.md` and `decisions.md`, or `no document`) with the paths |
+| User postpones the advance to the next stage | `handoff.md` | **Replace** - stage completed and the next one pending confirmation |
+| User accepts the offer of a fresh context (entry of the Execute or of the Entrega) | `handoff.md` | **Replace** - stage approved, `Next step` (the first task of the Execute, or `delivery_prepare.py --docs <seleção>`) and what was answered in the question; after `/compact` or in the new session, the Handoff is the source |
 
 ---
 
-## Section-scoped write rule (critical)
+## Write rule (critical)
 
-One file contains two lifecycles. Writes MUST target only their own section:
+Each lifecycle has its own file and its own writer:
 
-- **Plan appends** to `## Decisions`. It MUST NOT touch `## Handoff`.
-- **The pause replaces** `## Handoff`. It MUST NOT rewrite, reorder or drop any entry in `## Decisions`.
+- **Decisions** go into `state.md` only through `state_memory.py decision add`. Never edit `state.md` by hand: a hand edit races with another feature appending at the same moment, and picks its AD number without the lock.
+- **The pause** writes the feature's `handoff.md`, whole. It never writes `state.md` - not even the former `## Handoff` section of an older project.
 
-The correct technique: locate the heading of the target section and replace only the content between it and the next `##` heading (or the end of the file). Never overwrite the whole file.
-
-Violating this rule causes one of two failures:
-1. A pause write destroys the decision log → decisions are silently lost.
-2. A Plan append touches the handoff snapshot → the mid-task state is corrupted.
-
-Both are silent data loss. The section-scoped write rule is the single correctness invariant of this memory layer.
+Breaking the rule is silent data loss: a decision of another feature erased, two decisions with the same number, or the snapshot of one feature overwritten by another's.
 
 ---
 
@@ -130,16 +137,16 @@ Both are silent data loss. The section-scoped write rule is the single correctne
 
 ### Pause
 
-1. Locate the `## Handoff` section in `<artefatos>/state.md`.
-2. Replace its body (everything between `## Handoff` and the next `##` or EOF) with the current snapshot.
-3. DO NOT modify anything above or before `## Handoff`.
+1. `state_memory.py handoff path <ID_Task>` - the path of the feature's `handoff.md`.
+2. Write the whole file: the `## Handoff` heading and the current snapshot.
+3. DO NOT touch `state.md`.
 4. Leave the working tree as it is and record the pending files in **Uncommitted files**. DO NOT commit work that has not closed the cycle (gate + test adequacy) and DO NOT use `git stash` - the atomic commit only exists through the normal Execute cycle, and the resume reconciles the partial work through the tree (see Resume below).
 
 ### Resume
 
-1. Choose the company (first step of SKILL.md - it is its artifacts directory that contains `state.md`) and read `<artefatos>/state.md` - both sections. `**Company**` in the Handoff different from the chosen one → ask which one applies before proceeding.
-2. Reconfirm the active decisions in `## Decisions` - has nothing been superseded since the last session?
-3. Read `## Handoff` - treat it as a **hypothesis** for feature, phase/task, next step, blockers, uncommitted files, branch - not as absolute truth by itself.
+1. Choose the company (first step of SKILL.md - it is its artifacts directory that contains `state.md` and `Plan/`) and run `state_memory.py handoff show <ID_Task>` (`result=LEGACY` = the snapshot came from the former section of `state.md`). `**Company**` in the Handoff different from the chosen one → ask which one applies before proceeding.
+2. Reconfirm the active decisions (`state_memory.py decision list --active`) - has nothing been superseded since the last session?
+3. Read the Handoff - treat it as a **hypothesis** for feature, phase/task, next step, blockers, uncommitted files, branch - not as absolute truth by itself.
 4. **Reconcile with git before editing anything:**
    - Current branch vs the Handoff's `Branch`
    - `git status --porcelain` (uncommitted / unexpected paths)
@@ -161,5 +168,5 @@ Both are silent data loss. The section-scoped write rule is the single correctne
 ## AD-NNN numbering
 
 - The numbers are sequential, project-scoped and permanent - never reused.
-- The counter starts at `AD-001`. Check the existing entries before assigning the next number.
-- If `<artefatos>/state.md` does not exist, the first decision is `AD-001`.
+- `state_memory.py decision add` assigns them (the next after the highest, under the lock of `state.md`); the first decision of a project is `AD-001`. Never pick a number yourself.
+- Runners that sync the artifacts through git (jarvis-sdlc, `artifacts_repo`) can still take the same number on two machines at once: the merge driver of `state.md` keeps both decisions and renumbers the incoming one, with a `**Note**` line saying so.

@@ -18,10 +18,10 @@
 
 Read `<artefatos>/Plan/[ID_Task]/spec.md` before planning. If `<artefatos>/Plan/[ID_Task]/context.md` exists, load it too - it contains implementation decisions that constrain the plan (layout choices, behavior preferences, interaction patterns). The decisions marked as "Agent's Discretion" are up to you. If the feature came from a Jira card, open the **Code enrichment** section of the card - `python3 <jarvis-root>/scripts/validate_jira.py <CHAVE> --section "Code enrichment" --company <id> --root <repositório>` (only that section, not the file) - the files, patterns and risks already mapped there are the starting point of the reuse analysis and of the concerns (do not redo the scan from scratch).
 
-**Mandatory: read `<artefatos>/state.md` `## Decisions` now.** This MUST happen before any architectural choice. Every `active` `AD-NNN` entry is a project-level constraint that this plan must conform to. If a decision from a previous feature conflicts with what is best for this feature, you have two options - both require an explicit choice:
+**Mandatory: read the project's decisions now** (`python3 <jarvis-root>/scripts/state_memory.py decision list --company <id>`; the entries in full are in `<artefatos>/state.md` › `## Decisions`). This MUST happen before any architectural choice. Every `active` `AD-NNN` entry is a project-level constraint that this plan must conform to. If a decision from a previous feature conflicts with what is best for this feature, you have two options - both require an explicit choice:
 
 1. **Conform** - Plan within the active constraint.
-2. **Supersede** - Add a new `AD-NNN` entry to `<artefatos>/state.md` `## Decisions` that supersedes the old one (set the `status` of the old entry to `superseded by AD-NNN`) and document the reason. The new decision becomes the project standard from here on.
+2. **Supersede** - Record a new decision with `state_memory.py decision add ... --supersedes AD-NNN` (it takes the next number and sets the old entry to `superseded by AD-NNN`) and document the reason. The new decision becomes the project standard from here on.
 
 Silently ignoring an active decision is not an option - it creates invisible inconsistency between features.
 

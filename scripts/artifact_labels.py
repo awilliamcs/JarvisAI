@@ -50,6 +50,7 @@ DEFAULT_LANGUAGE = "en"
 KIND_ALIASES = {
     "validacao-final": "final-validation",
     "decisoes": "decisions",
+    "handoff": "state",  # Plan/<ID_Task>/handoff.md: the pause snapshot that used to be the `## Handoff` of state.md
 }
 VERSION_SUFFIX_RE = re.compile(r"_v\d+$")
 # Symbols that may come before a fixed value in a cell ("✅ Atendido").

@@ -170,14 +170,18 @@ Complete the `sdlc` block:
   "attempts": 3,
   "artifacts_repo": "https://github.com/acme-org/acme-jarvis-artifacts.git",
   "branch": "feature/{key}",
+  "worktree": { "enabled": null, "dir": null },
   "pr": { "enabled": true, "base": "main", "draft": false, "token": null },
   "slack": { "channel": "C0123456789", "token": null, "webhook": null },
-  "review": { "max_rounds": 3, "blocking": ["High"] },
+  "review": { "max_rounds": 3, "blocking": ["High"], "independent_tool": null },
   "jira_status": { "approved": "Approved", "in_progress": "In Progress", "in_review": "In Review", "blocked": "Blocked", "done": "Done" }
 }
 ```
 
 `approvers` holds the names exactly as they will be written in the approval. An empty list approves nobody.
+`worktree.enabled: true` runs each card in a worktree of its own, for several cards on one machine (self-hosted runner
+or your own), and `review.independent_tool: true` keeps the review off the providers that wrote the code - both explained in
+[sdlc.md](sdlc.md#llm-tools-and-providers).
 
 Then, inside a clone of the code repository, with the LLM tool installed and signed in on your machine:
 
@@ -240,6 +244,7 @@ issue of the same repository; an issue in another repository needs `JARVIS_PR_TO
 | `JARVIS_REPO_TOKEN` | Only when the Jarvis IA repository is private |
 | `JARVIS_DASHBOARD_TOKEN` | Only with the central dashboard (step 8) |
 | `JARVIS_TEST_SECRETS` | Only with acceptance tests: a JSON object `{"<NAME>": "<value>"}` with the secrets the company's tests file names. The tests file itself travels in the artifacts repository (a relative `tests.file` is looked up there on the runner) |
+| `JARVIS_MEMORY_TOKEN` | Only with ai-memory in remote mode ([memory.md](memory.md)): the token of the company's server |
 
 For Claude Code, the subscription token is created with `claude setup-token`, signed in as the company's account. For
 Copilot it is a fine-grained personal access token with the "Copilot Requests" permission. Codex (ChatGPT), Gemini and
@@ -330,6 +335,7 @@ the thread, and the card goes to the `blocked` status when the flow needs a pers
 | LLM subscription of a provider | the tool's own login, or `JARVIS_AGENT_<PROVIDER>_SUBSCRIPTION` | `JARVIS_AGENT_KEYS` | - |
 | LLM API key of a provider | `JARVIS_AGENT_<PROVIDER>_API_KEY` | `JARVIS_AGENT_KEYS` | - |
 | Dashboard token | `JARVIS_DASHBOARD_TOKEN` | `JARVIS_DASHBOARD_TOKEN` | - |
+| ai-memory token | `JARVIS_MEMORY_TOKEN_<ID>` | `JARVIS_MEMORY_TOKEN` | - |
 
 <p align="right"><a href="#top">↑ top</a></p>
 

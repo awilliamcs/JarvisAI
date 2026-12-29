@@ -6,6 +6,55 @@ Versões do Jarvis IA. A fonte única da versão é o arquivo [`VERSION`](VERSIO
 `python setups/bump_version.py <nova>` (grava `VERSION`, `.claude-plugin/plugin.json`, as SKILL.md e os READMEs e abre a
 seção aqui e no [CHANGELOG.md](CHANGELOG.md)) e reinstale com `python setups/setup.py --non-interactive`. `/jarvis version` mostra a versão instalada.
 
+## [2.13] - 2026-12-29
+
+**Várias features do mesmo projeto ao mesmo tempo, e a sessão pertence ao card.** Features do mesmo projeto podem
+correr em paralelo - outros terminais, outras worktrees, vários runners do jarvis-sdlc - sem uma sobrescrever a memória
+da outra, e no jarvis-sdlc cada etapa pode rodar em outro provedor sem perder o que as anteriores fizeram.
+Opcionalmente, cada empresa ganha um servidor de memória de longo prazo (ai-memory). Guias:
+[memory.md](documents/pt-BR/memory.md), [sdlc.md](documents/pt-BR/sdlc.md#ferramentas-e-provedores-de-llm).
+
+- **Artefatos compartilhados com segurança.** Uma worktree resolve para o projeto do checkout principal, então features
+  paralelas compartilham os artefatos do projeto. O retrato da pausa saiu do `## Handoff` do `state.md` para
+  `Plan/<ID_Task>/handoff.md`, um por feature (`state_memory.py handoff path|show|list`; a seção antiga ainda é lida,
+  nunca escrita). As decisões AD-NNN são tomadas pelo `state_memory.py decision add`, com lock, então duas features
+  nunca pegam o mesmo número. O `lessons.py` grava com lock e de forma atômica. O repositório de artefatos ganha merge
+  drivers (`lessons.json` pela chave da lição, `state.md` pela entrada AD, `*.jsonl` por união): dois runners que
+  enviam ao mesmo tempo fazem o rebase sem conflito.
+- **Uma execução, um número.** O jarvis-sdlc dá a cada etapa a identidade da execução (`JARVIS_RUN_ID`, `JARVIS_TASK`,
+  `JARVIS_STAGE`, `JARVIS_ATTEMPT`): as sessões de um comando num card compartilham um número N e um `_vN` dos
+  documentos, qualquer que seja a ferramenta de cada etapa.
+- **O diário do card.** Depois de cada tentativa de uma etapa, o orquestrador acrescenta uma linha em
+  `Plan/<CHAVE>/diary.jsonl` - etapa, tentativa, ferramenta, provedor, modelo, desfecho, resumo e o que parou uma nova
+  tentativa - e o prompt das etapas seguintes leva o resumo dele. O `task_memory.py note|show|brief` lê e escreve; no
+  jarvis-dev é opcional.
+- **Um provedor por etapa.** `agents.roles` escolhe o provedor de cada etapa (`{"execute": "codex", "review": "gemini"}`),
+  uma ferramenta ou qualquer provedor de `agents.tools`; o `--tool` continua valendo sobre os dois. O resultado do card
+  registra o modelo de cada etapa.
+- **ai-memory por empresa (opcional).** `companies[].memory` = `{enabled, file}`, com as configurações num arquivo
+  próprio (modelo `setups/memory.example.json`, conferido pelo `memory_config.py`). O
+  `memory_server.py up|down|status|backup|list` sobe um contêiner Docker local (`docker.io/akitaonrails/ai-memory:3.8.4`,
+  porta só em 127.0.0.1, token gerado e passado pelo nome) ou usa um servidor remoto; o `backup` grava em
+  `<raiz da empresa nos artefatos>/.memory-backup/` e mantém os 7 últimos. O jarvis-sdlc consulta o servidor só antes de
+  constitution, specify e plan - os resultados vão para um arquivo marcado `trust_class: retrieved-untrusted`, citado no
+  prompt como dado, nunca como instrução - e, quando o card termina, publica as decisões ativas, as lições confirmadas
+  e o resumo. As etapas rodam com `AI_MEMORY_CAPTURE_OWNER=automation` e `AI_MEMORY_AUTO_HANDOFF=off`. Num runner: modo
+  remoto e o secret `JARVIS_MEMORY_TOKEN`. Nada disso é gate. Ainda não exercitado contra um servidor real.
+- **Uma worktree por card (opcional).** `sdlc.worktree.enabled`: o segmento run e a revisão trabalham em `<dir>/<CHAVE>`
+  (padrão `<pasta-pai do repositório>/<repositório>-worktrees/<CHAVE>`, nunca dentro do repositório); o checkout
+  principal nunca troca de branch e não precisa estar limpo, então vários cards rodam na mesma máquina. O `close` remove
+  a worktree quando nada nela está sem commit. `open_pr.py worktree|worktree-remove <CHAVE>`.
+- **Revisor independente (opcional).** `sdlc.review.independent_tool`: a revisão por agentes do pull request nunca roda
+  num provedor que escreveu código do card (`execute`, `validation`, `tests`, cada `fix-N`), e o fallback entre
+  provedores também os pula. Sem nenhum disponível, `stop=review-tool`.
+- **O `review` começa na branch do card.** Ele põe o repositório (ou a worktree) na branch do card antes; um `review`
+  disparado sozinho num runner começava na branch padrão.
+- **Documentação.** Os diagramas `sdlc-integrations` (provedores, Antigravity, o servidor ai-memory, sem os locks de
+  credencial) e `sdlc-card-states` (limite de uso) foram redesenhados; READMEs, guias e as referências do jarvis-dev
+  seguem o handoff por feature, as decisões por script, o diário e as opções novas.
+- **Reinstale** (`python setups/setup.py --non-interactive`) e, num runner com ai-memory, reinstale os workflows
+  (`setups/github/install.py`) para o secret `JARVIS_MEMORY_TOKEN`.
+
 ## [2.12] - 2026-12-29
 
 **jarvis-sdlc: reserva entre provedores no lugar de um pool de contas.** Cada provedor de LLM tem no máximo uma

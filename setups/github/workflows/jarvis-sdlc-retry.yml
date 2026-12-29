@@ -97,5 +97,6 @@ jobs:
           SLACK_WEBHOOK: ${{ secrets.JARVIS_SLACK_WEBHOOK }}
           JARVIS_DASHBOARD_TOKEN: ${{ secrets.JARVIS_DASHBOARD_TOKEN }}
           TEST_SECRETS: ${{ secrets.JARVIS_TEST_SECRETS }}
+          MEMORY_TOKEN: ${{ secrets.JARVIS_MEMORY_TOKEN }}
           AGENT_KEYS: ${{ secrets.JARVIS_AGENT_KEYS }}
         run: python jarvis/scripts/sdlc_ci.py

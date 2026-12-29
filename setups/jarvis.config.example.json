@@ -46,6 +46,7 @@
     "default": null,
     "order": null,
     "cooldown_s": null,
+    "roles": {},
     "tools": {
       "claude": {
         "driver": null,

@@ -173,9 +173,13 @@ class Pool:
                 out.append((provider, driver, "api_key", key))
         return out
 
-    def acquire(self, first=None):
-        """The first credential, in the order of use, that did not reach its limit; None = nothing left."""
+    def acquire(self, first=None, exclude=()):
+        """The first credential, in the order of use, that did not reach its limit; None = nothing left.
+
+        exclude: providers never used for this run (the authors of the code, when the review must be independent)."""
         for provider, driver, kind, secret in self.candidates(first):
+            if provider in (exclude or ()):
+                continue
             if not self._is_limited(f"{provider}-{kind}"):
                 return Lease(provider, driver, kind, self._env_for(provider, driver, kind, secret))
         return None
@@ -200,14 +204,15 @@ def _number(value, default):
         return default
 
 
-def run_with_pool(pool, prompt, first=None, runner=agent_driver.run, **kwargs):
-    """Runs the prompt with the first credential available; on a reached limit, sets it aside and tries the next.
+def run_with_pool(pool, prompt, first=None, runner=agent_driver.run, exclude=(), **kwargs):
+    """Runs the prompt with the first credential available; on a reached limit, sets it aside and tries the next
+    (never a provider of `exclude`).
 
     Returns the record of agent_driver.run plus `provider`, `credential` (its name, never the secret) and
     `credential_kind`. With nothing left: {"ok": False, "limit": True, "credential": None, "tried": [...]}."""
     tried = []
     while True:
-        lease = pool.acquire(first)
+        lease = pool.acquire(first, exclude) if exclude else pool.acquire(first)
         if lease is None:
             return {"ok": False, "limit": True, "tool": None, "provider": None, "credential": None,
                     "credential_kind": None, "tried": tried, "exit": 1, "reduced": [], "usage": None}

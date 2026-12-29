@@ -1,13 +1,13 @@
 ---
 name: jarvis-sdlc
-description: Jarvis IA unattended SDLC flow - takes one Jira card through the jarvis-dev flow without a terminal, driven by a Python orchestrator (sdlc_run.py) that calls an LLM tool (Claude Code, Codex, Copilot) one stage at a time and runs the same deterministic gates of jarvis-dev between stages. Planning (Constitution, Specify, Plan) keeps people in the loop - every doubt becomes a question to a person - and development only starts after a named approver gives the OK; from there Tasks, Execute, Validation, the acceptance tests, push and Delivery run without questions. Use to plan a card with the team, record an approval, run or resume the unattended development of an approved card, or see its status. Triggers - "jarvis-sdlc", "sdlc plan", "sdlc run", "sdlc status", "roda o card sem intervenção", "run the card unattended", "aprova o card", "approve the card". Do not use for interactive development with one confirmation per stage (use jarvis-dev) or for system documentation (use jarvis-docs).
+description: Jarvis IA unattended SDLC flow - takes one Jira card through the jarvis-dev flow without a terminal, driven by a Python orchestrator (sdlc_run.py) that calls an LLM tool (Claude Code, Codex, Copilot, Antigravity) one stage at a time and runs the same deterministic gates of jarvis-dev between stages. Planning (Constitution, Specify, Plan) keeps people in the loop - every doubt becomes a question to a person - and development only starts after a named approver gives the OK; from there Tasks, Execute, Validation, the acceptance tests, push and Delivery run without questions. Use to plan a card with the team, record an approval, run or resume the unattended development of an approved card, or see its status. Triggers - "jarvis-sdlc", "sdlc plan", "sdlc run", "sdlc status", "roda o card sem intervenção", "run the card unattended", "aprova o card", "approve the card". Do not use for interactive development with one confirmation per stage (use jarvis-dev) or for system documentation (use jarvis-docs).
 metadata:
-  version: "2.12"
+  version: "2.13"
 ---
 
 # jarvis-sdlc - one card (Jira or GitHub issue) through the flow, without a terminal
 
-**Version:** 2.12
+**Version:** 2.13
 
 Request: $ARGUMENTS
 
@@ -44,7 +44,7 @@ The company is mandatory in every command: the Jira credentials and the artifact
 | `DONE` | 0 | The link of the pull request (`pr_url` in `status --json`), the stages that ran, the tool used, and the features that ran in reduced mode (`reduced`) and the tasks that were developed without a failing test first, each with its reason (`no_red` of the stage `execute`). The pull request is never merged by the flow: its review is a person's |
 | `AWAITING_APPROVAL` | 11 | Planning finished: show the paths of the spec and of the plan, and say that an approver must give the OK. With `stop=card-not-ready`, list the reasons printed |
 | `NEEDS_INPUT` | 10 | Show the question and its options exactly as recorded (`status --json`, field `question`) |
-| `FAILED` | 1 | The stage, the reason (`error`) and `stop`. With `limit=true` (exit 12), every subscription and every API key of the providers of `agents.order` reached its usage limit. With `stop=artifacts-sync`, the artifacts repository could not be read or written |
+| `FAILED` | 1 | The stage, the reason (`error`) and `stop`. With `limit=true` (exit 12), every subscription and every API key of the providers of `agents.order` reached its usage limit. With `stop=artifacts-sync`, the artifacts repository could not be read or written. With `stop=branch`, the card's branch (or its worktree, `sdlc.worktree`) could not be prepared. With `stop=review-tool`, `sdlc.review.independent_tool` found no provider that wrote none of the card's code |
 
 On a runner the same commands are started by the workflows of `<jarvis-root>/setups/github/` (see its `README.md`), through `scripts/sdlc_ci.py`.
 

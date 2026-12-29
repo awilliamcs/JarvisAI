@@ -63,6 +63,16 @@ Regras que não cedem:
   etapa fica `skipped`.
   Cada rodada de revisão que muda código roda os cenários de novo antes do push.
 - **Ninguém faz merge.** O fluxo abre ou atualiza o pull request e comenta nele; o merge é de uma pessoa.
+- **A sessão é do card, não da ferramenta.** Cada etapa é uma sessão nova da ferramenta que a roda, e o orquestrador
+  entrega a todas a identidade da tarefa: `JARVIS_RUN_ID` (um comando num card), `JARVIS_TASK`, `JARVIS_STAGE` e
+  `JARVIS_ATTEMPT` (e `JARVIS_SESSION_ID` para a ferramenta que não exporta sessão própria). As sessões de uma execução
+  compartilham um número de execução, então os documentos da execução são um único `_vN`, seja qual for a ferramenta.
+- **Vários cards do mesmo projeto ao mesmo tempo.** Cada card escreve na sua pasta (`Plan/<CHAVE>/`, com o seu próprio
+  `handoff.md`); o que os cards compartilham é escrito com trava - as lições (`lessons.json`) e as decisões do
+  `state.md`, cujo número AD-NNN vem do `state_memory.py`. Runners em máquinas diferentes se encontram no repositório de
+  artefatos, cujo clone recebe merge drivers que juntam os dois lados (lições pela chave, decisões pelo número,
+  renumerando uma colisão com uma nota; os logs `*.jsonl` por união), então um rebase não para nesses arquivos. Uma
+  worktree do repositório é o mesmo projeto do checkout principal: mesmos artefatos, mesma empresa.
 - **Os guardrails da empresa valem em todas as etapas.** Com `companies[].guardrails` preenchido, as regras desse
   arquivo entram no prompt de cada etapa, e depois do gate verde de cada etapa que produz algo (constitution, specify,
   plan, tasks, execute, validation, delivery e cada rodada de correção) uma sessão separada, somente leitura, confere o
@@ -141,6 +151,35 @@ Anthropic); os tokens continuam. O ambiente de uma etapa leva só a credencial e
 e as variáveis de credencial das outras ferramentas são removidas, para o código do repositório que a etapa roda não
 lê-las. `python scripts/agent_pool.py status` mostra a ordem de uso, nunca um segredo.
 
+**Um card, vários provedores.** `agents.roles` escolhe o provedor de cada etapa (`constitution`, `specify`, `plan`,
+`approve`, `tasks`, `execute`, `validation`, `tests`, `delivery`, e as sessões de `review`, `fix` e `guardrail`) -
+uma ferramenta da tabela acima ou qualquer provedor de `agents.tools`, como `gemini` ou `deepseek`; a etapa que não
+está na lista usa `agents.default`, e o `--tool` na linha de comando vale sobre os dois. O provedor de uma etapa vem
+primeiro no fallback daquela etapa. O modelo dele é `agents.tools.<provedor>.models.<etapa>` (senão `.default`, senão
+o da própria ferramenta). O resultado do card registra a ferramenta, o provedor e o modelo de cada etapa.
+
+**O diário do card.** Nenhuma sessão lembra da anterior, e a anterior pode ter sido outro provedor. Depois de cada
+tentativa de uma etapa, o orquestrador acrescenta uma linha em `Plan/<CHAVE>/diary.jsonl` - etapa, tentativa,
+ferramenta, provedor, modelo, desfecho (`done`, `retry`, `needs_input`, `failed`, `skipped`), o resumo da própria
+etapa e, numa nova tentativa, o que a parou - e o prompt de cada etapa e tentativa seguinte leva o resumo dele (as
+linhas mais recentes, cerca de 3.000 caracteres). `python scripts/task_memory.py show <CHAVE> --company <id>` mostra
+tudo.
+
+**Revisor independente (opcional).** Com `sdlc.review.independent_tool: true`, a revisão por agentes do pull request
+nunca roda num provedor que escreveu código do card (os provedores registrados em `execute`, `validation`, `tests` e
+em cada `fix-N`): usa o provedor pedido para a revisão quando ele não escreveu nada, senão o próximo de
+`agents.order`, e o fallback entre provedores também pula os autores. O que conta é o provedor, o modelo que escreve:
+o DeepSeek na ferramenta Claude Code revisa código escrito pelo `claude`. Quando todos os provedores disponíveis
+escreveram código, o card para com `stop=review-tool`. O provedor de cada rodada fica nos eventos (`review_tool`).
+
+**Vários cards na mesma máquina (opcional).** Com `sdlc.worktree.enabled: true`, o segmento run e a revisão trabalham
+numa worktree do próprio card - `<dir>/<CHAVE>`, por padrão `<pasta-pai do repositório>/<repositório>-worktrees/<CHAVE>`,
+nunca dentro do repositório - em vez de trocar o repositório para a branch do card. O checkout principal nunca é
+tocado (não precisa estar limpo), dois cards rodam lado a lado e os artefatos continuam no mesmo projeto. O `close`
+remove a worktree quando nada nela está sem commit (a branch fica). Num runner do GitHub cada job tem o próprio
+checkout, então a opção vale para um runner self-hosted ou para a máquina de um desenvolvedor. O `review` sempre põe o
+repositório (ou a worktree) na branch do card antes de começar.
+
 ## Configuração
 
 Tudo fica no arquivo de uso (`jarvis.config.json`, fora do repositório); toda propriedade começa como `null`. O modelo
@@ -151,6 +190,7 @@ Raiz:
 ```json
 "agents": {
   "default": null, "order": ["claude", "codex", "gemini", "deepseek"], "cooldown_s": 3600,
+  "roles": { "execute": "codex", "review": "gemini" },
   "tools": {
     "claude":   { "subscription": null, "api_key": null, "timeout_s": 3600, "models": { "default": null } },
     "codex":    { "api_key": null },
@@ -177,9 +217,10 @@ Por empresa:
   "attempts": 3,
   "artifacts_repo": "https://github.com/acme-org/acme-artifacts.git",
   "branch": "feature/{key}",
+  "worktree": { "enabled": null, "dir": null },
   "pr": { "enabled": true, "base": "main", "draft": false, "token": null },
   "slack": { "channel": "C0123456789", "token": null, "webhook": null },
-  "review": { "max_rounds": 3, "blocking": ["High"] },
+  "review": { "max_rounds": 3, "blocking": ["High"], "independent_tool": null },
   "jira_status": { "approved": "Aprovado", "in_progress": "Em andamento", "in_review": "Em revisão", "blocked": "Bloqueado", "done": "Concluído" }
 }
 ```
@@ -188,6 +229,11 @@ Para uma empresa cujos cards são issues do GitHub, o `jira_status` dá lugar ao
 `null` = o padrão `jarvis:approved`, `jarvis:in-progress`, `jarvis:in-review`, `jarvis:blocked`, sem label para `done`;
 `false` = sem label). `done` sempre fecha a issue, e uma label de `approved` definida explicitamente também é exigida
 pelo `card_ready.py` ([github-issues.md](github-issues.md#jarvis-sdlc-com-issues-do-github)).
+
+**Memória de longo prazo (opcional).** Com `companies[].memory` ligado ([memory.md](memory.md)), o orquestrador consulta
+o servidor ai-memory da empresa antes das etapas constitution, specify e plan (o prompt cita o arquivo com os
+resultados, como dado não confiável) e, quando o card termina, publica as decisões ativas, as lições confirmadas e o
+resumo. Um runner precisa de um servidor remoto (`mode: remote`) e do secret `JARVIS_MEMORY_TOKEN`. Nada disso é gate.
 
 É melhor manter os segredos fora do arquivo. Cada um tem uma variável com o nome da empresa (`<ID>` é o id da empresa
 em maiúsculas):

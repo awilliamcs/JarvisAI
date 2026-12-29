@@ -12,7 +12,7 @@ setups/setup.py) or the `artifacts.dir` of the root of the configuration file:
 
   <base>/                        # artifacts.dir of the company, or the default (JARVIS_ARTIFACTS_DIR)
   └── [<Company>/]<Project>/     # <Company> = `group` of the company, or derived from the projects root (see below)
-      ├── state.md               # decisions (AD-NNN) + handoff
+      ├── state.md               # decisions (AD-NNN) of the project (state_memory.py)
       ├── lessons.md             # lessons playbook (rendered by lessons.py)
       ├── lessons.json           # canonical state of the lessons
       ├── Constitution/          # Constitution stage
@@ -27,6 +27,7 @@ setups/setup.py) or the `artifacts.dir` of the root of the configuration file:
       │       ├── context.md
       │       ├── plan.md
       │       ├── tasks.md
+      │       ├── handoff.md         # pause snapshot of this feature (overwritten on every pause)
       │       ├── validation.md       # Verifier (end of Execute)
       │       ├── final-validation.md # Validation stage (business + code review of the feature)
       │       ├── executions.json     # executions of the feature (number N of the _vN versions)
@@ -43,7 +44,9 @@ setups/setup.py) or the `artifacts.dir` of the root of the configuration file:
 
 Project name, in order of precedence: --project, variable JARVIS_PROJECT,
 name of the root folder of the git repository that contains --root (default: current
-directory), name of the --root folder itself.
+directory), name of the --root folder itself. Inside a linked worktree (`git worktree add`)
+the repository is the main checkout (`git rev-parse --git-common-dir`), so several features
+developed in parallel worktrees share the same project folder.
 
 Company (first step of jarvis-dev): --company <id> (or the variable
 JARVIS_COMPANY) picks a company of the configuration file (see
@@ -109,6 +112,9 @@ PLAN = "Plan"
 RESUME = "Resume"
 JIRA = "jira"
 STATE_FILE = "state.md"
+# Pause snapshot of ONE feature (Plan/<ID_Task>/handoff.md): parallel features never share it. A project-level
+# `## Handoff` in state.md is the former place, still read by state_memory.py handoff show.
+HANDOFF_FILE = "handoff.md"
 
 # Versions per execution: each execution of the skill (one invocation) has a number N per ID_Task, recorded in
 # Plan/<ID_Task>/executions.json. A document of the feature is written as <name>_vN.md the first time
@@ -272,6 +278,23 @@ def _safe_sid(sid):
 SESSION_ENVS = ("CLAUDE_CODE_SESSION_ID", "JARVIS_SESSION_ID", "CODEX_THREAD_ID")
 HOOKED_TOOLS = ("codex", "antigravity")  # tools whose session is known only through the hooks they ran
 CODEX_SESSION_MAX_AGE = 12 * 3600  # s without a hook: that session is over
+# Identity of the TASK the process works for, exported by jarvis-sdlc to every stage it runs (each stage is a fresh session
+# of some tool, possibly a different one per stage): the run (one `sdlc_run.py` command on one card), the card, the stage and
+# the attempt. The sessions of one run share one execution number N - the documents of the run are one _vN, whatever the
+# tool and however many sessions it took.
+ENV_RUN_ID = "JARVIS_RUN_ID"
+ENV_TASK = "JARVIS_TASK"
+ENV_STAGE = "JARVIS_STAGE"
+ENV_ATTEMPT = "JARVIS_ATTEMPT"
+
+
+def run_identity():
+    """{run, task, stage, attempt} exported by jarvis-sdlc to this process; {} outside a jarvis-sdlc run."""
+    run = os.environ.get(ENV_RUN_ID, "").strip()
+    if not run:
+        return {}
+    return {"run": run, "task": os.environ.get(ENV_TASK, "").strip(), "stage": os.environ.get(ENV_STAGE, "").strip(),
+            "attempt": os.environ.get(ENV_ATTEMPT, "").strip()}
 
 
 def env_session_id():
@@ -403,21 +426,33 @@ def execution_number(task_dir, ex, sid=None, create=True, ts=None, floor=0):
     A new execution gets an N greater than the recorded ones and than `floor` (the highest _vN version already on disk),
     so that the number of an existing version is never reused. None when the execution is not recorded and create=False.
     A feature that already has the former execucoes.json keeps it.
+
+    Inside a jarvis-sdlc run (JARVIS_RUN_ID), the sessions of the run share the N of the first one: a new session joins
+    the entry of its run as an alias ({"ex", "sid"} in `aliases`) instead of opening another number.
     """
     import datetime
     path = file_path(task_dir, EXECUTIONS_FILE, write=True)
+    run = os.environ.get(ENV_RUN_ID, "").strip()
     with _DirLock(path + ".lock"):
         data = read_executions(task_dir)
         for e in data["execucoes"]:
-            if e.get("ex") == ex:
+            if e.get("ex") == ex or any(a.get("ex") == ex for a in e.get("aliases") or []):
                 return int(e["n"])
         if not create:
             return None
-        n = max([int(e.get("n") or 0) for e in data["execucoes"]] + [int(floor or 0)]) + 1
-        when = datetime.datetime.fromtimestamp(ts) if ts else datetime.datetime.now()
-        data.setdefault("task", os.path.basename(task_dir))
-        data["execucoes"].append({"n": n, "ex": ex, "sid": sid or ex.split("#")[0],
-                                  "inicio": when.isoformat(timespec="seconds"), "inicio_ts": (ts or when.timestamp())})
+        joined = next((e for e in data["execucoes"] if run and e.get("run") == run), None)
+        if joined is not None:
+            joined.setdefault("aliases", []).append({"ex": ex, "sid": sid or ex.split("#")[0]})
+            n = int(joined["n"])
+        else:
+            n = max([int(e.get("n") or 0) for e in data["execucoes"]] + [int(floor or 0)]) + 1
+            when = datetime.datetime.fromtimestamp(ts) if ts else datetime.datetime.now()
+            data.setdefault("task", os.path.basename(task_dir))
+            entry = {"n": n, "ex": ex, "sid": sid or ex.split("#")[0],
+                     "inicio": when.isoformat(timespec="seconds"), "inicio_ts": (ts or when.timestamp())}
+            if run:
+                entry["run"] = run
+            data["execucoes"].append(entry)
         os.makedirs(task_dir, exist_ok=True)
         tmp = path + ".tmp"
         with open(tmp, "w", encoding="utf-8", newline="\n") as f:
@@ -439,9 +474,41 @@ def _git_toplevel(root):
     return top if out.returncode == 0 and top else None
 
 
+def _git_common_root(root):
+    """Folder of the main checkout of the repository that contains `root`, or None.
+
+    A linked worktree (`git worktree add`) has a top level of its own, but its common git directory is the `.git` of the
+    main checkout: the folder that holds that `.git` names the repository. A submodule or a bare repository has no such
+    `.git` folder, and the answer is None (the caller falls back to the top level)."""
+    try:
+        out = subprocess.run(
+            ["git", "-C", root, "rev-parse", "--git-common-dir"],
+            capture_output=True, text=True, timeout=10,
+        )
+    except (OSError, subprocess.SubprocessError):
+        return None
+    common = out.stdout.strip()
+    if out.returncode != 0 or not common:
+        return None
+    # relative to `root` in the main checkout (".git"), absolute in a linked worktree
+    common = os.path.normpath(os.path.join(root, common))
+    if os.path.basename(common).lower() != ".git":
+        return None
+    # realpath: git prints a linked worktree's common dir by its long name, while `root` may come in as a Windows short
+    # name (C:\Users\RUNNER~1) - one folder must have one name, whichever checkout asks
+    return os.path.realpath(os.path.dirname(common))
+
+
+def repo_root(root="."):
+    """Folder that names the repository of `root`: the main checkout, also from inside a linked worktree (so that
+    parallel features in worktrees share the project's artifacts); the top level otherwise; None outside git."""
+    root = os.path.abspath(root)
+    return _git_common_root(root) or _git_toplevel(root)
+
+
 def detect_project(root="."):
     root = os.path.abspath(root)
-    top = _git_toplevel(root) or root
+    top = repo_root(root) or root
     return os.path.basename(os.path.normpath(top))
 
 
@@ -459,9 +526,10 @@ def detect_group(root=".", projects_root=None):
     if not projects_root:
         return "", True
     root = os.path.abspath(root)
-    top = _git_toplevel(root) or root
+    top = repo_root(root) or root
     try:
-        rel = os.path.relpath(os.path.normpath(top), os.path.abspath(os.path.expanduser(projects_root)))
+        # both by their real name: a Windows short name (RUNNER~1) on one side only would put the repository outside
+        rel = os.path.relpath(os.path.realpath(top), os.path.realpath(os.path.expanduser(projects_root)))
     except ValueError:  # Windows: different drives
         return "", False
     if rel == "." or rel.startswith(".."):
@@ -484,6 +552,10 @@ class Paths:
 
     def task(self, task_id):
         return os.path.join(self.plan, _sanitize(task_id))
+
+    def handoff(self, task_id):
+        """Pause snapshot of the feature: Plan/<ID_Task>/handoff.md (one per feature, not versioned)."""
+        return os.path.join(self.task(task_id), HANDOFF_FILE)
 
     def resume_task(self, task_id):
         return os.path.join(self.resume, _sanitize(task_id))

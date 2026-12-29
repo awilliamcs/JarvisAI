@@ -247,6 +247,15 @@ def model_for(tcfg, role):
     return str(models.get(role) or models.get("default") or "").strip() or None
 
 
+def tool_for(cfg, role, fallback=None):
+    """Provider of a stage: `agents.roles.<role>` when it names a known provider (a tool of DRIVERS or a configured
+    provider whose driver exists), else `fallback` (default: agents.default). The session belongs to the card, not to
+    the provider: two stages of one card may run on different providers."""
+    roles = agents_block(cfg).get("roles")
+    chosen = str((roles or {}).get(role) or "").strip().lower() if isinstance(roles, dict) else ""
+    return chosen if chosen in providers(cfg) else (fallback or default_tool(cfg))
+
+
 def _flag(flag, value):
     """A flag and its value as the tool writes them: `--flag value`, or `--flag=value` when the flag ends in "="."""
     return [flag + value] if flag.endswith("=") else [flag, value]
@@ -403,13 +412,15 @@ def reduced_features(tool, wanted):
     return [name for name in wanted if not caps.get(name)]
 
 
-def run(provider, prompt, cwd=None, cfg=None, role="default", timeout=None, env=None, wanted=(), popen=None, dirs=()):
+def run(provider, prompt, cwd=None, cfg=None, role="default", timeout=None, env=None, wanted=(), popen=None, dirs=(),
+        extra_env=None):
     """Runs the provider's tool once with the prompt and returns the same record for every tool:
 
     {tool, provider, ok, exit, text, usage, limit, timeout, seconds, reduced, denials, command}
     `ok` = the process ended with 0 and the tool did not report an error. The stage's own outcome is not here: it is
     in the stage.json the tool wrote and in the gate the orchestrator runs afterwards. `env` is the environment the pool
     built (only the chosen credential); without it, this process's environment plus the provider's `env`.
+    `extra_env`: variables added on top of the environment (jarvis-sdlc: the identity of the task - run, card, stage, attempt).
     """
     tcfg = tool_config(cfg, provider)
     tool = driver_of(cfg, provider)
@@ -429,6 +440,7 @@ def run(provider, prompt, cwd=None, cfg=None, role="default", timeout=None, env=
             argv = resolve_executable(argv)
         timeout = timeout or tcfg.get("timeout_s") or DEFAULT_TIMEOUT
         run_env = tool_env(tool, env)
+        run_env.update({k: str(v) for k, v in (extra_env or {}).items() if v is not None})
         started = time.time()
         timed_out = False
         feed = {"stdin": subprocess.DEVNULL} if by_file else {"input": prompt}
@@ -463,6 +475,7 @@ def run(provider, prompt, cwd=None, cfg=None, role="default", timeout=None, env=
         "reduced": reduced_features(tool, wanted),
         "denials": denials,
         "command": argv[0],
+        "model": model_for(tcfg, role) or "default",  # the configured one; "default" = the tool's own choice
     }
 
 

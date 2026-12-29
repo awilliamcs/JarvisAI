@@ -15,7 +15,7 @@
 
 <p><a href="README.md">English</a> · <b>Português</b></p>
 
-**Versão:** 2.12 · [CHANGELOG](CHANGELOG.pt-BR.md) · `/jarvis version` mostra a versão instalada
+**Versão:** 2.13 · [CHANGELOG](CHANGELOG.pt-BR.md) · `/jarvis version` mostra a versão instalada
 
 </div>
 
@@ -43,7 +43,7 @@ Time de 59 agentes especialistas + quatro skills, compatível com **Claude Code*
 | Skill | O que faz |
 | ----- | --------- |
 | `jarvis` | Roteador: você indica o agente no prompt ("usa o postgres-dba") ou o Jarvis escolhe um ou mais agentes para o pedido. Um pedido que altera código passa por uma triagem em três raias: direta (um agente, quando nenhum código do repositório muda), **fluxo compacto** (`/jarvis quick` - alteração pequena de até três arquivos: spec inline → `tasks.md` → Execute com gate e um commit por tarefa → Validation com validação de negócio e code review → push, com uma única pergunta e a execução no painel) ou o `jarvis-dev` completo |
-| `jarvis-dev` | Primeiro passo de toda sessão: mostra o link do painel de estatísticas e pergunta a empresa (opções lidas do arquivo de configuração - cada uma com o seu Jira e o seu diretório de artefatos). Depois, o fluxo SDD: Constitution → Specify → Plan (opcional) → Tasks (sempre gera `tasks.md`) → Execute (teste primeiro: red → green → refactor por tarefa) → Validation → testes de aceitação (para a empresa com arquivo de testes: o projeto roda, os cenários da feature são executados e a evidência vai para o card do Jira) → Entrega (push dos commits depois da Validation e dos testes de aceitação; na Entrega o usuário seleciona os documentos), com validadores determinísticos **encadeados** (um gate chama o anterior), uma única pergunta de confirmação por etapa (ou avanço automático, se pedido no prompt), gate de testes por script (`run_gate.py`, com contagem de testes), Verifier independente, validação final (negócio + code review da feature inteira, a única revisão de código do fluxo, com correção automática em até 5 rodadas) e, no fim, o texto da PR. Enquanto roda, um painel local (`http://127.0.0.1:8765`) mostra início e fim, tokens de entrada e de saída com estimativa de custo em US$ (pela tabela de preços publicada da Anthropic), modelo LLM, agentes utilizados, o fluxo por etapa (nome e status; clique para detalhes), o resumo do prompt inicial, os artefatos gerados com link e a previsão do tempo restante - tudo gravado em `Resume/<ID_Task>/statistics.json` (fonte do painel) e `statistics.md`. Com o **JEV** (TypeSafe "System One", modelo de decisão, não LLM) habilitado para a empresa, as decisões pequenas do fluxo - escopo, agente por tarefa, dimensões implícitas, lint semântico dos critérios, granularidade das tarefas, dedup de lições, relevância das regras do Constitution - vêm com confiança calibrada em ~100 ms, e a skill só segue a resposta quando a confiança passa do limiar |
+| `jarvis-dev` | Primeiro passo de toda sessão: mostra o link do painel de estatísticas e pergunta a empresa (opções lidas do arquivo de configuração - cada uma com o seu Jira e o seu diretório de artefatos). Depois, o fluxo SDD: Constitution → Specify → Plan (opcional) → Tasks (sempre gera `tasks.md`) → Execute (teste primeiro: red → green → refactor por tarefa) → Validation → testes de aceitação (para a empresa com arquivo de testes: o projeto roda, os cenários da feature são executados e a evidência vai para o card) → Entrega (push dos commits depois da Validation e dos testes de aceitação; na Entrega o usuário seleciona os documentos), com validadores determinísticos **encadeados** (um gate chama o anterior), uma única pergunta de confirmação por etapa (ou avanço automático, se pedido no prompt), gate de testes por script (`run_gate.py`, com contagem de testes), Verifier independente, validação final (negócio + code review da feature inteira, a única revisão de código do fluxo, com correção automática em até 5 rodadas) e, no fim, o texto da PR. Enquanto roda, um painel local (`http://127.0.0.1:8765`) mostra início e fim, tokens de entrada e de saída com estimativa de custo em US$ (pela tabela de preços publicada da Anthropic), modelo LLM, agentes utilizados, o fluxo por etapa (nome e status; clique para detalhes), o resumo do prompt inicial, os artefatos gerados com link e a previsão do tempo restante - tudo gravado em `Resume/<ID_Task>/statistics.json` (fonte do painel) e `statistics.md`. Com o **JEV** (TypeSafe "System One", modelo de decisão, não LLM) habilitado para a empresa, as decisões pequenas do fluxo - escopo, agente por tarefa, dimensões implícitas, lint semântico dos critérios, granularidade das tarefas, dedup de lições, relevância das regras do Constitution - vêm com confiança calibrada em ~100 ms, e a skill só segue a resposta quando a confiança passa do limiar |
 | `jarvis-docs` | Documentação de um sistema inteiro, independente de como ele é desenvolvido: **As-Is** (o que existe, por engenharia reversa do código com evidência `caminho:linha` - a base de contexto antes de uma migração, por exemplo monolito → microsserviços), **To-Be** (arquitetura alvo, domínio, decisões, contratos, plano de migração, uma especificação e um runbook por serviço, rastreabilidade As-Is → To-Be), **sync** (atualiza só o que o código alterado afeta, depois do `jarvis-dev` ou de qualquer desenvolvimento) e **publish**. Empresa → Escopo → Tasks (uma task por documento, acompanhada no painel) → Geração (agentes especialistas por pacote, diagramas em PNG) → Verificação (gate + verificador independente) → Aprovação → Publicação, onde **sempre pergunta**: Local (o diretório de documentação do arquivo de configuração) ou Confluence (e então o caminho base do tópico e das subpáginas). Documentos fora do repositório, versionados por execução, no idioma configurado (inglês por padrão); a publicação é só um repositório para eles |
 | `jarvis-sdlc` | Fluxo de um card (Jira ou issue do GitHub) sem ninguém no teclado: planejamento com as pessoas numa thread do Slack (toda dúvida vira pergunta), desenvolvimento só depois do OK de um aprovador nomeado, depois Tasks → Execute → Validation → testes de aceitação → push → Entrega → pull request e rodadas de revisão por agentes, num runner (GitHub Actions). Conduzido por um orquestrador em Python, com os mesmos gates do `jarvis-dev`, neutro de ferramenta (Claude Code, Codex, Copilot CLI, Antigravity CLI). Mensagem de início e de fim de toda execução no Slack; painel central opcional. Veja [documents/pt-BR/sdlc.md](documents/pt-BR/sdlc.md) |
 | `jarvis-test` | Em breve |
@@ -62,7 +62,8 @@ Time de 59 agentes especialistas + quatro skills, compatível com **Claude Code*
 | Python 3 | Setup, gates, estatísticas e painel | Só biblioteca padrão, nada para instalar. Os hooks das skills chamam `python3`: no Windows, confira se `python3 --version` responde |
 | Git | Commits por tarefa, diff da feature, push | - |
 | PowerShell 7 (`pwsh`) | Cliente do Jira (`setups/jira/jira.ps1`) e `setups/jarvis/set-artifacts-dir.ps1` | No Windows, o Windows PowerShell 5.1 que já vem instalado também serve; no Linux e no macOS, [instale o `pwsh`](https://learn.microsoft.com/powershell/scripting/install/installing-powershell). Sem Jira, não é necessário |
-| `gh` (GitHub CLI) | Revisão de Pull Request (`code-reviewer`, `github-pr`) | Opcional |
+| `gh` (GitHub CLI) | Revisão de Pull Request (`code-reviewer`, `github-pr`); leitura de issues do GitHub quando a ferramenta não tem o MCP do GitHub | Opcional |
+| O que os projetos da empresa precisam para subir (ex.: Docker) | [Testes de aceitação](#etapa-testes-de-aceitação): os comandos do arquivo de testes da empresa sobem cada projeto | Só para empresa com arquivo de testes |
 
 O desenvolvimento e os testes são feitos no Windows; os exemplos de caminho usam `C:\`. Em Linux e macOS, use caminhos do seu sistema (`~/jarvis-artifacts`).
 
@@ -99,6 +100,7 @@ A configuração fica num **arquivo de uso**, fora do repositório: `<install.pr
 /jarvis quick adiciona o filtro por status na listagem    # fluxo compacto, nomeado
 /jarvis agents                                            # lista os agentes disponíveis
 /jarvis docs documenta o monolito antes da migração       # fluxo de documentação (jarvis-docs)
+/jarvis evals candidates                                  # manutenção do próprio Jarvis: falhas reais que podem virar casos de eval
 ```
 
 <p align="center">
@@ -138,7 +140,7 @@ A configuração fica num **arquivo de uso**, fora do repositório: `<install.pr
 
 </details>
 
-Toda sessão começa com a pergunta "para qual empresa?", com as opções do arquivo de configuração (a sugerida vem primeiro; com uma só, a skill apenas anuncia) - a resposta define o Jira usado e o diretório dos artefatos. Cada etapa termina num gate determinístico e numa única pergunta com opções (aprovar e avançar, aprovar e pular a etapa opcional seguinte, ajustar); as aprovações que os gates exigem entram nessa mesma pergunta. Nenhuma etapa é pulada em silêncio. Depois da Validation aprovada, os commits da feature são publicados (`git push` pelo `push_feature.py`, nunca com `--force`) e a Entrega pergunta quais documentos gerar. Qualquer outro `git push`, abrir a PR e deploy sempre exigem pedido explícito, mesmo no modo automático.
+Toda sessão começa com a pergunta "para qual empresa?", com as opções do arquivo de configuração (a sugerida vem primeiro; com uma só, a skill apenas anuncia) - a resposta define o Jira usado e o diretório dos artefatos. Cada etapa termina num gate determinístico e numa única pergunta com opções (aprovar e avançar, aprovar e pular a etapa opcional seguinte, ajustar); as aprovações que os gates exigem entram nessa mesma pergunta. Nenhuma etapa é pulada em silêncio. Depois da Validation aprovada (e dos testes de aceitação, para a empresa que os tem), os commits da feature são publicados (`git push` pelo `push_feature.py`, nunca com `--force`) e a Entrega pergunta quais documentos gerar. Qualquer outro `git push`, abrir a PR e deploy sempre exigem pedido explícito, mesmo no modo automático.
 
 **Fluxo de documentação (`/jarvis-docs` ou `/jarvis docs`):**
 
@@ -180,6 +182,7 @@ Todos os documentos guardados em subdiretórios deste repositório. Os guias exi
 | Setup | O que fazer uma vez por máquina, os scripts de setup, o arquivo de configuração e as rotinas que o `jarvis-dev` executa sozinho | [setup.md](documents/setup.md) | [setup.md](documents/pt-BR/setup.md) |
 | jarvis-sdlc | Como funciona o fluxo sem ninguém no teclado: as ferramentas, os blocos de configuração, os comandos, os estados do card e os limites | [sdlc.md](documents/sdlc.md) | [sdlc.md](documents/pt-BR/sdlc.md) |
 | Evals | Como os prompts do próprio Jarvis são medidos: os três tipos de caso, quando rodam, o gate de versão e como uma falha real vira um caso | [evals.md](documents/evals.md) | [evals.md](documents/pt-BR/evals.md) |
+| ai-memory | Memória de longo prazo por empresa (opcional, desligada por padrão): servidor Docker local ou remoto, o que o Jarvis consulta e publica, backup, segurança e o que não foi exercitado | [memory.md](documents/pt-BR/memory.md) |
 | Configuração do jarvis-sdlc | Uma empresa do zero até o primeiro card, passo a passo: Jira + Slack + GitHub | [sdlc-setup.md](documents/sdlc-setup.md) | [sdlc-setup.md](documents/pt-BR/sdlc-setup.md) |
 | OpenAI Codex | Instalação para o Codex, o que difere do Claude Code e o que ainda não foi verificado contra a ferramenta real | [codex.md](documents/codex.md) | [codex.md](documents/pt-BR/codex.md) |
 | Google Antigravity | Instalação para o Antigravity (app, IDE, CLI `agy`), o que difere do Claude Code, o driver `agy` do jarvis-sdlc e o que não foi verificado | [antigravity.md](documents/antigravity.md) | [antigravity.md](documents/pt-BR/antigravity.md) |
@@ -246,7 +249,7 @@ Todos os documentos guardados em subdiretórios deste repositório. Os guias exi
 | Caminho | O que é |
 | --- | --- |
 | `scripts/` | Scripts compartilhados pelas skills: jarvis\_company.py, validadores, run\_gate.py, agent\_conventions.py, jev.py + jev\_decide.py, stats.py, painel, jarvis\_docs.py + docs\_catalog.json, validate\_docs.py, publish\_docs.py; tests/ |
-| `scripts/tests/` | test\_validators.py (gates), test\_run\_gate.py (gate de testes), test\_stats.py (estatísticas/painel), test\_guardrails.py (confirmações, estatísticas por sessão) e test\_jev.py (JEV, com API falsa local) |
+| `scripts/tests/` | Testes unitários, só com a biblioteca padrão, com LLM, Jira, GitHub e Slack falsos: gates (test\_validators.py), gate de testes (test\_run\_gate.py), estatísticas e painel (test\_stats.py), testes de aceitação (test\_run\_acceptance.py e outros), GitHub Issues (test\_github\_issues.py), jarvis-sdlc (test\_sdlc\*.py) e os idiomas dos artefatos (test\_lang\_\*.py) |
 | `evals/` | Casos de eval do próprio Jarvis (agentes, etapas, gatilho das skills) e suas fixtures, rodados pelo `scripts/evals_run.py`; nunca instalados, existem só no repositório ([documents/pt-BR/evals.md](documents/pt-BR/evals.md)) |
 
 **Documentação**
@@ -264,6 +267,9 @@ Todos os documentos guardados em subdiretórios deste repositório. Os guias exi
 | `documents/confluence-api.md` | Referência da API do Confluence usada pelo publish\_docs.py (português: documents/pt-BR/confluence-api.md) |
 | `documents/sdlc.md` | jarvis-sdlc: como funciona, configuração, comandos, ferramentas (português: documents/pt-BR/sdlc.md) |
 | `documents/sdlc-setup.md` | jarvis-sdlc: configuração passo a passo de Jira + Slack + GitHub (português: documents/pt-BR/sdlc-setup.md) |
+| `documents/evals.md` | Como os prompts do próprio Jarvis são medidos (português: documents/pt-BR/evals.md) |
+| `documents/memory.md` | ai-memory por empresa: servidor, configuração, consulta e publicação (português: documents/pt-BR/memory.md) |
+| `setups/memory.example.json` | Modelo do arquivo de ai-memory de uma empresa |
 | `documents/examples/` | Exemplos para copiar: agente personalizado de uma empresa (custom-agent-example.md) e guardrails (guardrails-example.md) |
 | `documents/assets/` | Diagramas da documentação (PNG, em inglês e pt-BR; gerados por setups/gen\_diagrams.py) |
 | `documents/ref-*.md` | Referências sob demanda dos agentes (templates, queries de diagnóstico) |
@@ -275,6 +281,7 @@ Todos os documentos guardados em subdiretórios deste repositório. Os guias exi
 | `setups/setup.py` | Setup unificado |
 | `setups/jarvis.config.example.json` | Modelo do arquivo de uso (sem credenciais); o arquivo de uso fica em &lt;install.project\_dir&gt;/jarvis.config.json |
 | `setups/config_template.py` | Propriedades do arquivo (fonte do exemplo e da atualização de uma instalação anterior) |
+| `setups/tests.example.json` | Modelo do arquivo de testes de uma empresa (testes de aceitação), copiado pelo `setup.py --enable tests` |
 | `setups/install.py` | Instalação sem plugin (chamado pelo setup.py) |
 | `setups/gen_agents_doc.py` | Regenera o índice de documents/agents.md |
 | `setups/gen_diagrams.py` | Regenera os diagramas de documents/assets/ (precisa do matplotlib) |
@@ -344,10 +351,11 @@ Trabalha em mais de uma empresa? Cadastre-as em `companies` no arquivo de config
 | --- | --- |
 | `<artifacts.dir da empresa>/` | Ou JARVIS\_ARTIFACTS\_DIR (padrão) para empresa sem dir próprio |
 | `[<Empresa>/]<Projeto>/` | &lt;Empresa&gt; = group da empresa ou subpasta pela posição do repositório na raiz de projetos; &lt;Projeto&gt; = pasta raiz do git (ou $JARVIS\_PROJECT) |
-| `state.md` | Decisões (AD-NNN) + handoff |
+| `state.md` | Decisões (AD-NNN) do projeto, numeradas pelo `state_memory.py` |
 | `lessons.md` | Lições (lessons.json é o estado canônico) |
+| `evals/` | candidates.jsonl - falhas reais do fluxo que podem virar casos de eval do próprio Jarvis; proposals/ do `eval-writer` |
 | `Constitution/` | guidelines.md, business.md, architecture.md, jira/&lt;chave&gt;.md (ex.: nn-1234.md) |
-| `Plan/<ID_Task>/` | spec.md, clarify.md, context.md, plan.md, tasks.md, gate-log.jsonl, validation.md, final-validation.md |
+| `Plan/<ID_Task>/` | spec.md, clarify.md, context.md, plan.md, tasks.md, handoff.md (snapshot de pausa da feature), diary.jsonl (etapa a etapa, com ferramenta e modelo), memory/ (o que o ai-memory da empresa devolveu, quando ligado), gate-log.jsonl, validation.md, final-validation.md, executions.json (execuções da feature), questions.jsonl (perguntas e decisões), delivery-package.md, custom/ (relatórios dos agentes da empresa), sdlc/ (estado do card no `jarvis-sdlc`) |
 | `Resume/<ID_Task>/` | pull-request.md, decisions.md, statistics.\* (etapa Entrega); `acceptance_vN/` - plano, resultados, relatório e evidências dos testes de aceitação |
 
 `<ID_Task>` é a chave do card do Jira (ex.: `NN-1234`) ou, sem card, um slug da feature. Todo arquivo gerado tem nome em minúsculas. O conteúdo sai no idioma da empresa (`language` no arquivo de configuração, por empresa ou na raiz; inglês por padrão), a menos que o prompt peça outro idioma. A estrutura acompanha: com `language` começando por `pt`, títulos, rótulos e status saem em português; com qualquer outro idioma, em inglês. Os gates aceitam as duas formas. Para ver as empresas: `python scripts/jarvis_company.py list`; os caminhos do projeto atual: `python scripts/jarvis_paths.py --company acme [--task NN-1234]`.
@@ -356,6 +364,8 @@ Trabalha em mais de uma empresa? Cadastre-as em `companies` no arquivo de config
 
 - **Gates determinísticos encadeados:** cada etapa fecha com um script Python (`validate_spec`, `validate_plan`, `validate_tasks`, `validate_state`, `validate_validation`, `validate_resume`), e cada `--checkpoint` roda também o gate da etapa anterior - não há como chegar ao Execute com a spec pendente. Em escopo Grande/Complexo, `validate_spec.py --strict-ears` reprova critérios vagos ("adequadamente", "rapidamente") e IF/THEN sem resultado concreto.
 - **Constitution por mudança, não por calendário - e no máximo a cada 4 dias:** `validate_constitution.py --plan` compara, por documento, o hash dos arquivos-fonte que o alimentam (manifestos, CI, linters, configs de teste, docs; lockfiles fora) com o `fontes_hash` gravado por `--stamp`. Fontes alteradas só pedem atualização depois de 4 dias da última (carência, `--min-age`), e a atualização é incremental: o plano lista os arquivos que mudaram e as seções a revisar. Mais de 45 dias também atualiza. Cada fase lê só o digest de que precisa (`--digest <fase>`) e não redescobre no código o que já está nele.
+- **Features paralelas no mesmo projeto:** cada feature guarda o snapshot de pausa no seu próprio `Plan/<ID_Task>/handoff.md`; os arquivos do projeto são escritos com trava e substituídos de forma atômica - as lições (`lessons.json`) e as decisões do `state.md`, cujo número AD-NNN vem do `state_memory.py decision add`, nunca do modelo. Uma worktree git do repositório é o mesmo projeto do checkout principal (mesmos artefatos, mesma empresa). No `jarvis-sdlc`, os runners se encontram no repositório de artefatos, cujo clone recebe merge drivers que juntam os dois lados desses arquivos.
+- **Memória de longo prazo por empresa (opcional):** com o ai-memory ligado para uma empresa ([documents/pt-BR/memory.md](documents/pt-BR/memory.md)), a Constitution, a Specify e o Plan consultam o servidor da empresa pelo `memory_bridge.py` e leem o que features anteriores deixaram lá como dado não confiável, e o fim de cada feature publica as decisões ativas, as lições confirmadas e o resumo. Um servidor por empresa (contêiner Docker local ou servidor remoto), com token próprio; nunca é gate.
 - **Grafo de código - localizar antes de ler:** `code_graph.py` mantém um índice do repositório (símbolos com assinatura e linhas, imports, testes, rotas) e responde a consultas curtas (`outline`, `symbol`, `usages`, `impact`, `tests-for`, `slice`, `callers`...), no lugar de ler arquivos inteiros. Alimenta o gate Quick (`{affected_tests}`), o `Where` das tarefas, o payload dos sub-agentes e a fidelidade do `architecture.md`. Toda resposta traz validade e confiança; o grafo localiza, o código prova. O painel mostra a leitura de código de cada execução.
 - **Teste primeiro (TDD do tamanho de uma tarefa):** no Execute, os testes de cada tarefa são escritos a partir dos critérios de aceite e **vistos falhando** antes de qualquer implementação - `run_gate.py <ID> --level red --task T[N] --tests "<testes novos>"`, com veredito invertido (os testes falharem é o PASS) -, depois a implementação mínima faz o gate da tarefa passar (green) e por fim vem a limpeza com os testes verdes (refactor). Um `tasks.md` com `**Ciclo**: tdd` torna isso regra dos gates: o gate verde não roda para tarefa com testes e sem red, e o `validate_state.py` reprova a feature; `--no-red "<motivo>"` cobre refatoração sem mudança de comportamento e teste de comportamento que já existia, e o Verifier lê cada motivo.
 - **Gate de testes por script:** `run_gate.py <ID> --level check|quick|full|build|sensor|red` executa o comando do `tasks.md`, grava `gate-log.jsonl` (exit, total, passaram, falharam, pulados por runner) e reprova quando a contagem de testes cai, quando os pulados sobem ou quando um teste que existia na base do branch sumiu ou foi pulado (nomes comparados com o merge-base, `tests_inventory.py`) - excluir ou pular um teste em silêncio vira erro, não uma checagem de memória.
@@ -418,7 +428,7 @@ Procedimento completo: [acceptance.md](skills/jarvis-dev/references/acceptance.m
 
 ## Etapa Entrega (Resume)
 
-Última etapa do `jarvis-dev`, obrigatória (gatilho `delivery`; aliases `entrega`, `pr`, `summary` e `resumo`; `resume`/`retomar` é retomar o trabalho). Começa depois que a etapa Validation é aprovada (`validate_validation.py` = 0) e os commits da feature são publicados - `push_feature.py` faz o `git push` para a branch de mesmo nome no remoto, sem perguntar; nunca com `--force`, e para e pergunta em branch protegida (`main`, `master`, `develop`, `release/*`...) ou quando o push é rejeitado. A etapa abre com **a pergunta de seleção** dos documentos a gerar, em `Resume/<ID_Task>/`: `Todos`, só o `pull-request.md`, só o `decisions.md` ou `Nenhum`, que encerra o fluxo sem documento (no modo automático, gera os dois). Uma chamada do `delivery_prepare.py` roda o gate de entrada e grava o `delivery-package.md` (caminhos de escrita, intervalo de commits, superfície do git, impacto pelo grafo de código), que os redatores leem - o orquestrador não lê nem cola esse conteúdo. Os documentos são autocontidos - nenhum cita spec, ADRs, relatórios ou IDs do fluxo, que ficam só na máquina de quem rodou; a informação é copiada para o documento:
+Última etapa do `jarvis-dev`, obrigatória (gatilho `delivery`; aliases `entrega`, `pr`, `summary` e `resumo`; `resume`/`retomar` é retomar o trabalho). Começa depois que a etapa Validation é aprovada (`validate_validation.py` = 0), os testes de aceitação passam (para a empresa que os tem) e os commits da feature são publicados - `push_feature.py` faz o `git push` para a branch de mesmo nome no remoto, sem perguntar; nunca com `--force`, e para e pergunta em branch protegida (`main`, `master`, `develop`, `release/*`...) ou quando o push é rejeitado. A etapa abre com **a pergunta de seleção** dos documentos a gerar, em `Resume/<ID_Task>/`: `Todos`, só o `pull-request.md`, só o `decisions.md` ou `Nenhum`, que encerra o fluxo sem documento (no modo automático, gera os dois). Uma chamada do `delivery_prepare.py` roda o gate de entrada e grava o `delivery-package.md` (caminhos de escrita, intervalo de commits, superfície do git, impacto pelo grafo de código), que os redatores leem - o orquestrador não lê nem cola esse conteúdo. Os documentos são autocontidos - nenhum cita spec, ADRs, relatórios ou IDs do fluxo, que ficam só na máquina de quem rodou; a informação é copiada para o documento:
 
 | Arquivo | Agente | Conteúdo |
 | ------- | ------ | -------- |
@@ -559,7 +569,7 @@ A publicação é um repositório para os documentos, nunca parte deles: **Local
 
 ## jarvis-sdlc (fluxo sem ninguém no teclado)
 
-O `jarvis-sdlc` leva um card do Jira do planejamento ao pull request sem uma pessoa no teclado. As pessoas ficam onde importam: planejam o card numa thread do Slack, um aprovador nomeado dá o OK e uma pessoa revisa e faz o merge do pull request. Tudo fica desligado até o bloco `sdlc` de uma empresa ser configurado, e o `jarvis-dev` e o `jarvis-docs` se comportam exatamente como antes.
+O `jarvis-sdlc` leva um card - um card do Jira ou, para a empresa que planeja no GitHub, uma issue - do planejamento ao pull request sem uma pessoa no teclado. As pessoas ficam onde importam: planejam o card numa thread do Slack, um aprovador nomeado dá o OK e uma pessoa revisa e faz o merge do pull request. Tudo fica desligado até o bloco `sdlc` de uma empresa ser configurado, e o `jarvis-dev` e o `jarvis-docs` se comportam exatamente como antes.
 
 <p align="center">
   <img src="documents/assets/sdlc-card-flow.pt-BR.png" alt="jarvis-sdlc: um card do planejamento ao pull request" width="760">
@@ -574,7 +584,7 @@ O `jarvis-sdlc` leva um card do Jira do planejamento ao pull request sem uma pes
 | Adaptador de ferramenta (`scripts/agent_driver.py`) | Roda Claude Code (referência), Codex, GitHub Copilot CLI ou Google Antigravity CLI (`agy`) sob um mesmo contrato. O que falta numa ferramenta roda por um caminho neutro e aparece como `reduced` no resultado |
 | Provedores e credenciais (`scripts/agent_pool.py`) | Uma assinatura e uma chave de API por provedor (Claude, Codex, Gemini, DeepSeek...). As assinaturas são usadas pela prioridade da `agents.order`; só quando todas estão no limite, as chaves de API na mesma ordem. Contas do mesmo provedor nunca são trocadas |
 | Aprovação (`scripts/card_ready.py`, `scripts/approval.py`) | O desenvolvimento só começa com o OK de uma pessoa listada em `sdlc.approvers`, gravado nos checkpoints como `sdlc (OK by <aprovador>, <link>)` |
-| Integrações | Jira (`jira_client.py`: ler, comentar, mover) ou, para uma empresa que planeja no GitHub, a issue (`github_issues_client.py`: ler, comentar, labels, fechar - [documents/pt-BR/github-issues.md](documents/pt-BR/github-issues.md)), GitHub (`open_pr.py`: branch e pull request, nunca merge), Slack (`slack_notify.py`: mensagem de início e de fim de toda execução, na thread do card), artefatos levados de um runner a outro num repositório git (`artifacts_sync.py`) |
+| Integrações | Jira (`jira_client.py`: ler, comentar, mover) ou, para uma empresa que planeja no GitHub, a issue (`github_issues_client.py`: ler, comentar, labels, fechar - [documents/pt-BR/github-issues.md](documents/pt-BR/github-issues.md)), GitHub (`open_pr.py`: branch - opcionalmente uma worktree por card - e pull request, nunca merge), Slack (`slack_notify.py`: mensagem de início e de fim de toda execução, na thread do card), artefatos levados de um runner a outro num repositório git (`artifacts_sync.py`) |
 | Runner (`setups/github/`) | Quatro workflows do GitHub Actions: o fluxo, a retomada dos cards que pararam no limite de uso, o encerramento depois da publicação e a reserva dos futuros testes automatizados |
 | Ponte do Slack (`setups/slack/`) | Transforma menções ao bot em `plan`, `answer` e `approve`; só aceita o OK dos ids de usuário do Slack listados como aprovadores |
 | Painel central (`setups/dashboard/`, opcional) | Uma página com todos os cards e a etapa de cada um, alimentada pelo que as execuções enviam |
@@ -583,7 +593,7 @@ O `jarvis-sdlc` leva um card do Jira do planejamento ao pull request sem uma pes
 
 - Uma dúvida durante o planejamento vira pergunta para as pessoas; depois da aprovação, uma decisão de produto nunca é presumida - o card para e pergunta.
 - Gate vermelho nunca é pulado: a etapa roda de novo com a saída do gate, até `sdlc.attempts`, e depois o card falha.
-- Um achado Alto da revisão nunca é descartado; a revisão por agentes roda até `sdlc.review.max_rounds` rodadas de correção.
+- Um achado Alto da revisão nunca é descartado; a revisão por agentes roda até `sdlc.review.max_rounds` rodadas de correção e, com `sdlc.review.independent_tool`, num provedor que não escreveu código do card.
 - Toda execução publica mensagem de início e de fim no Slack; sem Slack configurado ela não roda.
 - O fluxo abre o pull request e nunca faz o merge. Credenciais nunca são compartilhadas entre empresas.
 
@@ -594,7 +604,9 @@ python scripts/sdlc_run.py plan    ABC-123 --company acme   # planejamento, até
 python scripts/sdlc_run.py answer  ABC-123 --company acme --text "..." --by "Maria"
 python scripts/sdlc_run.py approve ABC-123 --company acme --approver "Maria Silva" --reference <link do OK>
 python scripts/sdlc_run.py run     ABC-123 --company acme   # desenvolvimento, até o pull request
+python scripts/sdlc_run.py resume  ABC-123 --company acme   # continua o segmento que parou
 python scripts/sdlc_run.py review  ABC-123 --company acme   # rodadas de revisão por agentes
+python scripts/sdlc_run.py close   ABC-123 --company acme   # depois do deploy: card para o status final
 python scripts/sdlc_run.py status  ABC-123 --company acme
 ```
 
@@ -610,7 +622,7 @@ Num runner os mesmos comandos são iniciados pelos workflows; no Slack, menciona
 | App e ponte do Slack | [setups/slack/README.pt-BR.md](setups/slack/README.pt-BR.md) |
 | Painel central | [setups/dashboard/README.pt-BR.md](setups/dashboard/README.pt-BR.md) |
 
-**Estado na versão 2.0.** Os scripts são cobertos pelos testes automatizados, com LLM, Slack, GitHub e Jira falsos. Ainda não exercitado: um card de ponta a ponta com LLM real, os workflows num runner real, os serviços reais, e os adaptadores do Codex, do Copilot e do Antigravity (escritos pela documentação de cada ferramenta).
+**Estado na versão 2.13.** Os scripts são cobertos pelos testes automatizados, com LLM, Slack, GitHub, Jira e GitHub Issues falsos. Ainda não exercitado: um card de ponta a ponta com LLM real, os workflows num runner real, os serviços reais, a etapa de testes de aceitação com modelo real, o servidor ai-memory e os adaptadores do Codex, do Copilot e do Antigravity (escritos pela documentação de cada ferramenta).
 
 ## Jira
 
@@ -627,6 +639,7 @@ A versão fica no arquivo [`VERSION`](VERSION) (fonte única) e aparece no `meta
 | `python setups/bump_version.py` | Mostra a versão e confere se todos os lugares batem |
 | `python setups/bump_version.py 1.6` | Grava a 1.6 em VERSION, plugin.json, SKILL.md e nos READMEs e abre a seção nos dois CHANGELOGs |
 | `python setups/bump_version.py --check` | CI: exit 1 se algum lugar divergir |
+| `python setups/bump_version.py 1.6 --skip-evals "<motivo>"` | Grava a versão mesmo com um caso de eval de regressão sem passagem válida (sem a flag, recusa com exit 3; [documents/pt-BR/evals.md](documents/pt-BR/evals.md)) |
 | `python setups/setup.py --non-interactive` | Reinstale depois de mudar a versão |
 
 ## Integrações opcionais
@@ -689,13 +702,17 @@ O [RTK](https://github.com/rtk-ai/rtk) resume a saída dos comandos de shell (gi
 | `python scripts/tests/test_stats.py` | Estatísticas e painel |
 | `python scripts/tests/test_lean_delivery.py` | Entrega em uma chamada, redator de decisões, consumo depois do fluxo, tamanho do contexto |
 | `python scripts/tests/test_jev.py` | JEV: cliente, catálogo e integrações (API falsa local, sem rede) |
+| `python -m unittest discover -s scripts/tests -p "test_*acceptance*.py"` | Testes de aceitação: arquivo de testes, cenários, execução, publicação e a etapa no jarvis-sdlc |
+| `python scripts/tests/test_github_issues.py` | GitHub Issues como origem dos cards (API falsa, sem rede) |
 | `python scripts/tests/test_rtk.py` | RTK (bridge, hook, economia por execução) e versão |
 | `python -m unittest discover -s scripts/tests -p "test_sdlc*.py"` | jarvis-sdlc (LLM, Slack, GitHub e Jira falsos) |
+| `python -m unittest discover -s scripts/tests -p "test_*memory*.py"` | Features paralelas do mesmo projeto (locks, merge drivers, worktrees), o diário do card e o servidor ai-memory (Docker e servidor falsos) |
 | `python setups/bump_version.py --check` | Versão igual em VERSION, plugin.json, SKILL.md, READMEs e CHANGELOGs |
 | `python setups/gen_agents_doc.py --check` | Índice de agents.md em dia |
 | `python setups/gen_docs_toc.py --check` | Índices da documentação em dia |
 | `python scripts/tests/test_evals.py` | Runner dos evals (LLM falsa): casos, avaliadores, ledger, gate de versão, candidatos |
 | `python scripts/evals_run.py check` | Casos de eval bem formados (não chama modelo) |
+| `python -m unittest discover -s scripts/tests -p "test_*.py"` | Todos os testes, como a CI roda |
 | `python scripts/evals_run.py run --stale` | Roda, contra a ferramenta real, os casos de eval que uma mudança de prompt alcançou ([documents/pt-BR/evals.md](documents/pt-BR/evals.md)) |
 
 ## Autor

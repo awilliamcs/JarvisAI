@@ -143,7 +143,7 @@ The script chains `validate_validation.py` and `validate_acceptance.py`, require
 | `REJECTED` (4) | The push failed (remote ahead, no credentials, no network, timeout). **Stop and ask**, even in automatic mode, showing the error: try again · proceed to the Entrega without a push · stop here. Never `--force`, `pull` or `rebase` on your own |
 | `BLOCKED` (1 or 2) | Precondition not met (Validation red, dirty tree, detached HEAD, ambiguous remote): fix the cause and run again. `motivo=acceptance`: the acceptance scenarios did not pass on HEAD, or the projects of the run are still up - go back to step 7.5; never `--no-chain` |
 
-The Entrega only starts with the push done (`PUSHED` / `UP_TO_DATE` / `NO_REMOTE`) or with the user's decision to proceed without it - record that decision in the `## Handoff` of `state.md` (`**Push**: not published - <reason>, user decision on <date>`).
+The Entrega only starts with the push done (`PUSHED` / `UP_TO_DATE` / `NO_REMOTE`) or with the user's decision to proceed without it - record that decision in the feature's Handoff (`handoff.md`; `**Push**: not published - <reason>, user decision on <date>`).
 
 Then show only this in the chat (in the user's language - the wording below is the English sample) and ask the **[Entrega](resume.md) question** - the selection of the documents to generate (`All` · `Only pull-request.md` · `Only decisions.md` · `None`, which ends the flow), which is the advance question of this transition and ends the turn. In automatic mode, announce it and proceed with All:
 

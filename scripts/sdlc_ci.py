@@ -30,12 +30,13 @@ handed to the scripts under the company's own names:
   AGENT_KEYS            -> JARVIS_AGENT_<PROVIDER>_SUBSCRIPTION / JARVIS_AGENT_<PROVIDER>_API_KEY: a JSON object
                         {"<provider>": {"subscription": "...", "api_key": "..."}} - at most one of each per provider
                         (agent_pool.py: the subscriptions by priority first, then the API keys)
+  MEMORY_TOKEN          -> JARVIS_MEMORY_TOKEN_<ID>   token of the company's ai-memory server (remote mode)
   JARVIS_DASHBOARD_TOKEN  token of the central dashboard, when `dashboard.url` is configured (used as it is)
   TEST_SECRETS          -> JARVIS_TEST_<ID>_<NAME>, one variable per entry: a JSON object {"<NAME>": "<value>"} with the
                         secrets the company's tests file names (`user_env`, `password_env`, `key_env`) - acceptance tests
 
 A relative `tests.file` of a company is looked up, on the runner, inside that company's artifacts directory: the tests
-file travels in the artifacts repository, next to the specs.
+file travels in the artifacts repository, next to the specs. The same holds for a relative `memory.file`.
 
 Outcome for the job: the stops that are part of the flow (a question, waiting for approval, no subscription nor API key
 left) end
@@ -62,7 +63,8 @@ ID_RE = re.compile(r"^[A-Za-z0-9][A-Za-z0-9_.-]{0,63}$")
 GREEN = (0, 10, 11, 12)   # DONE, NEEDS_INPUT, AWAITING_APPROVAL, LIMIT
 STATUS = {0: "DONE", 10: "NEEDS_INPUT", 11: "AWAITING_APPROVAL", 12: "LIMIT", 1: "FAILED", 2: "CONFIG"}
 SECRETS = (("JIRA_TOKEN", "JIRA_API_TOKEN_{id}"), ("SLACK_TOKEN", "JARVIS_SLACK_TOKEN_{id}"),
-           ("SLACK_WEBHOOK", "JARVIS_SLACK_WEBHOOK_{id}"), ("PR_TOKEN", "JARVIS_GITHUB_TOKEN_{id}"))
+           ("SLACK_WEBHOOK", "JARVIS_SLACK_WEBHOOK_{id}"), ("PR_TOKEN", "JARVIS_GITHUB_TOKEN_{id}"),
+           ("MEMORY_TOKEN", "JARVIS_MEMORY_TOKEN_{id}"))
 PROVIDER_RE = re.compile(r"^[a-z][a-z0-9_-]{0,31}$")
 AGENT_KINDS = ("subscription", "api_key")
 
@@ -197,6 +199,11 @@ def write_config(env, directory):
                 if isinstance(tests, dict) and isinstance(tests.get("file"), str) and tests["file"].strip() \
                         and not os.path.isabs(os.path.expanduser(tests["file"].strip())):
                     company["tests"] = dict(tests, file=os.path.join(base, str(company["id"]), tests["file"].strip()))
+                memory = company.get("memory")
+                memory = {"file": memory} if isinstance(memory, str) else memory
+                if isinstance(memory, dict) and isinstance(memory.get("file"), str) and memory["file"].strip() \
+                        and not os.path.isabs(os.path.expanduser(memory["file"].strip())):
+                    company["memory"] = dict(memory, file=os.path.join(base, str(company["id"]), memory["file"].strip()))
     os.makedirs(directory, exist_ok=True)
     path = os.path.join(directory, "jarvis.config.json")
     with open(path, "w", encoding="utf-8", newline="\n") as f:

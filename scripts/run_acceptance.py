@@ -254,7 +254,9 @@ def resolve_profile(args, company, top, machine=True):
     profile = None
     if not errors:
         try:
-            profile = ac.resolve_project(data, os.path.basename(top), company_id=company["id"],
+            # the entry is found by the repository's name (the main checkout, also from a linked worktree); the project
+            # starts from `top`, the checkout of the feature
+            profile = ac.resolve_project(data, jp.detect_project(top), company_id=company["id"],
                                          projects_root=jc._projects_root(company), root=top,
                                          base_dir=os.path.dirname(t["path"]))
         except ac.TestsConfigError as e:

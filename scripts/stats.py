@@ -1152,6 +1152,9 @@ def task_targets(store, project, project_dir, task):
     for e in reg.get("execucoes") or []:
         if e.get("ex") and e.get("n"):
             execs[e["ex"]] = (e.get("sid") or e["ex"].split("#")[0], e["n"])
+            for alias in e.get("aliases") or []:  # other sessions of the same jarvis-sdlc run: same N
+                if alias.get("ex"):
+                    execs[alias["ex"]] = (alias.get("sid") or alias["ex"].split("#")[0], e["n"])
     for ex, v in ((read_json(index_path(store, project, project_dir, task)) or {}).get("execucoes") or {}).items():
         if ex not in execs and v.get("n"):
             execs[ex] = (v.get("sid") or ex.split("#")[0], v["n"])
@@ -4625,7 +4628,7 @@ def umbrella_project(st):
     cwd = st.get("cwd")
     if not cwd or not st.get("project") or os.environ.get(jarvis_paths.ENV_PROJECT, "").strip():
         return False
-    top = jarvis_paths._git_toplevel(cwd) or cwd
+    top = jarvis_paths.repo_root(cwd) or cwd
     if os.path.basename(os.path.normpath(top)) != st["project"]:
         return False  # the project came from --project: explicit choice
     return _has_nested_repos(top)
