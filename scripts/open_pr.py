@@ -10,8 +10,9 @@ open_pr.py - the branch and the pull request of one card in jarvis-sdlc.
                  updated instead of duplicated. Only from the commit push_feature.py published (push.json). With the
                  CI check on (`companies[].ci.enabled`, the default), it is opened as a draft: ci_status.py marks it
                  ready for review when the checks of that commit are green.
-  worktree <KEY> with `sdlc.worktree.enabled`: the card's branch in a worktree of its own, outside the repository
-                 (`<dir>/<KEY>`), so several cards run on one machine and the main checkout is never switched.
+  worktree <KEY> with worktrees on: the card's branch in a worktree of its own, outside the repository
+                 (`<dir>/<KEY>`), so several cards run on one machine and the main checkout is never switched. A new
+                 worktree gets the company's `worktree.copy` files and runs its `worktree.setup`.
   worktree-remove <KEY>  after the card is closed: removes its worktree when nothing is uncommitted (the branch stays).
 
 It never merges, never approves and never pushes: the review of the pull request is a person's.
@@ -21,8 +22,11 @@ Configuration (`companies[].sdlc`):
   pr.enabled  null/true = opens the pull request; false = skips this step (`result=DISABLED`)
   pr.base     target branch (null = the remote's default branch)
   pr.draft    true = opens as a draft (null = false)
-  worktree.enabled  true = one worktree per card (null = the repository itself is put on the card's branch)
-  worktree.dir      folder of the worktrees; relative = from the parent of the repository (null = <repository>-worktrees)
+  worktree.enabled  true = one worktree per card; false = the repository itself is put on the card's branch; null =
+                    the company's `worktree.enabled` (on by default), except under a CI runner (CI / GITHUB_ACTIONS
+                    set), whose checkout is already the card's alone
+  worktree.dir      folder of the worktrees; relative = from the parent of the repository (null = the company's
+                    `worktree.dir`, else <repository>-worktrees)
   pr.token    token of the forge; without it, the variable JARVIS_GITHUB_TOKEN_<ID> of the company and then the
               GITHUB_TOKEN / GH_TOKEN the runner gives to the repository being built
 
@@ -102,18 +106,34 @@ def ensure_branch(root, block, key):
 # One worktree per card (sdlc.worktree.enabled): cards in parallel on one machine
 # --------------------------------------------------------------------------- #
 
-def worktree_settings(block):
-    """{"enabled": bool, "dir": str | None} of `companies[].sdlc.worktree` (true alone also turns it on)."""
+CI_ENV = ("CI", "GITHUB_ACTIONS", "TF_BUILD", "GITLAB_CI", "BUILDKITE", "JENKINS_URL")
+
+
+def under_ci(env=None):
+    """True on a CI runner: its checkout belongs to one card, a worktree would only cost a second checkout."""
+    env = os.environ if env is None else env
+    return any(str(env.get(name) or "").strip().lower() not in ("", "0", "false", "no") for name in CI_ENV)
+
+
+def worktree_settings(block, company=None, env=None):
+    """{"enabled", "dir", "copy", "setup"} of the card's worktree. `companies[].sdlc.worktree` decides when it says true or
+    false (true alone also turns it on); null inherits the company's `worktree` block (`company`: its raw value, {} when
+    missing - on by default), except under a CI runner. Without `company` (not given), null means off."""
     raw = block.get("worktree")
-    if raw is True:
-        return {"enabled": True, "dir": None}
-    raw = raw if isinstance(raw, dict) else {}
-    folder = str(raw.get("dir") or "").strip() or None
-    return {"enabled": raw.get("enabled") is True, "dir": folder}
+    own = raw if isinstance(raw, dict) else {}
+    inherited = worktree.settings(company) if company is not None else {}
+    if isinstance(raw, bool):
+        enabled = raw
+    elif isinstance(own.get("enabled"), bool):
+        enabled = own["enabled"]
+    else:
+        enabled = bool(inherited.get("enabled")) and not under_ci(env)
+    folder = str(own.get("dir") or "").strip() or inherited.get("dir")
+    return {"enabled": enabled, "dir": folder, "copy": inherited.get("copy") or [], "setup": inherited.get("setup")}
 
 
-def worktree_on(block):
-    return worktree_settings(block)["enabled"]
+def worktree_on(block, company=None, env=None):
+    return worktree_settings(block, company, env)["enabled"]
 
 
 def _main_checkout(root):
@@ -132,11 +152,11 @@ def _inside(path, folder):
     return worktree.inside(path, folder)
 
 
-def worktree_path(root, block, key):
+def worktree_path(root, block, key, company=None):
     """Folder of the card's worktree: <dir>/<key>, where dir defaults to `<parent of the repository>/<repository>-worktrees`
     (worktree.path_for)."""
     try:
-        return worktree.path_for(root, worktree_settings(block)["dir"], key, "sdlc.worktree.dir")
+        return worktree.path_for(root, worktree_settings(block, company)["dir"], key, "sdlc.worktree.dir")
     except worktree.WorktreeError as e:
         raise PrError(e.result, str(e))
 
@@ -145,21 +165,36 @@ def _worktrees(main):
     return worktree.listing(main)
 
 
-def ensure_worktree(root, block, key):
+def ensure_worktree(root, block, key, company=None, log=None):
     """Puts the card's branch in a worktree of its own. Returns (CREATED | EXISTING | MAIN, path, branch) (worktree.ensure:
-    a new branch starts from the remote's default branch; MAIN = the branch is already in the main checkout)."""
+    a new branch starts from the remote's default branch; MAIN = the branch is already in the main checkout). A new
+    worktree is prepared with the company's copy/setup; a branch with no commits of its own is brought up to its base
+    (worktree.catch_up), so a card planned days before its development starts from a fresh base."""
+    log = log or (lambda text: print(text, file=sys.stderr))
+    cfg = worktree_settings(block, company)
     try:
-        return worktree.ensure(root, key, branch_name(block, key), worktree_settings(block)["dir"],
-                               setting_name="sdlc.worktree.dir")
+        result, path, branch = worktree.ensure(root, key, branch_name(block, key), cfg["dir"],
+                                               setting_name="sdlc.worktree.dir")
     except worktree.WorktreeError as e:
         raise PrError(e.result, str(e))
+    if result == "CREATED":
+        for w in worktree.prepare(path, worktree.main_checkout(root), cfg, log):
+            log(f"  WARN  {w}")
+    elif result == "EXISTING":
+        pr = block.get("pr") if isinstance(block.get("pr"), dict) else {}
+        base_ref = worktree.base_ref_for(path, str(pr.get("base") or "").strip() or None)
+        if base_ref:
+            worktree.fetch_base(path, base_ref)
+            if worktree.catch_up(path, base_ref) == "UPDATED":
+                log(f"  the branch {branch} had no commits of its own: brought up to {base_ref}")
+    return result, path, branch
 
 
-def remove_worktree(root, block, key):
+def remove_worktree(root, block, key, company=None):
     """After the card is closed: removes its worktree when it has nothing uncommitted (the branch stays).
     Returns REMOVED, KEPT (uncommitted changes - a person looks) or NONE."""
     try:
-        return worktree.remove(root, key, worktree_settings(block)["dir"], "sdlc.worktree.dir")
+        return worktree.remove(root, key, worktree_settings(block, company)["dir"], "sdlc.worktree.dir")
     except worktree.WorktreeError as e:
         raise PrError(e.result, str(e))
 
@@ -312,6 +347,7 @@ def main(argv=None):
         print(f"open_pr: {e}", file=sys.stderr)
         return 2
     block = card_ready.sdlc_block(cfg, company["id"])
+    trees = card_ready.company_block(cfg, company["id"], "worktree")
     root = os.path.abspath(args.root)
     try:
         if args.action == "branch":
@@ -319,11 +355,11 @@ def main(argv=None):
             print(f"result={result} branch={name}")
             return 0
         if args.action == "worktree":
-            result, path, name = ensure_worktree(root, block, args.key)
+            result, path, name = ensure_worktree(root, block, args.key, trees)
             print(f"result={result} branch={name} path={path}")
             return 0
         if args.action == "worktree-remove":
-            print(f"result={remove_worktree(root, block, args.key)}")
+            print(f"result={remove_worktree(root, block, args.key, trees)}")
             return 0
         path = jp.from_args(args, "open_pr").doc(args.key, "pull-request")
         text = ""

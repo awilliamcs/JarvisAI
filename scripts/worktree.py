@@ -20,6 +20,11 @@ push refuses an unclean tree. A worktree gives each feature its own folder and i
   unlock <ID>   frees the lock of --root when it belongs to the feature (`--force`: whatever feature holds it).
                 `result=UNLOCKED | NONE | BUSY`
   status        who holds the lock of --root. `result=FREE | LOCKED feature=<ID> since=<ts>`
+  list          the worktrees of the repository of --root, one line each: folder, branch, lock holder, uncommitted
+                changes and whether the branch is already in the base. `result=LISTED count=<n>`
+  prune         `git worktree prune`, then removes the worktrees in the worktrees folder that are done: nothing
+                uncommitted, the branch already in the base of the pull requests and no live lock (the branches stay).
+                --dry-run only lists them. `result=PRUNED removed=<n>`
 
 The lock is a file in the git directory of the working folder (`.git/jarvis-feature.lock`, or the linked worktree's
 own git directory): never versioned, never seen by `git status`, one per folder. run_gate.py takes it on the feature's
@@ -44,6 +49,8 @@ Usage:
   python3 <jarvis-root>/scripts/worktree.py remove <ID_Task> --company <id> --root <repository>
   python3 <jarvis-root>/scripts/worktree.py lock|unlock <ID_Task> --root <folder> [--force]
   python3 <jarvis-root>/scripts/worktree.py status --root <folder>
+  python3 <jarvis-root>/scripts/worktree.py list --root <repository>
+  python3 <jarvis-root>/scripts/worktree.py prune --company <id> --root <repository> [--dry-run]
 
 Exit code: 0 ok · 3 cannot proceed (BUSY, FAILED, DIRTY) · 2 configuration. Standard library only.
 """
@@ -322,6 +329,22 @@ def merged_checkout(root, base_ref, cfg=None, log=print):
     return folder
 
 
+def catch_up(path, base_ref):
+    """Brings a branch that has no commits of its own up to its base (a card planned days before its development
+    starts would otherwise be built on an old base). UPDATED, CURRENT, OWN_COMMITS (the branch has work: never
+    touched), DIRTY (uncommitted changes) or NONE (no base)."""
+    if not base_ref or git(path, "rev-parse", "--verify", "--quiet", base_ref)[0] != 0:
+        return "NONE"
+    if git(path, "status", "--porcelain")[1]:
+        return "DIRTY"
+    if git(path, "rev-list", "--count", f"{base_ref}..HEAD")[1] not in ("", "0"):
+        return "OWN_COMMITS"
+    if git(path, "rev-list", "--count", f"HEAD..{base_ref}")[1] in ("", "0"):
+        return "CURRENT"
+    rc, _, _ = git(path, "merge", "--ff-only", "--quiet", base_ref, timeout=300)
+    return "UPDATED" if rc == 0 else "OWN_COMMITS"
+
+
 def drop_checkout(root, folder):
     git(root, "worktree", "remove", "--force", folder, timeout=120)
     git(root, "worktree", "prune")
@@ -442,6 +465,53 @@ def guard(root, feature, take_it=True):
 
 # --------------------------------------------------------------------------- CLI
 
+# --------------------------------------------------------------------------- list and prune
+
+def describe_trees(root):
+    """[{path, branch, main, lock, dirty, merged}] of the worktrees of the repository of root."""
+    main = main_checkout(root)
+    base = base_ref_for(main)
+    rows = []
+    for path, branch in listing(main).items():
+        exists = os.path.isdir(path)
+        lock = read_lock(path) if exists else None
+        merged = None
+        if exists and branch and base:
+            merged = git(main, "merge-base", "--is-ancestor", f"refs/heads/{branch}", base)[0] == 0
+        rows.append({"path": path, "branch": branch, "main": same(path, main), "exists": exists, "lock": lock,
+                     "dirty": bool(git(path, "status", "--porcelain")[1]) if exists else False, "merged": merged})
+    return rows
+
+
+def prunable(row, folder):
+    """A worktree that is done: inside the worktrees folder, nothing uncommitted, its branch already in the base and no
+    live lock. A worktree just created has its lock (ensure takes it), so it is never taken for a done one."""
+    return (not row["main"] and row["exists"] and inside(row["path"], folder) and not row["dirty"]
+            and row["merged"] is True and (not row["lock"] or is_stale(row["lock"])))
+
+
+def prune(root, folder_setting=None, dry_run=False, log=print):
+    main = main_checkout(root)
+    git(main, "worktree", "prune")
+    folder = os.path.dirname(path_for(main, folder_setting, "x"))
+    removed = []
+    for row in describe_trees(main):
+        if not prunable(row, folder):
+            continue
+        if dry_run:
+            log(f"  would remove {row['path']} ({row['branch']})")
+            removed.append(row["path"])
+            continue
+        rc, _, err = git(main, "worktree", "remove", row["path"], timeout=120)
+        if rc == 0:
+            log(f"  removed {row['path']} ({row['branch']} stays)")
+            removed.append(row["path"])
+        else:
+            log(f"  WARN  could not remove {row['path']}: {err}")
+    git(main, "worktree", "prune")
+    return removed
+
+
 def company_settings(company_id, config=None):
     import card_ready
     import jarvis_company
@@ -460,14 +530,15 @@ def main(argv=None):
     import jarvis_company
     import jarvis_paths as jp
     p = argparse.ArgumentParser(prog="worktree.py", description="One worktree per feature and a lock per working folder.")
-    p.add_argument("action", choices=("ensure", "remove", "lock", "unlock", "status"))
+    p.add_argument("action", choices=("ensure", "remove", "lock", "unlock", "status", "list", "prune"))
     p.add_argument("key", nargs="?", default=None)
     p.add_argument("--force", action="store_true", help="unlock: frees the lock whatever feature holds it")
+    p.add_argument("--dry-run", action="store_true", help="prune: only lists the worktrees it would remove")
     jp.add_arguments(p)
     p.add_argument("--config", default=None, help=argparse.SUPPRESS)
     args = p.parse_args(argv)
     root = os.path.abspath(args.root)
-    if args.action != "status" and not args.key:
+    if args.action not in ("status", "list", "prune") and not args.key:
         print(f"worktree.py: {args.action} needs the ID of the feature", file=sys.stderr)
         return 2
     if args.config:
@@ -479,6 +550,16 @@ def main(argv=None):
                 return finish(0, "FREE")
             return finish(0, "LOCKED", feature=lock.get("feature"), since=lock.get("since"), touched=lock.get("touched"),
                           stale="yes" if is_stale(lock) else None)
+        if args.action == "list":
+            rows = describe_trees(root)
+            for row in rows:
+                lock = row["lock"]
+                holder_text = (f"lock {lock.get('feature')}" + (" (stale)" if is_stale(lock) else "")) if lock else "free"
+                state = "missing" if not row["exists"] else ("uncommitted changes" if row["dirty"] else "clean")
+                merged = {True: "in the base", False: "not in the base", None: "base unknown"}[row["merged"]]
+                print(f"  {'main' if row['main'] else 'tree'}  {row['path']}  {row['branch'] or '(detached)'}  {holder_text}  "
+                      f"{state}  {merged}")
+            return finish(0, "LISTED", count=len(rows))
         if args.action == "lock":
             stale = take(root, args.key)
             if stale:
@@ -498,6 +579,9 @@ def main(argv=None):
         except jarvis_company.ConfigError as e:
             print(f"worktree.py: {e}", file=sys.stderr)
             return 2
+        if args.action == "prune":
+            removed = prune(root, cfg["dir"], args.dry_run)
+            return finish(0, "PRUNED", removed=len(removed), dry_run="yes" if args.dry_run else None)
         if args.action == "remove":
             # the lock lives in the worktree's own git directory: it goes away with the worktree
             return finish(0, remove(root, args.key, cfg["dir"]) if cfg["enabled"] else "NONE")

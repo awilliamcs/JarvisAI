@@ -82,7 +82,9 @@ class LockTest(unittest.TestCase):
         self.assertEqual(cli("status", "--root", self.repo)[1], "result=FREE")
 
 
-class EnsureTest(unittest.TestCase):
+class RepoCase(unittest.TestCase):
+    """Repositório com remoto e a main publicada; a configuração da empresa num arquivo temporário."""
+
     def setUp(self):
         self._tmp = tempfile.TemporaryDirectory()
         self.addCleanup(self._tmp.cleanup)
@@ -104,6 +106,8 @@ class EnsureTest(unittest.TestCase):
     def ensure(self, key="NN-1"):
         return cli("ensure", key, "--company", "acme", "--root", self.repo, "--config", self.cfg)
 
+
+class EnsureTest(RepoCase):
     def test_cria_fora_do_repositorio_trava_e_reaproveita(self):
         rc, last, out = self.ensure()
         self.assertEqual(rc, 0, out)
@@ -154,6 +158,54 @@ class EnsureTest(unittest.TestCase):
         self.assertEqual(cli("remove", "NN-1", "--company", "acme", "--root", self.repo, "--config", self.cfg)[1], "result=REMOVED")
         self.assertFalse(os.path.exists(path))
         self.assertEqual(git(self.repo, "rev-parse", "--verify", "feature/NN-1")[:7] != "", True)  # a branch fica
+
+
+class ListPruneTest(RepoCase):
+    """Só os worktrees concluídos saem: limpos, com a branch já na base e sem trava viva."""
+
+    def path(self, key):
+        return self.ensure(key)[1].split("path=")[1].split(" branch=")[0]
+
+    def run_cli(self, action, *extra):
+        return cli(action, "--company", "acme", "--root", self.repo, "--config", self.cfg, *extra)
+
+    def test_lista_e_remove_so_o_que_terminou(self):
+        live = self.path("NN-1")                     # trava viva: recém-criado, ainda sem commits
+        done = self.path("NN-2")
+        write(os.path.join(done, "b.txt"), "b\n")
+        commit_all(done, "feat(b): pronto")
+        git(self.repo, "merge", "-q", "--ff-only", "feature/NN-2")
+        git(self.repo, "push", "-q", "origin", "main")
+        worktree.release(done, "NN-2")               # publicado: o push libera a trava
+        dirty = self.path("NN-3")
+        worktree.release(dirty, "NN-3")
+        write(os.path.join(dirty, "wip.txt"), "x\n")
+        rc, last, out = self.run_cli("list")
+        self.assertEqual((rc, last), (0, "result=LISTED count=4"), out)
+        self.assertIn("lock NN-1", out)
+        self.assertIn("uncommitted changes", out)
+        rc, last, out = self.run_cli("prune", "--dry-run")
+        self.assertEqual(last, "result=PRUNED removed=1 dry_run=yes", out)
+        self.assertTrue(os.path.isdir(done))
+        rc, last, out = self.run_cli("prune")
+        self.assertEqual((rc, last), (0, "result=PRUNED removed=1"), out)
+        self.assertFalse(os.path.exists(done))
+        self.assertTrue(os.path.isdir(live) and os.path.isdir(dirty))
+        self.assertTrue(git(self.repo, "branch", "--list", "feature/NN-2"))  # a branch fica
+
+    def test_catch_up_so_sem_commits_proprios(self):
+        path = self.path("NN-1")
+        write(os.path.join(self.repo, "m.txt"), "m\n")
+        commit_all(self.repo, "chore: base andou")
+        git(self.repo, "push", "-q", "origin", "main")
+        git(path, "fetch", "-q", "origin")
+        self.assertEqual(worktree.catch_up(path, "origin/main"), "UPDATED")
+        self.assertEqual(worktree.catch_up(path, "origin/main"), "CURRENT")
+        write(os.path.join(path, "x.txt"), "x\n")
+        self.assertEqual(worktree.catch_up(path, "origin/main"), "DIRTY")
+        commit_all(path, "feat(x): meu")
+        self.assertEqual(worktree.catch_up(path, "origin/main"), "OWN_COMMITS")
+        self.assertEqual(worktree.catch_up(path, "origin/nada"), "NONE")
 
 
 class GuardedScriptsTest(unittest.TestCase):

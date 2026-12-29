@@ -40,8 +40,10 @@ Two segments, separated by the approval of a person:
       to a fix and are reviewed again. When the last round still has one, a person decides. The flow never merges.
       With `sdlc.review.independent_tool` the review runs on a provider that wrote no code of the card.
 
-  worktrees (optional, `sdlc.worktree.enabled`)   the run segment and the review work in the card's own worktree,
-      outside the repository, so several cards run on one machine; `close` removes it when nothing is uncommitted.
+  worktrees (`sdlc.worktree.enabled`; null = the company's `worktree.enabled`, on by default, off under a CI runner)
+      the plan and run segments and the review work in the card's own worktree, outside the repository, so several
+      cards run on one machine; a branch with no commits of its own is brought up to its base when the card comes back
+      to it, and `close` removes the worktree when nothing is uncommitted.
 
 Commands:
   sdlc_run.py plan    <KEY> --company <id> [--root <repo>]      runs the plan segment
@@ -146,6 +148,7 @@ class Context:
         self.artifacts_dir = artifacts_dir  # project folder of the artifacts: outside the repository, the stages write to it
         self.cfg = cfg or {}
         self.block = card_ready.sdlc_block(self.cfg, company)
+        self.worktree_block = card_ready.company_block(self.cfg, company, "worktree")  # inherited by sdlc.worktree: null
         self.tool = (tool or agent_driver.default_tool(self.cfg)).lower()
         self.tool_forced = bool(tool)  # --tool on the command line wins over agents.roles for every stage
         self.language = language
@@ -1120,7 +1123,15 @@ class Orchestrator:
         return self._finish(result, sr.DONE, stage=None)
 
     def plan(self, start=None):
-        return self._session("plan", lambda: self.run_segment("plan", start))
+        def work():
+            # with worktrees the planning reads the code in the card's own folder, on a fresh base, never in whatever
+            # branch the main checkout happens to be on; without them the repository is only switched for the development
+            if getattr(self.branch, "worktree", False):
+                code = self._enter_branch("plan")
+                if code is not None:
+                    return code
+            return self.run_segment("plan", start)
+        return self._session("plan", work)
 
     def _enter_branch(self, command):
         """The card's branch, before any stage that writes code: None to go on, or the exit code of the failure.
@@ -1559,21 +1570,26 @@ def record_thread(ctx, env=None):
 
 
 def make_branch(ctx):
-    """The card's branch: in a worktree of its own (sdlc.worktree.enabled, returns its folder) or the repository itself
-    put on it (returns None)."""
+    """The card's branch: in a worktree of its own (worktrees on - open_pr.worktree_settings -, returns its folder) or
+    the repository itself put on it (returns None). `branch.worktree` tells the planning to run in that folder too."""
+    on = open_pr.worktree_on(ctx.block, ctx.worktree_block)
+
     def branch():
-        if open_pr.worktree_on(ctx.block):
-            _, path, _ = open_pr.ensure_worktree(ctx.repo_root, ctx.block, ctx.key)
+        if on:
+            _, path, _ = open_pr.ensure_worktree(ctx.repo_root, ctx.block, ctx.key, ctx.worktree_block)
             return path
         open_pr.ensure_branch(ctx.repo_root, ctx.block, ctx.key)
         return None
+    branch.worktree = on
     return branch
 
 
 def make_cleanup(ctx):
     """After `close`: the card's worktree is removed when it has nothing uncommitted. NONE without worktrees."""
     def cleanup():
-        return open_pr.remove_worktree(ctx.repo_root, ctx.block, ctx.key) if open_pr.worktree_on(ctx.block) else "NONE"
+        if not open_pr.worktree_on(ctx.block, ctx.worktree_block):
+            return "NONE"
+        return open_pr.remove_worktree(ctx.repo_root, ctx.block, ctx.key, ctx.worktree_block)
     return cleanup
 
 

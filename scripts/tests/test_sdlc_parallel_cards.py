@@ -58,7 +58,21 @@ class WorktreeSettingsTest(unittest.TestCase):
         self.assertFalse(open_pr.worktree_on({"worktree": {"enabled": None}}))
         self.assertFalse(open_pr.worktree_on({"worktree": "yes"}))
         self.assertTrue(open_pr.worktree_on({"worktree": True}))
-        self.assertEqual(open_pr.worktree_settings({"worktree": {"enabled": True, "dir": " wt "}}), {"enabled": True, "dir": "wt"})
+        self.assertEqual(open_pr.worktree_settings({"worktree": {"enabled": True, "dir": " wt "}}),
+                         {"enabled": True, "dir": "wt", "copy": [], "setup": None})
+
+    def test_null_inherits_the_company_worktree_on_by_default_and_off_under_ci(self):
+        self.assertTrue(open_pr.worktree_on({}, {}, env={}))
+        self.assertTrue(open_pr.worktree_on({"worktree": {"enabled": None}}, {"enabled": None}, env={}))
+        self.assertFalse(open_pr.worktree_on({}, {"enabled": False}, env={}))
+        self.assertFalse(open_pr.worktree_on({}, {}, env={"CI": "true"}))
+        self.assertFalse(open_pr.worktree_on({}, {}, env={"GITHUB_ACTIONS": "true"}))
+        self.assertTrue(open_pr.worktree_on({}, {}, env={"CI": "false"}))
+        self.assertTrue(open_pr.worktree_on({"worktree": True}, {"enabled": False}, env={"CI": "1"}))  # the card's own word wins
+        self.assertFalse(open_pr.worktree_on({"worktree": False}, {}, env={}))
+        cfg = open_pr.worktree_settings({}, {"dir": "../trees", "copy": [".env"], "setup": "npm ci"}, env={})
+        self.assertEqual(cfg, {"enabled": True, "dir": "../trees", "copy": [".env"], "setup": "npm ci"})
+        self.assertEqual(open_pr.worktree_settings({"worktree": {"dir": "cards"}}, {"dir": "../trees"}, env={})["dir"], "cards")
 
 
 class WorktreeTest(RepoCase):
@@ -124,6 +138,33 @@ class WorktreeTest(RepoCase):
         self.assertEqual(open_pr.remove_worktree(short_repo, self.block, "NN-1"), "REMOVED")
         self.assertFalse(os.path.exists(path))
 
+    def test_new_worktree_is_prepared_with_the_companys_copy_and_setup(self):
+        write(os.path.join(self.repo, ".env.local"), "PORT=3000\n")
+        setup = f'"{sys.executable}" -c "open(\'ready.txt\', \'w\').write(\'ok\')"'
+        _, path, _ = open_pr.ensure_worktree(self.repo, self.block, "NN-1", {"copy": [".env.local"], "setup": setup},
+                                             log=lambda *_: None)
+        self.assertTrue(os.path.isfile(os.path.join(path, ".env.local")))
+        self.assertTrue(os.path.isfile(os.path.join(path, "ready.txt")))
+
+    def test_a_branch_without_commits_of_its_own_catches_up_with_the_base(self):
+        _, path, _ = open_pr.ensure_worktree(self.repo, self.block, "NN-1", log=lambda *_: None)
+        write(os.path.join(self.repo, "b.txt"), "base moved\n")  # the base moves while the card waits for approval
+        git(self.repo, "add", "-A")
+        git(self.repo, "commit", "--quiet", "-m", "chore: base")
+        git(self.repo, "push", "--quiet", "origin", "main")
+        self.assertEqual(open_pr.ensure_worktree(self.repo, self.block, "NN-1", log=lambda *_: None)[0], "EXISTING")
+        self.assertEqual(git(path, "rev-parse", "HEAD"), git(self.repo, "rev-parse", "origin/main"))
+        write(os.path.join(path, "c.txt"), "card\n")  # once the card has commits of its own, its branch is never moved
+        git(path, "add", "-A")
+        git(path, "commit", "--quiet", "-m", "feat: card")
+        mine = git(path, "rev-parse", "HEAD")
+        write(os.path.join(self.repo, "d.txt"), "base again\n")
+        git(self.repo, "add", "-A")
+        git(self.repo, "commit", "--quiet", "-m", "chore: base again")
+        git(self.repo, "push", "--quiet", "origin", "main")
+        open_pr.ensure_worktree(self.repo, self.block, "NN-1", log=lambda *_: None)
+        self.assertEqual(git(path, "rev-parse", "HEAD"), mine)
+
     def test_remove_only_when_clean(self):
         self.assertEqual(open_pr.remove_worktree(self.repo, self.block, "NN-1"), "NONE")
         _, path, _ = open_pr.ensure_worktree(self.repo, self.block, "NN-1")
@@ -179,6 +220,14 @@ class OrchestratorWorktreeTest(unittest.TestCase):
         self.assertEqual(orch.close(), 0)
         self.assertEqual(self.cleanups, [True])
         self.assertIn("worktree_removed", [e["event"] for e in sr.read_jsonl(self.dir, sr.EVENTS_FILE)])
+
+    def test_with_worktrees_the_planning_also_runs_in_the_cards_worktree(self):
+        orch = self.make({"review": [review()]})
+        orch.branch.worktree = True
+        orch.plan()
+        self.assertTrue(self.roots)
+        self.assertTrue(all(root == os.path.abspath(self.tree) for _, root in self.roots))
+        self.assertEqual(len(self.branches), 1)
 
     def test_a_branch_failure_stops_the_review(self):
         orch = self.make({"review": [review()]})
