@@ -14,6 +14,12 @@ server: what comes back is written to a file the stage reads, marked as untruste
            of the card (its title and the outcome of each stage, from the diary). Pages, not transcripts: nothing of a
            tool's session goes to the server.
 
+Before a query or a publish, a LOCAL server that does not answer is started - or created, the first time - by
+`memory_server.py up` (ensure_up): a stopped container, or one never created, no longer leaves a feature without memory
+(Docker itself must be running - Jarvis never opens Docker Desktop). Once per company at a time (a lock next to its
+memory file), only with the token already known, never for a remote server; `local.auto_up: false` in the company's
+file turns it off.
+
 Neither command ever fails a stage: memory off, server down, a bad answer - the result line says so (`result=OFF`,
 `result=UNAVAILABLE`) and the exit code is 0. A stage without memory works as it always did.
 
@@ -304,6 +310,77 @@ def publish(cfg, paths, task, client=None):
 
 
 # --------------------------------------------------------------------------- #
+# A local server that does not answer is started
+# --------------------------------------------------------------------------- #
+
+UP_LOCK_TIMEOUT_S = 120     # another feature of the company is starting the server: wait for it, then check again
+UP_LOCK_STALE_S = 900       # longer than a first `docker run` that pulls the image
+
+
+def _up_lock(cfg):
+    import contextlib
+    import file_lock
+    path = cfg.get("path")
+    if not path:
+        return contextlib.nullcontext()
+    return file_lock.locked(path + ".up", timeout=UP_LOCK_TIMEOUT_S, stale=UP_LOCK_STALE_S)
+
+
+def _ports_of_others(cfg):
+    """Ports of the other companies' local servers - only needed when this one has no port yet."""
+    if cfg["local"].get("port"):
+        return ()
+    import memory_server
+    return memory_server._other_ports(cfg["company"])
+
+
+def _reread_port(cfg):
+    """A port another feature wrote to the file while this one waited for the lock (the first `up` of the company)."""
+    if cfg["local"].get("port") or not cfg.get("path"):
+        return
+    try:
+        port = (mc.load(cfg["path"]).get("local") or {}).get("port")
+    except (OSError, ValueError, mc.MemoryConfigError):
+        return
+    if port:
+        cfg["local"]["port"] = port
+        cfg["url"] = f"http://127.0.0.1:{port}"
+
+
+def ensure_up(cfg, start=None, healthy=None, other_ports=_ports_of_others, lock=_up_lock):
+    """Before a query or a publish: a LOCAL server that does not answer is started - or created, the first time - once,
+    by memory_server.up. Under a lock next to the company's memory file, so two features of one company that start at
+    the same moment run one `docker run`, and the second finds the server up.
+
+    Only with the token already known (the file's or the variable's): `up` never generates and prints one in the middle
+    of a stage. Remote servers and `local.auto_up: false` are left as they are.
+    Returns (state, detail): UP (answering), STARTED, FAILED (detail = why), SKIPPED (nothing to try)."""
+    import memory_server
+    healthy = healthy or memory_server.healthy
+    if cfg.get("mode") != "local" or not (cfg.get("local") or {}).get("auto_up", True):
+        return "SKIPPED", None
+    if cfg.get("url") and healthy(cfg["url"]):
+        return "UP", None
+    if not cfg.get("token"):
+        return "FAILED", f"no token to start the local server with (the file's `token` or {cfg.get('token_env')})"
+    start = start or memory_server.up
+    lines = []
+    try:
+        with lock(cfg):
+            _reread_port(cfg)
+            if cfg.get("url") and healthy(cfg["url"]):      # another feature started it while this one waited
+                return "UP", None
+            code = start(cfg, other_ports(cfg), out=lines.append)
+    except Exception as e:  # noqa: BLE001 - lock timeout, Docker missing, a bad answer: the stage goes on without memory
+        return "FAILED", str(e)[:300]
+    if code == 0:
+        return "STARTED", lines[-1] if lines else None
+    if cfg.get("url") and healthy(cfg["url"]):   # the other feature won the race (`docker run` of a name in use)
+        return "UP", None
+    return "FAILED", lines[-1] if lines else "the local server did not start"
+
+
+# --------------------------------------------------------------------------- #
 # CLI
 # --------------------------------------------------------------------------- #
 
@@ -320,7 +397,7 @@ def settings_for(company_id):
         return None, str(e)
     if cfg is None:
         return None, reason
-    if not cfg.get("url"):
+    if not cfg.get("url") and not (cfg["mode"] == "local" and cfg["local"].get("auto_up", True)):
         return None, "the server has no URL yet (local: run `memory_server.py up`)"
     if not cfg.get("token"):
         return None, f"no token (the file's `token` or {cfg['token_env']})"
@@ -361,6 +438,14 @@ def main(argv=None):
             print("result=OFF")
             return 0
         paths = jp.from_args(args, "memory_bridge")
+        state, detail = ensure_up(cfg)
+        if state == "STARTED":
+            print(f"memory_bridge: the local server was not answering - started it ({detail})")
+        elif state == "FAILED":
+            print(f"memory_bridge: the local server is not answering and could not be started: {detail} - "
+                  "going on without the memory")
+            print("result=UNAVAILABLE")
+            return 0
         if args.cmd == "query":
             path, count = query(cfg, paths.task(args.task), args.stage, args.text, paths.project)
             print(path)

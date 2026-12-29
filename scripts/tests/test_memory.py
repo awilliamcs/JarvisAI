@@ -91,7 +91,9 @@ class FakeDocker:
         return 0, "", ""
 
 
-class TestMemoryServer(unittest.TestCase):
+class DockerCase(unittest.TestCase):
+    """A company's local memory file, with Docker and /healthz simulated."""
+
     def setUp(self):
         self.tmp = tempfile.TemporaryDirectory()
         self.addCleanup(self.tmp.cleanup)
@@ -110,6 +112,8 @@ class TestMemoryServer(unittest.TestCase):
         data.update(over)
         return mc.resolve("acme", data, self.path, {})
 
+
+class TestMemoryServer(DockerCase):
     def test_up_creates_the_container_with_a_free_port_and_a_token_by_name(self):
         out = []
         rc = memory_server.up(self.settings(), others_ports={49380}, out=out.append, sleep=lambda s: None,
@@ -155,6 +159,127 @@ class TestMemoryServer(unittest.TestCase):
         self.assertEqual(memory_server.up(cfg, out=lambda *_: None), 0)
         self.assertEqual(self.docker.calls, [])
         self.assertEqual(memory_server.backup(cfg, self.tmp.name, out=lambda *_: None), 0)
+
+
+class TestEnsureUp(DockerCase):
+    """memory_bridge.ensure_up: a local server that does not answer is started before a query or a publish."""
+
+    def ensure(self, cfg, **kw):
+        return memory_bridge.ensure_up(cfg, other_ports=lambda c: (), **kw)
+
+    def test_a_stopped_container_is_started_once(self):
+        self.docker.state = "exited"
+        cfg = self.settings(token=TOKEN, local={"port": 49390})
+        state, detail = self.ensure(cfg)
+        self.assertEqual(state, "STARTED", detail)
+        self.assertIn(["start", "jarvis-memory-acme"], self.docker.calls)
+        calls = len(self.docker.calls)
+        self.assertEqual(self.ensure(cfg), ("UP", None))
+        self.assertEqual(len(self.docker.calls), calls)  # answering: nothing more to do
+        self.assertFalse(os.path.exists(self.path + ".up.lock"))
+
+    def test_the_first_time_it_is_created_with_the_known_token_and_never_prints_it(self):
+        cfg = mc.resolve("acme", mc.load(self.path), self.path, {"JARVIS_MEMORY_TOKEN_ACME": TOKEN})
+        self.assertIsNone(cfg["url"])
+        state, detail = self.ensure(cfg)
+        self.assertEqual(state, "STARTED", detail)
+        run = next(c for c in self.docker.calls if c[0] == "run")
+        self.assertNotIn(TOKEN, " ".join(run) + str(detail))
+        self.assertEqual(self.docker.envs[self.docker.calls.index(run)]["AI_MEMORY_AUTH_TOKEN"], TOKEN)
+        self.assertEqual(mc.load(self.path)["local"]["port"], mc.BASE_PORT)
+        self.assertNotIn("token", mc.load(self.path))
+        self.assertEqual(cfg["url"], f"http://127.0.0.1:{mc.BASE_PORT}")
+
+    def test_without_a_token_remote_or_turned_off_nothing_is_tried(self):
+        self.docker.state = "exited"
+        state, detail = self.ensure(self.settings(local={"port": 49390}))
+        self.assertEqual(state, "FAILED")
+        self.assertIn("JARVIS_MEMORY_TOKEN_ACME", detail)
+        remote = mc.resolve("acme", {"mode": "remote", "url": "https://m.acme.example", "token": TOKEN}, self.path, {})
+        self.assertEqual(self.ensure(remote), ("SKIPPED", None))
+        off = self.settings(token=TOKEN, local={"port": 49390, "auto_up": False})
+        self.assertEqual(self.ensure(off), ("SKIPPED", None))
+        self.assertEqual(self.docker.calls, [])
+
+    def test_docker_not_running_fails_with_the_reason(self):
+        def no_daemon(argv, env=None, timeout=300):
+            self.docker.calls.append(argv)
+            return (1, "", "Cannot connect to the Docker daemon") if argv[0] == "version" else (1, "", "No such object")
+        memory_server.docker = no_daemon
+        state, detail = self.ensure(self.settings(token=TOKEN, local={"port": 49390}))
+        self.assertEqual(state, "FAILED")
+        self.assertIn("Docker is not available", detail)
+
+    def test_the_server_another_feature_started_while_this_one_waited(self):
+        cfg = self.settings(token=TOKEN)                 # resolved before the other feature's `up` wrote the port
+        write_json(self.path, {"mode": "local", "local": {"port": 49391}})
+        self.docker.state = "running"
+        started = []
+        state, _ = self.ensure(cfg, start=lambda *a, **k: started.append(1) or 0)
+        self.assertEqual((state, started, cfg["url"]), ("UP", [], "http://127.0.0.1:49391"))
+        # `docker run` lost the race for the name, but the server answers: up
+        cfg = self.settings(token=TOKEN, local={"port": 49391})
+        self.docker.state = None
+
+        def lost(c, ports, out):
+            self.docker.state = "running"
+            return 1
+        self.assertEqual(self.ensure(cfg, start=lost), ("UP", None))
+
+    def test_a_lock_held_too_long_fails_without_starting(self):
+        import contextlib
+        import file_lock
+
+        @contextlib.contextmanager
+        def busy(cfg):
+            raise file_lock.LockTimeout("held by another run")
+            yield
+        cfg = self.settings(token=TOKEN, local={"port": 49390})
+        self.assertEqual(self.ensure(cfg, lock=busy), ("FAILED", "held by another run"))
+        self.assertEqual(self.docker.calls, [])
+
+    def test_auto_up_must_be_a_boolean(self):
+        errors, _ = mc.validate({"mode": "local", "local": {"auto_up": "yes"}})
+        self.assertIn("`local.auto_up` must be true or false", errors)
+        self.assertTrue(mc.resolve("acme", {}, None, {})["local"]["auto_up"])
+
+
+class TestBridgeCliStartsTheServer(unittest.TestCase):
+    def setUp(self):
+        self.tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(self.tmp.cleanup)
+        cfg = mc.resolve("acme", {"mode": "local", "token": TOKEN, "local": {"port": 49390}}, None, {})
+        saved = (memory_bridge.settings_for, memory_bridge.ensure_up, memory_bridge.query, memory_bridge.jp.from_args)
+        self.addCleanup(lambda: setattr_all(saved))
+        memory_bridge.settings_for = lambda company: (cfg, None)
+        memory_bridge.jp.from_args = lambda args, prog: type("P", (), {"task": lambda s, t: self.tmp.name, "project": "loja"})()
+        self.queries = []
+        memory_bridge.query = lambda *a, **k: self.queries.append(a) or (os.path.join(self.tmp.name, "plan.md"), 1)
+
+    def run_query(self):
+        buf = io.StringIO()
+        with redirect_stdout(buf):
+            code = memory_bridge.main(["query", "NN-1", "--stage", "plan", "--for", "x", "--company", "acme"])
+        return code, buf.getvalue()
+
+    def test_a_server_that_cannot_start_is_unavailable_and_never_queried(self):
+        memory_bridge.ensure_up = lambda cfg: ("FAILED", "Docker is not available")
+        code, out = self.run_query()
+        self.assertEqual(code, 0)
+        self.assertIn("could not be started: Docker is not available", out)
+        self.assertTrue(out.rstrip().endswith("result=UNAVAILABLE"))
+        self.assertEqual(self.queries, [])
+
+    def test_a_started_server_is_said_and_queried(self):
+        memory_bridge.ensure_up = lambda cfg: ("STARTED", "acme: up at http://127.0.0.1:49390")
+        code, out = self.run_query()
+        self.assertIn("started it (acme: up at", out)
+        self.assertIn("result=FOUND hits=1", out)
+        self.assertEqual(len(self.queries), 1)
+
+
+def setattr_all(saved):
+    memory_bridge.settings_for, memory_bridge.ensure_up, memory_bridge.query, memory_bridge.jp.from_args = saved
 
 
 class FakeResponse:
@@ -269,7 +394,7 @@ class TestSdlcWithMemory(unittest.TestCase):
         self.dir = os.path.join(self.tmp.name, "Plan", "NN-1", "sdlc")
         self.searches, self.writes = [], []
 
-    def make(self, memory=True, fail=False):
+    def make(self, memory=True, fail=False, up=None):
         ctx = sdlc_run.Context("NN-1", "acme", self.tmp.name, self.dir, cfg=config(), tool="claude")
         ctx.artifacts_dir = self.tmp.name
         if memory:
@@ -289,7 +414,26 @@ class TestSdlcWithMemory(unittest.TestCase):
             return ["decisions/jarvis-x.md"]
         self.tool = FakeTool()
         return sdlc_run.Orchestrator(ctx, agent=self.tool, gate=FakeGates(), acceptance=lambda c: False,
-                                     jira=lambda *a, **k: None, out=lambda *_: None, memory_search=search, memory_write=write)
+                                     jira=lambda *a, **k: None, out=lambda *_: None, memory_search=search, memory_write=write,
+                                     memory_up=up)
+
+    def events(self):
+        with open(os.path.join(self.dir, "events.jsonl"), encoding="utf-8") as f:
+            return [json.loads(l) for l in f]
+
+    def test_a_local_server_that_cannot_start_skips_the_query_and_the_card_goes_on(self):
+        orch = self.make(up=lambda settings: ("FAILED", "Docker is not available"))
+        self.assertEqual(orch.plan(), 11)
+        self.assertEqual(self.searches, [])
+        errors = [e.get("error") for e in self.events() if e.get("event") == "memory_query"]
+        self.assertEqual(errors, ["server not started: Docker is not available"] * 3)
+
+    def test_a_started_server_is_an_event_and_the_query_runs(self):
+        orch = self.make(up=lambda settings: ("STARTED", "acme: up at http://127.0.0.1:49390"))
+        self.assertEqual(orch.plan(), 11)
+        self.assertEqual(self.searches, ["constitution", "specify", "plan"])
+        self.assertEqual([e["stage"] for e in self.events() if e.get("event") == "memory_up"],
+                         ["constitution", "specify", "plan"])
 
     def test_planning_stages_query_and_the_end_publishes(self):
         orch = self.make()
