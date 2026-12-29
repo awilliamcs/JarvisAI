@@ -75,7 +75,7 @@ conta do Jira, o seu app do Slack, os seus repositórios e os seus segredos.
 | 5 | O repositório de código, com permissão para adicionar workflows, variáveis e segredos | Admin do repositório |
 | 6 | Um repositório **privado** vazio para os artefatos | Admin do repositório |
 | 7 | Um token do GitHub (GitHub App ou fine-grained) para o pull request e o repositório de artefatos | Admin do repositório |
-| 8 | Credenciais da ferramenta de LLM: tokens de assinatura das contas de desenvolvimento da empresa e, opcionalmente, uma chave de API | Quem gerencia as contas |
+| 8 | Credenciais dos provedores de LLM, por prioridade: no máximo uma assinatura e uma chave de API por provedor (Claude, Codex, Gemini, DeepSeek...) | Quem gerencia as contas |
 | 9 | Um host com HTTPS para a ponte do Slack (e para o painel, se usado) | Infraestrutura |
 | 10 | O repositório do Jarvis IA acessível pelo runner | Admin do repositório |
 
@@ -129,8 +129,7 @@ Crie um repositório privado vazio (por exemplo `acme-org/acme-jarvis-artifacts`
 ```
 
 Cada job clona esse repositório no início e envia no fim. Sem ele, um card planejado num job não pode ser desenvolvido
-no seguinte, porque os runners não guardam nada. Os locks dos tokens de LLM também ficam lá, como refs do git
-(`refs/jarvis-sdlc/*`). As especificações da empresa estão nesse repositório: mantenha-o privado e dê escrita só ao
+no seguinte, porque os runners não guardam nada. As especificações da empresa estão nesse repositório: mantenha-o privado e dê escrita só ao
 token do passo 5.
 
 <p align="right"><a href="#top">↑ topo</a></p>
@@ -223,8 +222,8 @@ Faça o commit dos quatro arquivos gravados em `.github/workflows/` na branch pa
 | --- | --- |
 | `JARVIS_COMPANY` | `acme` |
 | `JARVIS_REPO` | `dono/nome` do repositório do Jarvis IA |
-| `JARVIS_CONFIG_JSON` | O arquivo de uso como texto, **sem nenhum segredo**: mantenha `token`, `api_key`, `credentials` como `null` |
-| `JARVIS_TOOL` | `claude` (padrão), `codex` ou `copilot` |
+| `JARVIS_CONFIG_JSON` | O arquivo de uso como texto, **sem nenhum segredo**: mantenha `token`, `api_key`, `subscription` como `null`. A `agents.order` dá a prioridade dos provedores ([sdlc.md](sdlc.md#ferramentas-e-provedores-de-llm)) |
+| `JARVIS_TOOL` | Opcional: provedor colocado em primeiro na ordem (padrão: `agents.default`, senão o primeiro da `agents.order`, senão `claude`) |
 | `JARVIS_REF`, `JARVIS_RUNNER`, `JARVIS_TOOL_INSTALL`, `JARVIS_BRANCH_PREFIX`, `JARVIS_CLOSE_ON_MERGE` | Opcionais - veja [setups/github/README.pt-BR.md](../../setups/github/README.pt-BR.md) |
 
 O `JARVIS_CONFIG_JSON` precisa, para a empresa, de: `jira.base_url`, `jira.email` e o bloco `sdlc` do passo 4. Os
@@ -242,16 +241,17 @@ fechar uma issue do mesmo repositório; uma issue de outro repositório precisa 
 | `JARVIS_JIRA_TOKEN` | API token da conta de serviço do Jira (passo 1); dispensável quando os cards são issues do GitHub |
 | `JARVIS_SLACK_TOKEN` | Token do bot do app do Slack (passo 3) |
 | `JARVIS_PR_TOKEN` | Token do pull request e do repositório de artefatos |
-| `JARVIS_AGENT_CREDENTIALS` | Tokens de assinatura da ferramenta de LLM, um por linha ou uma lista JSON |
-| `JARVIS_AGENT_API_KEY` | Chave de API da ferramenta de LLM - opcional, usada só quando todos os tokens estão no limite |
+| `JARVIS_AGENT_KEYS` | Credenciais dos provedores de LLM, um objeto JSON: `{"claude": {"subscription": "...", "api_key": "..."}, "codex": {"api_key": "..."}, "deepseek": {"api_key": "..."}}`. No máximo uma assinatura e uma chave de API por provedor; as chaves de API só são usadas quando todas as assinaturas estão no limite |
 | `JARVIS_REPO_TOKEN` | Só quando o repositório do Jarvis IA é privado |
 | `JARVIS_DASHBOARD_TOKEN` | Só com o painel central (passo 8) |
 | `JARVIS_TEST_SECRETS` | Só com testes de aceitação: um objeto JSON `{"<NOME>": "<valor>"}` com os segredos que o arquivo de testes da empresa nomeia. O arquivo de testes viaja no repositório de artefatos (um `tests.file` relativo é procurado lá no runner) |
 | `JARVIS_MEMORY_TOKEN` | Só com ai-memory em modo remoto ([memory.md](memory.md)): o token do servidor da empresa |
 
-No Claude Code, cada token de assinatura é criado com `claude setup-token`, logado como uma das contas de
-desenvolvimento da empresa. No Copilot os tokens são personal access tokens fine-grained com a permissão "Copilot
-Requests"; no Codex só a chave de API é suportada. Detalhes por ferramenta:
+No Claude Code, o token de assinatura é criado com `claude setup-token`, logado como a conta da empresa. No Copilot é um
+personal access token fine-grained com a permissão "Copilot Requests". Codex (ChatGPT), Gemini e DeepSeek rodam num
+runner só com chave de API: as assinaturas do Codex e do Gemini são um login guardado na máquina, e o DeepSeek não tem
+assinatura. Para execuções sem supervisão os provedores recomendam chaves de API ou contas de serviço - confira os termos
+de cada assinatura antes de usá-la num runner. Detalhes por ferramenta:
 [setups/github/README.pt-BR.md](../../setups/github/README.pt-BR.md).
 
 **Proteção de branch.** Proteja a branch padrão (pull request obrigatório, pelo menos uma revisão humana). O fluxo
@@ -321,7 +321,7 @@ e crie o segredo `JARVIS_DASHBOARD_TOKEN`.
 | 7 | Pessoa | Revisa e faz o merge do pull request | - |
 | 8 | Pipeline ou pessoa | Roda o `jarvis-sdlc-close` depois da publicação | Card → concluído; mensagem de encerramento na thread |
 
-Uma parada no meio (pergunta depois da aprovação, achado bloqueante, nenhuma credencial disponível) é sempre
+Uma parada no meio (pergunta depois da aprovação, achado bloqueante, todas as assinaturas e chaves no limite) é sempre
 informada na thread, e o card vai para o status `blocked` quando o fluxo precisa de uma pessoa.
 
 <p align="right"><a href="#top">↑ topo</a></p>
@@ -335,8 +335,8 @@ informada na thread, e o card vai para o status `blocked` quando o fluxo precisa
 | Signing secret do Slack | - | - | `SLACK_SIGNING_SECRET` |
 | Token do GitHub do pull request / artefatos | `JARVIS_GITHUB_TOKEN_<ID>` | `JARVIS_PR_TOKEN` | - |
 | Token de dispatch do GitHub | - | - | `GITHUB_DISPATCH_TOKEN` |
-| Tokens de assinatura da LLM | o login da própria ferramenta | `JARVIS_AGENT_CREDENTIALS` | - |
-| Chave de API da LLM | `JARVIS_AGENT_<FERRAMENTA>_API_KEY` | `JARVIS_AGENT_API_KEY` | - |
+| Assinatura de LLM de um provedor | o login da própria ferramenta, ou `JARVIS_AGENT_<PROVEDOR>_SUBSCRIPTION` | `JARVIS_AGENT_KEYS` | - |
+| Chave de API de LLM de um provedor | `JARVIS_AGENT_<PROVEDOR>_API_KEY` | `JARVIS_AGENT_KEYS` | - |
 | Token do painel | `JARVIS_DASHBOARD_TOKEN` | `JARVIS_DASHBOARD_TOKEN` | - |
 | Token do ai-memory | `JARVIS_MEMORY_TOKEN_<ID>` | `JARVIS_MEMORY_TOKEN` | - |
 
@@ -352,7 +352,8 @@ informada na thread, e o card vai para o status `blocked` quando o fluxo precisa
 | A ponte responde "somente um aprovador pode dar o OK" | O id de usuário do Slack não está em `approvers` do `bridge.json` | Acrescente o id |
 | O Slack mostra "Your URL didn't respond" | A ponte não está acessível, ou o signing secret está errado | `GET /healthz`; confira `SLACK_SIGNING_SECRET` |
 | O job termina com `stop=artifacts-sync` | O token não lê ou não grava no repositório de artefatos | `JARVIS_PR_TOKEN` com Contents leitura/escrita nele |
-| `limit=true`, código de saída 12 | Todas as credenciais de LLM estão em uso ou no limite | Nada: o `jarvis-sdlc-retry` retoma o card (duas vezes por hora). Acrescente tokens se for frequente |
+| `limit=true`, código de saída 12 | Todas as assinaturas e chaves de API da `agents.order` atingiram o limite de uso | Nada: o `jarvis-sdlc-retry` retoma o card (duas vezes por hora). Se for frequente, acrescente uma chave de API ou outro provedor à ordem |
+| O card para com `agents.tools.<id>.credentials ... is no longer read` | Uma configuração anterior à 2.12, com lista de tokens | Mova um token para `agents.tools.<id>.subscription` e remova `credentials` (uma conta por provedor) |
 | Pull request aberto, mas os checks dele não rodam | Foi aberto com o token do próprio job | Defina `JARVIS_PR_TOKEN` |
 | O card não muda de status | Nome do status diferente do quadro, ou transição não permitida a partir do status atual | `jira_client.py ... transitions <CHAVE>` |
 | A issue do GitHub continua com a label ou não é fechada | O token não tem Issues escrita no repositório das issues (403), ou as issues estão num repositório diferente do workflow | `JARVIS_PR_TOKEN` com Issues leitura/escrita nele; `github_issues_client.py --company <id> get <CHAVE>` mostra o erro |

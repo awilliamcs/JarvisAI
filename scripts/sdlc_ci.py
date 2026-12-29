@@ -27,7 +27,9 @@ handed to the scripts under the company's own names:
   JIRA_TOKEN            -> JIRA_API_TOKEN_<ID>
   SLACK_TOKEN           -> JARVIS_SLACK_TOKEN_<ID>         SLACK_WEBHOOK -> JARVIS_SLACK_WEBHOOK_<ID>
   PR_TOKEN              -> JARVIS_GITHUB_TOKEN_<ID>
-  AGENT_CREDENTIALS     -> JARVIS_AGENT_<TOOL>_CREDENTIALS  AGENT_API_KEY -> JARVIS_AGENT_<TOOL>_API_KEY
+  AGENT_KEYS            -> JARVIS_AGENT_<PROVIDER>_SUBSCRIPTION / JARVIS_AGENT_<PROVIDER>_API_KEY: a JSON object
+                        {"<provider>": {"subscription": "...", "api_key": "..."}} - at most one of each per provider
+                        (agent_pool.py: the subscriptions by priority first, then the API keys)
   MEMORY_TOKEN          -> JARVIS_MEMORY_TOKEN_<ID>   token of the company's ai-memory server (remote mode)
   JARVIS_DASHBOARD_TOKEN  token of the central dashboard, when `dashboard.url` is configured (used as it is)
   TEST_SECRETS          -> JARVIS_TEST_<ID>_<NAME>, one variable per entry: a JSON object {"<NAME>": "<value>"} with the
@@ -36,7 +38,8 @@ handed to the scripts under the company's own names:
 A relative `tests.file` of a company is looked up, on the runner, inside that company's artifacts directory: the tests
 file travels in the artifacts repository, next to the specs. The same holds for a relative `memory.file`.
 
-Outcome for the job: the stops that are part of the flow (a question, waiting for approval, no credential left) end
+Outcome for the job: the stops that are part of the flow (a question, waiting for approval, no subscription nor API key
+left) end
 the job green - they are states of the card, not failures of the pipeline. Only FAILED and a configuration error
 end it red. The status goes to $GITHUB_OUTPUT (`status`, `exit`) and to the job summary.
 
@@ -61,8 +64,9 @@ GREEN = (0, 10, 11, 12)   # DONE, NEEDS_INPUT, AWAITING_APPROVAL, LIMIT
 STATUS = {0: "DONE", 10: "NEEDS_INPUT", 11: "AWAITING_APPROVAL", 12: "LIMIT", 1: "FAILED", 2: "CONFIG"}
 SECRETS = (("JIRA_TOKEN", "JIRA_API_TOKEN_{id}"), ("SLACK_TOKEN", "JARVIS_SLACK_TOKEN_{id}"),
            ("SLACK_WEBHOOK", "JARVIS_SLACK_WEBHOOK_{id}"), ("PR_TOKEN", "JARVIS_GITHUB_TOKEN_{id}"),
-           ("AGENT_CREDENTIALS", "JARVIS_AGENT_{tool}_CREDENTIALS"), ("AGENT_API_KEY", "JARVIS_AGENT_{tool}_API_KEY"),
            ("MEMORY_TOKEN", "JARVIS_MEMORY_TOKEN_{id}"))
+PROVIDER_RE = re.compile(r"^[a-z][a-z0-9_-]{0,31}$")
+AGENT_KINDS = ("subscription", "api_key")
 
 
 class CiError(Exception):
@@ -106,7 +110,40 @@ def map_secrets(env, company, tool):
         name = target.format(id=_upper(company), tool=_upper(tool or "claude"))
         if value and not env.get(name):
             env[name] = value
+    map_agent_keys(env)
     return env
+
+
+def map_agent_keys(env):
+    """AGENT_KEYS (a JSON object provider -> {subscription, api_key}) becomes JARVIS_AGENT_<PROVIDER>_SUBSCRIPTION and
+    JARVIS_AGENT_<PROVIDER>_API_KEY, in `env`. Returns the names set - never a value. Not valid JSON -> CiError."""
+    raw = str(env.get("AGENT_KEYS") or "").strip()
+    if not raw:
+        return []
+    try:
+        data = json.loads(raw)
+    except json.JSONDecodeError:
+        raise CiError("AGENT_KEYS is not valid JSON (expected {\"<provider>\": {\"subscription\": \"...\", \"api_key\": \"...\"}})")
+    if not isinstance(data, dict):
+        raise CiError("AGENT_KEYS must be a JSON object {\"<provider>\": {\"subscription\": \"...\", \"api_key\": \"...\"}}")
+    import agent_pool
+    names = []
+    for provider, entry in data.items():
+        provider = str(provider).strip().lower()
+        if not PROVIDER_RE.match(provider) or not isinstance(entry, dict) or set(entry) - set(AGENT_KINDS):
+            raise CiError("AGENT_KEYS: each provider (claude, codex, gemini...) takes only \"subscription\" and \"api_key\", "
+                          "one of each - accounts of the same provider are not switched")
+        for kind in AGENT_KINDS:
+            value = entry.get(kind)
+            if value is None or value == "":
+                continue
+            if not isinstance(value, str):
+                raise CiError(f"AGENT_KEYS: {provider}.{kind} must be one text value, not a list")
+            target = agent_pool.env_name(provider, kind)
+            if not env.get(target):
+                env[target] = value.strip()
+            names.append(target)
+    return names
 
 
 def map_test_secrets(env, company):
@@ -206,7 +243,7 @@ def execute(request, run):
         for key in sdlc_run.pending_limit(plan_dir):
             code = run(argv_for(request, "resume", key))
             steps.append(("resume", key, code))
-            if code == 12:  # still no credential: the next cards would stop the same way
+            if code == 12:  # still at the usage limit: the next cards would stop the same way
                 break
             worst = worst if code in GREEN else code
         return worst, steps

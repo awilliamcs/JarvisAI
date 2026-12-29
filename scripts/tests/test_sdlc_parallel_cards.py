@@ -245,25 +245,32 @@ class IndependentReviewTest(unittest.TestCase):
 
 
 class PoolExcludeTest(unittest.TestCase):
-    def test_the_fallback_never_lands_on_an_excluded_tool(self):
-        cfg = {"agents": {"default": "claude", "order": ["claude", "codex"], "wait_s": 0, "tools": {}}}
-        pool = agent_pool.Pool(cfg, agent_pool.MemoryLocks())
+    def test_the_fallback_never_lands_on_an_excluded_provider(self):
+        cfg = {"agents": {"default": "claude", "order": ["claude", "codex"], "tools": {}}}
+        pool = agent_pool.Pool(cfg, env={})
         seen = []
 
-        def runner(tool, prompt, **kw):
-            seen.append(tool)
-            return {"ok": True, "limit": False, "tool": tool}
+        def runner(provider, prompt, **kw):
+            seen.append(provider)
+            return {"ok": True, "limit": False, "tool": provider}
         run = agent_pool.run_with_pool(pool, "p", first="claude", runner=runner, exclude=["claude"])
-        self.assertEqual((run["tool"], seen), ("codex", ["codex"]))
+        self.assertEqual((run["provider"], seen), ("codex", ["codex"]))
         none = agent_pool.run_with_pool(pool, "p", first="claude", runner=runner, exclude=["claude", "codex"])
         self.assertTrue(none["limit"])
+
+    def test_a_provider_on_the_authors_tool_is_still_another_model(self):
+        cfg = {"agents": {"default": "claude", "order": ["claude", "deepseek"],
+                          "tools": {"deepseek": {"driver": "claude", "api_key": "k", "api_key_env": "ANTHROPIC_AUTH_TOKEN",
+                                                 "env": {"ANTHROPIC_BASE_URL": "https://example.invalid/anthropic"}}}}}
+        lease = agent_pool.Pool(cfg, env={}).acquire("claude", exclude=["claude"])
+        self.assertEqual((lease.provider, lease.driver, lease.kind), ("deepseek", "claude", "api_key"))
 
     def test_run_agent_passes_the_authors_to_the_pool(self):
         with tempfile.TemporaryDirectory() as tmp:
             ctx = sdlc_run.Context("NN-1", "acme", tmp, os.path.join(tmp, "Plan", "NN-1", "sdlc"),
                                    cfg={"agents": {"default": "claude", "order": ["claude", "codex"], "tools": {}}})
-            ctx.pool = agent_pool.Pool(ctx.cfg, agent_pool.MemoryLocks())
-            ctx.tool_override["review"], ctx.exclude_tools["review"] = "claude", ["claude"]
+            ctx.pool = agent_pool.Pool(ctx.cfg, env={})
+            ctx.tool_override["review"], ctx.exclude_tools["review"] = "codex", ["claude"]
             orig = agent_pool.run_with_pool
             calls = []
             agent_pool.run_with_pool = lambda pool, prompt, **kw: calls.append(kw) or {"ok": True}
@@ -271,7 +278,7 @@ class PoolExcludeTest(unittest.TestCase):
                 sdlc_run.run_agent("p", "review", ctx)
             finally:
                 agent_pool.run_with_pool = orig
-        self.assertEqual((calls[0]["first"], calls[0]["exclude"]), ("claude", ["claude"]))
+        self.assertEqual((calls[0]["first"], calls[0]["exclude"]), ("codex", ["claude"]))
 
 
 if __name__ == "__main__":

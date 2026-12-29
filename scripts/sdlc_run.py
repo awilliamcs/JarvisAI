@@ -7,7 +7,8 @@ The card is a Jira card or, for a company with `companies[].tracker = "github"`,
 transitions, comments) happens on the issue: the statuses are labels (`sdlc.github_labels`) and `close` closes it.
 
 The flow is driven HERE, by a state machine, and not by the text of a skill. The LLM tool is called only for the
-work that needs a model, one fresh session per stage, through agent_driver.py (Claude Code, Codex, Copilot...). After
+work that needs a model, one fresh session per stage, through agent_driver.py (Claude Code, Codex, Copilot...) with the
+credential agent_pool.py picks - the subscriptions of the providers by priority, then their API keys. After
 each stage the orchestrator runs the SAME gate scripts of jarvis-dev; a red gate sends the stage back with the gate's
 output, up to `sdlc.attempts` times. Nothing here depends on one tool: the state is in files.
 
@@ -45,9 +46,10 @@ Commands:
   sdlc_run.py review  <KEY> --company <id>                      agent review of the pull request, with fix rounds
   sdlc_run.py close   <KEY> --company <id>                      after the deploy: card to its final status
   sdlc_run.py status  <KEY> --company <id> [--json]
-  sdlc_run.py pending --company <id> [--root <repo>]            cards that stopped for lack of a credential
+  sdlc_run.py pending --company <id> [--root <repo>]            cards that stopped: no subscription nor API key left
 
-Common options: --tool <claude|codex|copilot> (default: agents.default, else claude) · --offline (does not call the
+Common options: --tool <provider> (claude, codex, copilot, antigravity or a provider of agents.tools; it goes first in
+the order. Default: agents.default, else the first of agents.order, else claude) · --offline (does not call the
 tracker: no status transition, no comment; the card is read from --card-file) · --from <stage> (runs again from a stage).
 
 Exit code: 0 DONE · 10 NEEDS_INPUT · 11 AWAITING_APPROVAL · 12 LIMIT · 1 FAILED · 2 usage or configuration.
@@ -137,7 +139,7 @@ class Context:
         self.tool_forced = bool(tool)  # --tool on the command line wins over agents.roles for every stage
         self.language = language
         self.offline = offline
-        self.pool = None  # agent_pool.Pool: credentials switched on busy / limit; None = the machine's own login
+        self.pool = None  # agent_pool.Pool: subscriptions by priority, then API keys; None = the machine's own login
         self.summary = None  # title of the card, for the messages
         self.guardrails = None  # the company's guardrails agent: None | {path, name, exists} (jarvis_company)
         # One run = one command of this script on the card: its stages share the run id (one execution N, one _vN
@@ -687,7 +689,7 @@ class Orchestrator:
             if run.get("usage"):
                 record["usage"] = _add_usage(record.get("usage"), run["usage"])
             if run.get("limit"):
-                record.update(result="WARN", note="the check did not run: no credential available")
+                record.update(result="WARN", note="the check did not run: no subscription nor API key left")
                 break
             data, problems = sr.read_stage(ctx.stage_file)
             problems = problems or sr.check_guardrail(data)
@@ -819,14 +821,16 @@ class Orchestrator:
                 return self._finish(result, sr.FAILED, stop="tool-unavailable", error=str(e))
             entry["reduced"] = sorted(set(entry.get("reduced") or []) | set(run.get("reduced") or []))
             entry["tool"] = run.get("tool") or entry["tool"]
+            if run.get("provider"):
+                entry["provider"] = run["provider"]
             if run.get("credential"):
                 entry["credential"] = run["credential"]
+                entry["credential_kind"] = run.get("credential_kind")
             if run.get("usage"):
                 entry["usage"] = _add_usage(entry.get("usage"), run["usage"])
             if run.get("limit"):
                 close("failed")
-                why = "every credential is in use by another run" if run.get("exhausted") == "busy" else \
-                    "the usage limit was reached and there is no other credential"
+                why = "every subscription and every API key of the providers reached its usage limit"
                 return self._finish(result, sr.FAILED, limit=True, stop="limit", error=f"stage {stage}: {why}")
             data, problems = sr.read_stage(ctx.stage_file)
             if data is None:
@@ -993,22 +997,24 @@ class Orchestrator:
         return block.get("independent_tool") is True
 
     def _reviewer_tool(self, result):
-        """(tool, authors): the review's tool when it must not be one that wrote the card's code. The one asked for the
-        review (agents.roles.review, --tool, the default) when it wrote nothing; else the next of agents.order that has
-        a driver. tool None: every tool at hand wrote code."""
+        """(provider, authors): the review's provider when it must not be one that wrote the card's code. The one asked
+        for the review (agents.roles.review, --tool, the default) when it wrote nothing; else the next of agents.order
+        whose tool has a driver. A provider is the model that writes: deepseek through the claude tool is not claude.
+        provider None: every provider at hand wrote code."""
         ctx = self.ctx
-        authors = sorted({s.get("tool") for s in result.get("stages", [])
-                          if s.get("tool") and (s.get("name") in AUTHOR_STAGES or AUTHOR_ROUNDS.match(str(s.get("name"))))})
+        authors = sorted({s.get("provider") or s.get("tool") for s in result.get("stages", [])
+                          if (s.get("provider") or s.get("tool"))
+                          and (s.get("name") in AUTHOR_STAGES or AUTHOR_ROUNDS.match(str(s.get("name"))))})
         saved = ctx.tool_override.pop("review", None)
         wanted = ctx.tool_for("review")
         if saved:
             ctx.tool_override["review"] = saved
-        for tool in agent_pool.tool_order(ctx.cfg, wanted):
-            driver = agent_driver.DRIVERS.get(tool)
-            if not driver or tool in authors:
+        for provider in agent_pool.provider_order(ctx.cfg, wanted):
+            driver = agent_driver.DRIVERS.get(agent_driver.driver_of(ctx.cfg, provider))
+            if not driver or provider in authors:
                 continue
-            if driver.get("command") or agent_driver.tool_config(ctx.cfg, tool).get("command"):
-                return tool, authors
+            if driver.get("command") or agent_driver.tool_config(ctx.cfg, provider).get("command"):
+                return provider, authors
         return None, authors
 
     def review(self):
@@ -1040,8 +1046,8 @@ class Orchestrator:
                     tool, authors = self._reviewer_tool(result)
                     if tool is None:
                         return self._finish(result, sr.FAILED, stage=f"review-{n}", stop="review-tool", error=(
-                            f"sdlc.review.independent_tool: every tool at hand wrote code of this card ({', '.join(authors)}): "
-                            f"add another tool to agents.order (with its driver and credential) or turn the option off"))
+                            f"sdlc.review.independent_tool: every provider at hand wrote code of this card ({', '.join(authors)}): "
+                            f"add another provider to agents.order (with its tool and credential) or turn the option off"))
                     ctx.tool_override["review"], ctx.exclude_tools["review"] = tool, authors
                     self._event(event="review_tool", stage=f"review-{n}", tool=tool, authors=authors)
                 code = self.run_stage(f"review-{n}", True, False, result, kind="review", context=_review_context(n, previous))
@@ -1248,9 +1254,9 @@ def make_context(args):
         args.key = gic.key_for(ref["number"])
     paths = jp.from_args(args, "sdlc_run")
     tool = (args.tool or agent_driver.default_tool(cfg)).lower()
-    if tool not in agent_driver.tools():
-        raise UsageError(f"unknown tool: {tool} (use {', '.join(agent_driver.tools())})")
-    # only an explicit --tool forces every stage; without it agents.roles picks the tool of each stage
+    if tool not in agent_driver.providers(cfg):
+        raise UsageError(f"unknown provider: {tool} (use {', '.join(agent_driver.providers(cfg))})")
+    # only an explicit --tool forces every stage; without it agents.roles picks the provider of each stage
     ctx = Context(args.key, company["id"], args.root, os.path.join(paths.task(args.key), "sdlc"), cfg=cfg,
                   tool=tool if args.tool else None,
                   language=company["language"], offline=args.offline, artifacts_dir=paths.project_dir, tracker=tracker)
@@ -1260,10 +1266,7 @@ def make_context(args):
         import memory_bridge
         ctx.memory, _ = memory_bridge.settings_for(company["id"])  # None = the company's ai-memory is off or not usable
     ctx.artifacts_repo = str(ctx.block.get("artifacts_repo") or "").strip()
-    # The credential locks must be seen by every runner: refs of the artifacts repository when there is one, else files.
-    locks = agent_pool.GitRefLocks(paths.base) if ctx.artifacts_repo and not ctx.offline else \
-        agent_pool.DirLocks(os.path.join(paths.base, ".sdlc-locks"))
-    ctx.pool = agent_pool.Pool(cfg, locks)
+    ctx.pool = agent_pool.Pool(cfg)
     return ctx
 
 
@@ -1370,7 +1373,7 @@ def make_comment(ctx):
 
 
 def pending_limit(plan_dir):
-    """Keys of the cards that stopped for lack of a credential (the ones a scheduled retry resumes)."""
+    """Keys of the cards that stopped with no subscription nor API key left (the ones a scheduled retry resumes)."""
     keys = []
     if os.path.isdir(plan_dir):
         for name in sorted(os.listdir(plan_dir)):
@@ -1439,7 +1442,7 @@ def main(argv=None):
     s.add_argument("--reference", required=True, help="link or id of the OK message")
     s = command("status", "prints the result of the card")
     s.add_argument("--json", action="store_true")
-    s = sub.add_parser("pending", help="lists the cards that stopped for lack of a credential")
+    s = sub.add_parser("pending", help="lists the cards that stopped with no subscription nor API key left")
     jp.add_arguments(s)
     s.add_argument("--config", default=None, help=argparse.SUPPRESS)
     args = p.parse_args(argv)

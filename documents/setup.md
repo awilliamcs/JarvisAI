@@ -164,7 +164,7 @@ python setups/install.py --target all     --scope user --dry-run       # only sh
 
 | Parameter | Values | Default |
 | --------- | ------ | ------- |
-| `--target` | `claude`, `copilot`, `all` | required |
+| `--target` | `claude`, `copilot`, `codex`, `antigravity`, `all` | required |
 | `--scope` | `project`, `user` | `project` |
 | `--project` | root of the destination project (with `--scope project`) | current directory |
 | `--dry-run` | lists the files without writing | - |
@@ -177,6 +177,8 @@ Destinations:
 | claude / user | `~/.claude/skills/<skill>/` | `~/.claude/agents/<category>/<agent>.md` |
 | copilot / project | `<project>/.github/skills/<skill>/` | `<project>/.github/agents/<agent>.agent.md` |
 | copilot / user | `~/.copilot/skills/<skill>/` | `~/.copilot/agents/<agent>.agent.md` |
+| antigravity / project | `<project>/.agents/skills/<skill>/` | `<project>/.agents/agents/<agent>.md` (+ `<category>/` copies) |
+| antigravity / user | `~/.gemini/config/skills/<skill>/` | `~/.gemini/config/agents/<agent>.md` (+ `<category>/` copies) |
 
 In all the destinations, `documents/*.md` goes to `<base>/documents/` (the Portuguese translations in `documents/pt-BR/` are not installed by `install.py`; the plugin copies the whole folder) and `setups/jira/` and `setups/jarvis/` go to `<base>/setups/`, next to `skills/` and `agents/`; the agent templates (`agents/_templates/`) go to `<base>/agents/_templates/`. This way the relative paths that the skills and the agents use resolve the same as in the repository.
 
@@ -184,6 +186,7 @@ What the script does and does not do:
 
 - In Copilot, the agents have no subfolders, use the `.agent.md` extension, have `tools` converted to the Copilot aliases (`execute`, `read`, `search`, `edit`, `web`, `agent`) and have no `model` and `color`. Without `model`, the agent uses the model selected in the chat.
 - The internal agents of `jarvis-dev` (`phase-batch-worker`, `verifier`, `pull-request-writer`, `decisions-writer`) receive `user-invocable: false` in Copilot: they remain dispatchable as subagents, but leave the menu.
+- In Antigravity, each agent becomes a flat subagent with its tools mapped to the Antigravity names and `model` as `inherit`, `flash` or `pro`; an agent with a tool that has no equivalent fails the installation. The statistics hook is merged into `hooks.json` (`--antigravity-hooks stats|none`). Details: [antigravity.md](antigravity.md).
 - It overwrites only the Jarvis IA files; it never deletes other files. Run it again to update.
 - It refuses `--scope project` pointing at the Jarvis repository itself (exits with code 2).
 

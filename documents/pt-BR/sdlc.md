@@ -14,7 +14,7 @@ configuração, nada dele roda.
 <!-- toc -->
 
 - [Como funciona](#como-funciona)
-- [Ferramentas de LLM](#ferramentas-de-llm)
+- [Ferramentas e provedores de LLM](#ferramentas-e-provedores-de-llm)
 - [Configuração](#configuração)
 - [Comandos](#comandos)
 - [Instalação das peças](#instalação-das-peças)
@@ -93,34 +93,63 @@ Regras que não cedem:
   comentários de donos, membros e colaboradores do repositório são lidos, e nenhuma label ou comentário aprova um
   card. Veja [github-issues.md](github-issues.md).
 
-## Ferramentas de LLM
+## Ferramentas e provedores de LLM
 
-| Ferramenta | Estado | Credencial |
-| --- | --- | --- |
-| Claude Code | Referência; exercitado contra a ferramenta real | lista de tokens de assinatura (`CLAUDE_CODE_OAUTH_TOKEN`), chave de API como última opção |
-| Codex | Escrito pela documentação; ainda não rodou contra a ferramenta real | chave de API (`CODEX_API_KEY`); o login de assinatura é um arquivo, então não há lista de tokens |
-| GitHub Copilot CLI | Escrito pela documentação; ainda não rodou contra a ferramenta real | lista de tokens fine-grained com "Copilot Requests" (`COPILOT_GITHUB_TOKEN`); não existe chave de API |
+Uma **ferramenta** é o programa que roda uma etapa (Claude Code, Codex, Copilot, Antigravity). Um **provedor** é uma
+entrada de `agents.tools` com as próprias credenciais, executada por uma ferramenta (`driver`; `null` = o id do
+provedor). O Gemini roda no Antigravity CLI, e o DeepSeek no Claude Code apontado para a API do DeepSeek compatível com
+a da Anthropic.
+
+| Ferramenta | Estado | Assinatura num runner | Chave de API |
+| --- | --- | --- | --- |
+| Claude Code | Referência; exercitado contra a ferramenta real | token do `claude setup-token` (`CLAUDE_CODE_OAUTH_TOKEN`) | `ANTHROPIC_API_KEY` |
+| Codex | Escrito pela documentação; ainda não rodou contra a ferramenta real | não: o login do ChatGPT é um arquivo que a ferramenta renova, usado só como login da própria máquina | `CODEX_API_KEY` |
+| GitHub Copilot CLI | Escrito pela documentação; ainda não rodou contra a ferramenta real | token fine-grained com "Copilot Requests" (`COPILOT_GITHUB_TOKEN`) | não existe |
+| Google Antigravity CLI (`agy`) | Escrito pela documentação; ainda não rodou contra a ferramenta real ([antigravity.md](antigravity.md)) | não: o login fica no cofre de credenciais, usado só como login da própria máquina | `GEMINI_API_KEY`, com `"modelProvider": "gemini"` no `settings.json` dela |
+
+| Provedor | Ferramenta (`driver`) | Assinatura | Chave de API |
+| --- | --- | --- | --- |
+| `claude` | claude | sim | sim |
+| `codex` (ChatGPT / OpenAI) | codex | só o login da própria máquina | sim |
+| `copilot` | copilot | sim | não |
+| `gemini` | antigravity | só o login da própria máquina | sim |
+| `deepseek` | claude, com `env.ANTHROPIC_BASE_URL = https://api.deepseek.com/anthropic` e `api_key_env = ANTHROPIC_AUTH_TOKEN` | não | sim |
 
 O que uma ferramenta não faz nativamente roda por um caminho neutro, e o resultado do card registra isso em `reduced`:
 
-| Recurso | Claude Code | Codex | Copilot | Caminho neutro |
-| --- | --- | --- | --- | --- |
-| Resposta estruturada | sim | sim | não | `stage.json` escrito pela ferramenta e conferido pelo `sdlc_result.py` |
-| Subagentes | sim | não | não | um processo por papel |
-| Retomar sessão | sim | sim | não | sessão nova a partir dos arquivos |
-| Tokens e custo | sim | sim | não | "não disponível" |
-| Limite de turnos / gasto | sim | não | não | limite de tempo da etapa |
-| Carrega skills sozinha | sim | não | não | o prompt cita os arquivos |
+| Recurso | Claude Code | Codex | Copilot | Antigravity | Caminho neutro |
+| --- | --- | --- | --- | --- | --- |
+| Resposta estruturada | sim | sim | não | não | `stage.json` escrito pela ferramenta e conferido pelo `sdlc_result.py` |
+| Subagentes | sim | não | não | não | um processo por papel |
+| Retomar sessão | sim | sim | não | não | sessão nova a partir dos arquivos |
+| Tokens e custo | sim | sim | não | tokens, sem custo | "não disponível" |
+| Limite de turnos / gasto | sim | não | não | não | limite de tempo da etapa |
+| Carrega skills sozinha | sim | não | não | não | o prompt cita os arquivos |
 
 `python scripts/agent_driver.py capabilities` imprime essa tabela a partir do código. O comando e os argumentos de uma
 ferramenta são trocados em `agents.tools.<ferramenta>.command` / `.args` sem mexer no código - por exemplo, para
 restringir o Copilot de `--allow-all-tools` para `--allow-tool=...`.
 
-**Pool de credenciais** (`scripts/agent_pool.py`). Os tokens são contas de desenvolvimento da empresa. Cada execução
-pega um token livre; um token que bate no limite entra em espera (`agents.cooldown_s`) e o próximo é usado. A chave de
-API é usada **somente** quando todos os tokens estão no limite - nunca porque estão apenas ocupados - e só se existir.
-`agents.order` lista as ferramentas de reserva. Sem nada disponível, o card para com `limit=true` (código de saída 12) e o workflow de retry o
-retoma depois.
+**Reserva entre provedores** (`scripts/agent_pool.py`). Cada provedor tem no máximo **uma** assinatura e **uma** chave de
+API: contas do mesmo provedor nunca são trocadas, só provedores. A `agents.order` dá a prioridade:
+
+1. As assinaturas, na ordem dos provedores. Um provedor sem nada configurado roda com o login que a máquina já tem, como
+   assinatura - exceto um provedor que manda a ferramenta para outra API (um `env` com `*_BASE_URL`, como o DeepSeek),
+   que precisa da chave de API dele.
+2. Quando todas as assinaturas atingiram o limite, as chaves de API, na mesma ordem.
+3. Sem nada disponível, o card para com `limit=true` (código de saída 12) e o workflow de retry o retoma depois.
+
+Com `"order": ["claude", "codex", "gemini", "deepseek"]` num runner: assinatura do Claude → chave do Claude → chave do
+Codex → chave do Gemini → chave do DeepSeek. Uma etapa que bate no limite recomeça a partir dos arquivos com a próxima
+credencial; isso não conta como tentativa. Uma credencial no limite fica de lado por `agents.cooldown_s` (padrão uma
+hora) dentro da execução - depois disso a assinatura volta a ser tentada antes de qualquer chave. Uma execução nova
+tenta de novo.
+
+Toda etapa que rodou em chave de API aparece na mensagem final do Slack ("Rodou em API key"): ela é cobrada por uso. O
+custo informado por um provedor que manda a ferramenta para outra API é descartado (o Claude Code calcula pelo preço da
+Anthropic); os tokens continuam. O ambiente de uma etapa leva só a credencial escolhida: toda variável `JARVIS_AGENT_*`
+e as variáveis de credencial das outras ferramentas são removidas, para o código do repositório que a etapa roda não
+lê-las. `python scripts/agent_pool.py status` mostra a ordem de uso, nunca um segredo.
 
 **Um card, várias ferramentas.** `agents.roles` escolhe a ferramenta de cada etapa (`constitution`, `specify`, `plan`,
 `approve`, `tasks`, `execute`, `validation`, `tests`, `delivery`, e as sessões de `review`, `fix` e `guardrail`); a
@@ -157,12 +186,24 @@ Raiz:
 
 ```json
 "agents": {
-  "default": "claude", "order": ["claude", "codex"], "wait_s": 600, "cooldown_s": 3600,
-  "roles": { "execute": "codex", "review": "copilot" },
-  "tools": { "claude": { "credentials": null, "api_key": null, "timeout_s": 3600, "models": { "default": null } } }
+  "default": null, "order": ["claude", "codex", "gemini", "deepseek"], "cooldown_s": 3600,
+  "roles": { "execute": "codex", "review": "gemini" },
+  "tools": {
+    "claude":   { "subscription": null, "api_key": null, "timeout_s": 3600, "models": { "default": null } },
+    "codex":    { "api_key": null },
+    "gemini":   { "driver": "antigravity", "api_key": null },
+    "deepseek": { "driver": "claude", "api_key": null, "api_key_env": "ANTHROPIC_AUTH_TOKEN",
+                  "env": { "ANTHROPIC_BASE_URL": "https://api.deepseek.com/anthropic" },
+                  "models": { "default": "<um nome de modelo da documentação do DeepSeek>" } }
+  }
 },
 "dashboard": { "url": null, "token": null }
 ```
+
+`agents.default` (ou `--tool`) coloca um provedor em primeiro; `null` = o primeiro da `order`, senão `claude`. O modelo
+já traz as entradas `gemini` e `deepseek`; elas só são usadas quando aparecem na `order`. A lista antiga `credentials` e
+o `wait_s` não são mais lidos: um `credentials` que ficou no arquivo para o card com uma mensagem que aponta para
+`subscription`.
 
 Por empresa:
 
@@ -199,11 +240,11 @@ em maiúsculas):
 | Token do Jira | `JIRA_API_TOKEN_<ID>` |
 | Token do bot / webhook do Slack | `JARVIS_SLACK_TOKEN_<ID>` / `JARVIS_SLACK_WEBHOOK_<ID>` |
 | Token do GitHub para o pull request (e para as issues, com `tracker = "github"`) | `JARVIS_GITHUB_TOKEN_<ID>` |
-| Tokens da LLM (um por linha) / chave de API | `JARVIS_AGENT_<FERRAMENTA>_CREDENTIALS` / `JARVIS_AGENT_<FERRAMENTA>_API_KEY` |
+| Assinatura / chave de API de um provedor | `JARVIS_AGENT_<PROVEDOR>_SUBSCRIPTION` / `JARVIS_AGENT_<PROVEDOR>_API_KEY` |
 | Painel central | `JARVIS_DASHBOARD_TOKEN` |
 
-`artifacts_repo` é um repositório git que leva os artefatos e o estado de cada card de um runner para o seguinte; os
-locks das credenciais também ficam nele (`refs/jarvis-sdlc/*`). Use um por empresa.
+`artifacts_repo` é um repositório git que leva os artefatos e o estado de cada card de um runner para o seguinte. Use
+um por empresa.
 
 ## Comandos
 
@@ -216,10 +257,10 @@ python scripts/sdlc_run.py review  ABC-123 --company acme        # rodadas de re
 python scripts/sdlc_run.py resume  ABC-123 --company acme        # continua de onde parou
 python scripts/sdlc_run.py close   ABC-123 --company acme        # depois do merge
 python scripts/sdlc_run.py status  ABC-123 --company acme [--json]
-python scripts/sdlc_run.py pending --company acme                # cards parados por falta de credencial
+python scripts/sdlc_run.py pending --company acme                # cards parados no limite de uso
 ```
 
-Opções: `--tool claude|codex|copilot`, `--from <etapa>` (roda de novo a partir de uma etapa), `--offline` (sem Jira,
+Opções: `--tool <provedor>` (vai para o topo da ordem), `--from <etapa>` (roda de novo a partir de uma etapa), `--offline` (sem Jira,
 Slack, GitHub nem painel central: teste local).
 
 A última linha da saída é sempre `status=<STATUS> key=<CHAVE> ...`.
@@ -234,7 +275,7 @@ A última linha da saída é sempre `status=<STATUS> key=<CHAVE> ...`.
 | `DONE` | 0 | o segmento terminou |
 | `NEEDS_INPUT` | 10 | uma pergunta espera uma pessoa |
 | `AWAITING_APPROVAL` | 11 | o planejamento espera o OK |
-| `FAILED` com `limit=true` | 12 | nenhuma credencial disponível por enquanto (aparece como `LIMIT` no Slack e no resumo do job) |
+| `FAILED` com `limit=true` | 12 | todas as assinaturas e chaves de API atingiram o limite de uso (aparece como `LIMIT` no Slack e no resumo do job) |
 | `FAILED` | 1 | uma etapa falhou depois das tentativas, ou um gate ficou vermelho |
 | erro de configuração | 2 | configuração ausente ou inválida, uso incorreto |
 
@@ -263,7 +304,7 @@ real). Ainda não feito na data da versão 2.0:
 - um card de ponta a ponta com LLM real;
 - os workflows num runner real, e a suíte em Linux (o job de CI existe; a primeira execução está pendente);
 - Slack, GitHub e Jira contra os serviços reais;
-- os adaptadores do Codex e do Copilot contra as ferramentas reais, incluindo como cada uma informa o limite atingido;
+- os adaptadores do Codex, do Copilot e do Antigravity contra as ferramentas reais, incluindo como cada uma informa o limite atingido;
 - a etapa de testes de aceitação (2.9) com um LLM real e num runner real - lá, os repositórios do `depends_on`
   precisam estar ao lado do código ou subir a partir de imagens.
 

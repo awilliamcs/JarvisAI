@@ -20,8 +20,8 @@ Two files, both in <artefatos>/Plan/<ID_Task>/sdlc/:
                   "question": {"text": "...", "options": ["..."], "stop": "<marker>"},   # needs_input only
                   "error": "..."}                                # failed only
 
-Exit code of `show` (and of sdlc_run.py): 0 DONE · 10 NEEDS_INPUT · 11 AWAITING_APPROVAL · 12 LIMIT (no credential
-left) · 1 FAILED · 2 usage or configuration.
+Exit code of `show` (and of sdlc_run.py): 0 DONE · 10 NEEDS_INPUT · 11 AWAITING_APPROVAL · 12 LIMIT (every subscription
+and API key at its limit) · 1 FAILED · 2 usage or configuration.
 
 Usage:
   python3 <jarvis-root>/scripts/sdlc_result.py show <sdlc-dir> [--json]

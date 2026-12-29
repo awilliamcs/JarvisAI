@@ -26,15 +26,16 @@ VARIABLES = (
     ("JARVIS_REPO", "required", "owner/name of the repository that holds Jarvis IA"),
     ("JARVIS_CONFIG_JSON", "required", "the configuration file as text, without secrets"),
     ("JARVIS_REF", "optional", "branch or tag of Jarvis IA (default: main)"),
-    ("JARVIS_TOOL", "optional", "LLM tool: claude or codex (default: claude)"),
+    ("JARVIS_TOOL", "optional", "LLM provider used first: claude, codex, copilot, antigravity or one of agents.tools "
+                                "(default: agents.default, else the first of agents.order, else claude)"),
     ("JARVIS_TOOL_INSTALL", "optional", "command that installs the LLM tool, replacing the default one"),
     ("JARVIS_RUNNER", "optional", "runner label (default: ubuntu-latest)"),
     ("JARVIS_CLOSE_ON_MERGE", "optional", "'true' = the merge of the card's pull request closes the card"),
     ("JARVIS_BRANCH_PREFIX", "optional", "prefix of the cards' branches (default: feature/)"),
 )
 SECRETS = (
-    ("JARVIS_AGENT_CREDENTIALS", "one of the two", "subscription tokens of the LLM tool: a JSON list or one per line"),
-    ("JARVIS_AGENT_API_KEY", "one of the two", "API key of the LLM tool - used last, when every token is at its limit"),
+    ("JARVIS_AGENT_KEYS", "required", "LLM credentials as JSON {\"<provider>\": {\"subscription\": \"...\", \"api_key\": "
+                                      "\"...\"}}: one of each per provider; the subscriptions by priority first, then the API keys"),
     ("JARVIS_SLACK_TOKEN", "required", "bot token of Slack (or JARVIS_SLACK_WEBHOOK)"),
     ("JARVIS_JIRA_TOKEN", "required", "API token of the company's Jira service account"),
     ("JARVIS_PR_TOKEN", "recommended", "token that opens the pull request and reads the artifacts repository; with the "

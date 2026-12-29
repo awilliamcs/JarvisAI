@@ -403,6 +403,15 @@ NAV_SHELL_RE = re.compile(r"(?:^|[\s;&|(])(?:rtk\s+)?(rg|grep|sg|ast-grep|find|c
 NAV_SRC_RE = re.compile(r"\.(?:go|tsx?|jsx?|py|cs|java|kt|vue|sql)\b|(?:^|[\s/\"'])(?:src|internal|pkg|cmd|app|lib|modules)/|--include|\s-t\s")
 NAV_DIFF_RE = re.compile(r"\bgit\b[^|&;\n]*\b(?:diff|show|log)\b")
 NAV_GRAPH_RE = re.compile(r"\bcode_graph\.py\b")
+# Which graph command each query ran (`leitura.graph_usage`): the subcommand right after the script name, Portuguese aliases
+# folded into the official name. Anything else (a mention, --help, a placeholder of the skill text) counts as "?".
+NAV_GRAPH_CMD_RE = re.compile(r"\bcode_graph\.py[\"']?\s+([\w-]+)")
+# The script kept in a shell variable (`G="python $S/code_graph.py"; $G search ...`): the subcommand follows `$G`.
+NAV_GRAPH_VAR_RE = re.compile(r"\b(\w+)=[\"']?[^\"'\n;&|]*\bcode_graph\.py\b")
+GRAPH_COMMANDS = {"build", "outline", "symbol", "usages", "impact", "tests-for", "search", "slice", "callers", "features",
+                  "structure", "check"}
+GRAPH_COMMAND_ALIASES = {"simbolo": "symbol", "usos": "usages", "impacto": "impact", "testes-de": "tests-for", "buscar": "search",
+                         "recorte": "slice", "chamadores": "callers", "estrutura": "structure", "conferir": "check"}
 # Constitution reuse (dashboard: "Constitution sources re-read"): the digest calls and the reads of a source file of
 # the Constitution - the files it was generated from, so a fact of theirs is already in the digest. Both stay OUT of
 # `navigation` (they were never in it). NAV_VERSION: a transcript cache from before these two is read again once.
@@ -412,10 +421,10 @@ NAV_CONFIG_RE = re.compile(
     r"|pyproject\.toml|[\w.-]+\.csproj|Directory\.Build\.props|Makefile|Dockerfile[\w.-]*|docker-compose[\w.-]*\.ya?ml"
     r"|\.editorconfig|\.eslintrc[\w.]*|eslint\.config\.\w+|\.prettierrc[\w.]*|ruff\.toml|\.golangci\.ya?ml"
     r"|tsconfig[\w.-]*\.json|(?:jest|vitest|vite|playwright|cypress)\.config\.\w+|\.env\.example"
-    r"|appsettings[\w.-]*\.json|launchSettings\.json|README[\w.-]*|CONTRIBUTING[\w.-]*|CLAUDE\.md|AGENTS\.md"
+    r"|appsettings[\w.-]*\.json|launchSettings\.json|README[\w.-]*|CONTRIBUTING[\w.-]*|CLAUDE\.md|AGENTS\.md|GEMINI\.md"
     r"|copilot-instructions\.md|azure-pipelines\.ya?ml|\.gitlab-ci\.yml|workflows[\\/][\w.-]+\.ya?ml)"
     r"(?=$|[\s\"'|;:)])")
-NAV_VERSION = 2
+NAV_VERSION = 3   # 3: the graph rows carry the command (graph_usage)
 NAV_CATS = {"r": "code_read", "s": "shell", "g": "search", "d": "diff", "q": "graph", "c": "config_read", "k": "digest"}
 READ_CHARS_PER_TOKEN = 3.6
 READ_TOP_FILES = 12
@@ -437,7 +446,7 @@ def nav_class(name, tin):
         if m:
             return ["k", m.group(1).lower()]
         if NAV_GRAPH_RE.search(cmd):
-            return ["q", ""]
+            return ["q", graph_command(cmd)]
         if INTEREST_RE.search(cmd) or STATS_CMD_RE.search(cmd):
             return None
         if NAV_DIFF_RE.search(cmd):
@@ -450,6 +459,26 @@ def nav_class(name, tin):
     return None
 
 
+def graph_command(cmd):
+    """Official name of the first code_graph.py subcommand of a shell command, or "?"."""
+    cmd = cmd or ""
+    found = [(m.start(), m.group(1)) for m in NAV_GRAPH_CMD_RE.finditer(cmd)]
+    for v in NAV_GRAPH_VAR_RE.finditer(cmd):
+        found += [(m.start(), m.group(1)) for m in re.finditer(r"\$\{?" + v.group(1) + r"\}?\s+([\w-]+)", cmd)]
+    for _, word in sorted(found):
+        name = GRAPH_COMMAND_ALIASES.get(word.lower(), word.lower())
+        if name in GRAPH_COMMANDS:
+            return name
+    return "?"
+
+
+GRAPH_USAGE_LISTS = (("by_command", "command"), ("by_agent", "agent"), ("by_stage", "stage"))
+
+
+def _graph_usage_zero():
+    return {k: [] for k, _ in GRAPH_USAGE_LISTS}
+
+
 def _constitution_zero():
     return {"digest_repeats": {"calls": 0, "tokens": 0}, "sources_after_digest": {"calls": 0, "tokens": 0},
             "by_stage": [], "by_agent": []}
@@ -458,7 +487,7 @@ def _constitution_zero():
 def _reading_zero():
     out = {k: {"calls": 0, "tokens": 0} for k in NAV_CATS.values()}
     out.update(available=False, navigation={"calls": 0, "tokens": 0}, rereads={"calls": 0, "tokens": 0}, files=0, top_files=[],
-               constitution=_constitution_zero())
+               constitution=_constitution_zero(), graph_usage=_graph_usage_zero())
     return out
 
 
@@ -482,11 +511,15 @@ def summarize_reading(rows, stage_at=None, owner_name=None):
     Constitution (config_read) made by a thread - the main one or a subagent - AFTER that same thread loaded a
     digest (a subagent has its own context: what the orchestrator read does not count for it), with the split
     `by_stage` (stage_at(ts) -> stage key) and `by_agent` (owner_name(owner) -> agent type; "main" = orchestrator);
-    `digest_repeats` are the digests of a phase that the same thread had already loaded."""
+    `digest_repeats` are the digests of a phase that the same thread had already loaded.
+
+    `graph_usage` = who queries the code graph and how: the graph calls split `by_command` (the code_graph.py subcommand;
+    "?" when unknown, e.g. a row cached before the command was recorded), `by_agent` and `by_stage`."""
     out = _reading_zero()
     files = {}
     digests = {}   # owner -> {phase}
     con = out["constitution"]
+    gu = out["graph_usage"]
     for ts, cat, chars, key, owner in sorted(rows, key=lambda r: r[0]):
         name = NAV_CATS.get(cat)
         if not name:
@@ -505,6 +538,10 @@ def summarize_reading(rows, stage_at=None, owner_name=None):
             con["sources_after_digest"]["tokens"] += tok
             _bump(con["by_stage"], "stage", (stage_at(ts) if stage_at else None) or "?", tok)
             _bump(con["by_agent"], "agent", (owner_name(owner) if owner_name else None) or owner or "?", tok)
+        elif cat == "q":
+            _bump(gu["by_command"], "command", key or "?", tok)
+            _bump(gu["by_stage"], "stage", (stage_at(ts) if stage_at else None) or "?", tok)
+            _bump(gu["by_agent"], "agent", (owner_name(owner) if owner_name else None) or owner or "?", tok)
         if cat in ("r", "s", "g", "q"):
             out["navigation"]["calls"] += 1
             out["navigation"]["tokens"] += tok
@@ -518,11 +555,24 @@ def summarize_reading(rows, stage_at=None, owner_name=None):
             f["owners"].add(owner)
     for k in ("by_stage", "by_agent"):
         con[k].sort(key=lambda r: (-r["tokens"], str(r.get("stage") or r.get("agent"))))
+    for k, field in GRAPH_USAGE_LISTS:
+        gu[k].sort(key=lambda r: (-r["calls"], -r["tokens"], str(r[field])))
     out["available"] = bool(rows)
     out["files"] = len(files)
     top = sorted(files.values(), key=lambda f: (-f["tokens"], f["file"]))[:READ_TOP_FILES]
     out["top_files"] = [{"file": f["file"], "reads": f["reads"], "tokens": f["tokens"], "agents": len(f["owners"])} for f in top]
     return out
+
+
+def _merge_rows(acc, rows, field):
+    """Adds the {field, calls, tokens} rows into the acc list (rows of the same name are summed)."""
+    for r in rows or []:
+        row = next((x for x in acc if x[field] == r.get(field)), None)
+        if row is None:
+            row = {field: r.get(field), "calls": 0, "tokens": 0}
+            acc.append(row)
+        row["calls"] += int(r.get("calls") or 0)
+        row["tokens"] += int(r.get("tokens") or 0)
 
 
 def _merge_reading(parts):
@@ -541,14 +591,12 @@ def _merge_reading(parts):
             for m in ("calls", "tokens"):
                 con[k][m] += int((pc.get(k) or {}).get(m) or 0)
         for k, field in (("by_stage", "stage"), ("by_agent", "agent")):
-            for r in pc.get(k) or []:
-                row = next((x for x in con[k] if x[field] == r.get(field)), None)
-                if row is None:
-                    row = {field: r.get(field), "calls": 0, "tokens": 0}
-                    con[k].append(row)
-                row["calls"] += int(r.get("calls") or 0)
-                row["tokens"] += int(r.get("tokens") or 0)
+            _merge_rows(con[k], pc.get(k), field)
             con[k].sort(key=lambda r: (-r["tokens"], str(r[field])))
+        gu, pg = out["graph_usage"], p.get("graph_usage") or {}   # absent in a run from before the counter
+        for k, field in GRAPH_USAGE_LISTS:
+            _merge_rows(gu[k], pg.get(k), field)
+            gu[k].sort(key=lambda r: (-r["calls"], -r["tokens"], str(r[field])))
         out["files"] = max(out["files"], int(p.get("files") or 0))
         for f in p.get("top_files") or []:
             acc = files.setdefault(f.get("file"), {"file": f.get("file"), "reads": 0, "tokens": 0, "agents": 0})
@@ -2533,6 +2581,9 @@ def _summary_task(s, path):
                     **{k: {m: int((lei.get(k) or {}).get(m) or 0) for m in ("calls", "tokens")}
                        for k in ("navigation", "code_read", "shell", "search", "diff", "graph", "rereads")},
                     "files": int(lei.get("files") or 0),
+                    "graph_usage": {k: [{field: r.get(field), "calls": int(r.get("calls") or 0), "tokens": int(r.get("tokens") or 0)}
+                                        for r in ((lei.get("graph_usage") or {}).get(k) or [])]
+                                    for k, field in GRAPH_USAGE_LISTS},
                     "top_files": [{"file": f.get("file"), "reads": int(f.get("reads") or 0), "tokens": int(f.get("tokens") or 0),
                                    "agents": int(f.get("agents") or 0)} for f in (lei.get("top_files") or [])[:READ_TOP_FILES]]},
         "jarvis_version": s.get("jarvis_version"),
@@ -4015,6 +4066,7 @@ MD_PT = {
     "(~{repeat_tokens}) · Constitution sources re-read after the digest: {after} (~{after_tokens})":
         "- Constitution: digest {digests} chamada(s) (~{digest_tokens}), {repeats} repetida(s) no mesmo agente "
         "(~{repeat_tokens}) · fontes da Constitution relidas depois do digest: {after} (~{after_tokens})",
+    "- Code graph by command: {rows}": "- Grafo de código por comando: {rows}",
     "  - By agent: {rows}": "  - Por agente: {rows}",
     "  - By stage: {rows}": "  - Por etapa: {rows}",
     "No code reading recorded (transcript unavailable).": "Sem leitura de código registrada (transcript indisponível).",
@@ -4387,6 +4439,13 @@ def render_md(s, language=None):
                         shell_tokens=fmt_tok(lei["shell"]["tokens"]), search=lei["search"]["calls"],
                         search_tokens=fmt_tok(lei["search"]["tokens"]), graph=lei["graph"]["calls"],
                         graph_tokens=fmt_tok(lei["graph"]["tokens"]), files=lei["files"]))
+        gu = lei.get("graph_usage") or {}
+        if gu.get("by_command"):
+            for k, field, label in (("by_command", "command", "- Code graph by command: {rows}"),
+                                    ("by_agent", "agent", "  - By agent: {rows}"), ("by_stage", "stage", "  - By stage: {rows}")):
+                if gu.get(k):
+                    lines.append(tr(label, rows=" · ".join(
+                        f"{r[field]} {r['calls']} (~{fmt_tok(r['tokens'])})" for r in gu[k][:8])))
         con = lei.get("constitution") or {}
         if (lei.get("digest") or {}).get("calls"):
             after, rpt = con.get("sources_after_digest") or {}, con.get("digest_repeats") or {}
@@ -5422,19 +5481,75 @@ def codex_usage(token_usage):
     return {"in": max(0, total_in - cached), "out": out, "cr": cached}
 
 
+# ---- Google Antigravity: `stats.py hook antigravity`, from the hooks.json that setups/install.py writes. The payload is
+# camelCase (conversationId, toolCall, result, error) and is turned into the shape of the Claude Code hooks; the shell
+# tool is `run_command`, there is no UserPromptSubmit (PreInvocation carries the user input), no Skill tool, no
+# AskUserQuestion and no token count - the transcript of Antigravity is not a documented format and is not read.
+ANTIGRAVITY_EVENTS = {"SessionStart": "SessionStart", "PreInvocation": "UserPromptSubmit", "PostToolUse": "PostToolUse",
+                      "Stop": "Stop"}
+ANTIGRAVITY_SHELL = ("run_command",)
+ANTIGRAVITY_COMMAND_KEYS = ("CommandLine", "commandLine", "command", "cmd")
+
+
+def antigravity_payload(payload):
+    """The payload of an Antigravity hook in the shape handle_hook reads, or None for an event it does not record. The
+    session is the root conversation; a subagent (its own conversation under that root) keeps it as agent_id."""
+    if not isinstance(payload, dict):
+        return None
+    ev = ANTIGRAVITY_EVENTS.get(payload.get("hookEventName") or payload.get("hook_event_name") or "")
+    conv = payload.get("conversationId") or payload.get("conversation_id")
+    sid = payload.get("rootConversationId") or conv
+    if not ev or not sid:
+        return None
+    paths = payload.get("workspacePaths") if isinstance(payload.get("workspacePaths"), list) else []
+    out = {"hook_event_name": ev, "session_id": str(sid), "cwd": payload.get("cwd") or (paths[0] if paths else None),
+           "transcript_path": payload.get("transcriptPath")}
+    if conv and str(conv) != str(sid):
+        out["agent_id"] = str(conv)
+    if ev == "UserPromptSubmit":
+        out["prompt"] = str(payload.get("lastUserInput") or "")
+    elif ev == "PostToolUse":
+        call = payload.get("toolCall") if isinstance(payload.get("toolCall"), dict) else {}
+        args = call.get("args") if isinstance(call.get("args"), dict) else {}
+        name = str(call.get("name") or "")
+        out["tool_use_id"] = call.get("id")
+        if name in ANTIGRAVITY_SHELL:
+            command = next((str(args[k]) for k in ANTIGRAVITY_COMMAND_KEYS if args.get(k)), "")
+            result = payload.get("result")
+            resp = {"stdout": result if isinstance(result, str) else json.dumps(result, ensure_ascii=False) if result is not None else ""}
+            if payload.get("error"):  # without an error the exit code of the output tells (codex_tool_ok)
+                resp.update(success=False, stderr=str(payload["error"]))
+            out.update(tool_name="Bash", tool_input={"command": command}, tool_response=resp)
+        else:
+            out.update(tool_name=name, tool_input=args, tool_response=payload.get("result"))
+    return out
+
+
 def handle_hook(payload, store, tool=None):
+    if tool == "antigravity":
+        payload = antigravity_payload(payload)
+        if payload is None:
+            return None
     ev = payload.get("hook_event_name")
     sid = payload.get("session_id")
     if not sid or not ev:
         return None
     ts = now()
+    external = tool in ("codex", "antigravity")  # a hooks.json tool: no Claude transcript, the exit code tells
     codex = tool == "codex"
-    # Codex: its session file is not read as a transcript (`tp` stays empty); the path is kept only as information
-    st, fresh = load_session(store, sid, payload.get("cwd"), None if codex else payload.get("transcript_path"))
-    if codex and st.get("tool") != "codex":
-        st["tool"] = "codex"
+    # Codex / Antigravity: their session file is not read as a transcript (`tp` stays empty); the path is kept only as information
+    st, fresh = load_session(store, sid, payload.get("cwd"), None if external else payload.get("transcript_path"))
+    if external and st.get("tool") != tool:
+        st["tool"] = tool
         if payload.get("transcript_path"):
             st["rollout"] = payload.get("transcript_path")
+    if tool == "antigravity" and ev == "UserPromptSubmit":
+        # PreInvocation runs before every model call of a turn: only a new user input is a prompt
+        if payload.get("agent_id") or payload["prompt"] == st.get("last_input"):
+            save_session(store, st)
+            return None
+        st["last_input"] = payload["prompt"]
+
     if not st.get("project_dir"):
         save_session(store, st)
         return None
@@ -5446,7 +5561,7 @@ def handle_hook(payload, store, tool=None):
     tin = payload.get("tool_input") if isinstance(payload.get("tool_input"), dict) else {}
     if ev in ("PostToolUse", "PostToolUseFailure"):
         ok = ev == "PostToolUse"
-        if codex:  # no PostToolUseFailure there: the exit code tells
+        if external:  # no PostToolUseFailure there: the exit code tells
             payload = dict(payload, tool_response=codex_response(payload.get("tool_response")))
             ok = codex_tool_ok(payload["tool_response"], tool_output(payload["tool_response"]))
         cmd = str(tin.get("command") or "") if tool in SHELL_TOOLS else ""
@@ -5562,7 +5677,8 @@ def cmd_ask_link(_args=None):
 
 
 def cmd_hook(_args, tool=None):
-    """`stats.py hook` (Claude Code, hooks of the SKILL.md) or `stats.py hook codex` (Codex, hooks.json)."""
+    """`stats.py hook` (Claude Code, hooks of the SKILL.md), `stats.py hook codex` (Codex, hooks.json) or
+    `stats.py hook antigravity` (Google Antigravity, hooks.json)."""
     store = None
     try:
         raw = read_stdin()  # UTF-8 whatever the console encoding (Windows: cp1252)
@@ -6118,8 +6234,9 @@ def main(argv=None):
     p = argparse.ArgumentParser(prog="stats.py", description="jarvis-dev execution statistics.")
     sub = p.add_subparsers(dest="cmd", required=True)
 
-    sp = sub.add_parser("hook", help="Called by the SKILL.md hooks, or by Codex's hooks.json as `hook codex` (JSON payload on stdin)")
-    sp.add_argument("tool", nargs="?", choices=["codex"], default=None, help="Harness that calls the hook, when it is not Claude Code")
+    sp = sub.add_parser("hook", help="Called by the SKILL.md hooks, or by the hooks.json of Codex / Antigravity as `hook codex` / "
+                        "`hook antigravity` (JSON payload on stdin)")
+    sp.add_argument("tool", nargs="?", choices=["codex", "antigravity"], default=None, help="Harness that calls the hook, when it is not Claude Code")
     # name, Portuguese aliases (accepted, same behavior), help
     for name, aliases, helptext in (
             ("bind", [], "Binds the current session to an ID_Task"),
@@ -6201,8 +6318,8 @@ def main(argv=None):
 
 
 if __name__ == "__main__":
-    if sys.argv[1:] in (["hook"], ["hook", "codex"]):
-        cmd_hook(None, tool="codex" if len(sys.argv) > 2 else None)  # fast path: without argparse
+    if sys.argv[1:] in (["hook"], ["hook", "codex"], ["hook", "antigravity"]):
+        cmd_hook(None, tool=sys.argv[2] if len(sys.argv) > 2 else None)  # fast path: without argparse
         raise SystemExit(0)
     if sys.argv[1:] == ["ask-link"]:
         cmd_ask_link()  # synchronous AskUserQuestion hook: dashboard link next to the question

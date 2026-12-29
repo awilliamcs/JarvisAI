@@ -1,43 +1,49 @@
 #!/usr/bin/env python3
 """
-agent_pool.py - pool of credentials of the LLM tools of jarvis-sdlc: one credential per run, switched when it is
-busy or reached its limit.
+agent_pool.py - credentials of the LLM providers of jarvis-sdlc: the subscriptions first, by priority, and the API keys
+only when no subscription is left.
 
-Each tool has, in the configuration file, a list of subscription tokens and, optionally, an API key:
+A provider is one entry of `agents.tools` in the configuration file. It has at most ONE subscription and ONE API key:
+accounts of the same provider are never switched, only providers are.
 
-  agents.tools.<tool>.credentials   ["<token 1>", "<token 2>", ...]   used in this order
-  agents.tools.<tool>.api_key       "<key>"                            LAST option
-  agents.order                      ["claude", "codex"]                tools tried in order (null = only the default)
-  agents.wait_s                     seconds to wait for a busy credential before giving up (null = 0)
-  agents.cooldown_s                 seconds a credential stays aside after reaching its limit (null = 3600)
+  agents.order                        ["claude", "codex", "gemini", "deepseek"]   priority of the providers
+                                      (null = only the default provider)
+  agents.cooldown_s                   seconds a credential that reached its limit stays aside (null = 3600)
+  agents.tools.<id>.driver            tool that runs the provider (null = the id itself): "gemini" runs through
+                                      "antigravity", "deepseek" through "claude"
+  agents.tools.<id>.subscription      token of the provider's subscription, in the tool's own token variable
+  agents.tools.<id>.api_key           API key of the provider
+  agents.tools.<id>.env               variables that are not secrets, e.g. {"ANTHROPIC_BASE_URL": "..."}
 
-On a runner the secrets do not live in the file: JARVIS_AGENT_<TOOL>_CREDENTIALS (a JSON list, or one token per line
-or separated by commas) and JARVIS_AGENT_<TOOL>_API_KEY. The file wins when both exist.
+On a runner the secrets do not live in the file: JARVIS_AGENT_<ID>_SUBSCRIPTION and JARVIS_AGENT_<ID>_API_KEY (sdlc_ci.py
+builds them from the JSON secret JARVIS_AGENT_KEYS). The file wins when both exist.
 
-Rules:
-  1. A token is used by ONE run at a time: taking it creates a lock; a locked token is skipped.
-  2. A token that reached its limit is set aside for `cooldown_s` and the next one is tried.
-  3. The API key is used only when EVERY token of the tool is at its limit (never because they are just busy), and
-     only if one exists. It is not locked: several runs may share it.
-  4. When a tool has nothing left, the next tool of `agents.order` is tried.
-  5. A tool without any credential configured runs with whatever login the machine has ("ambient"), without a lock.
+Order of use:
+  1. The subscriptions, in the order of the providers. A provider with nothing configured runs with the login the
+     machine already has ("ambient") as its subscription - unless it sends its tool to another API (an `env` with a
+     *_BASE_URL), which only works with its own API key.
+  2. When every subscription reached its limit, the API keys, in the same order.
+  3. Nothing left: the stage stops with limit=true (exit 12) and the retry workflow resumes the card later.
 
-The lock must be seen by every runner. Two backends:
-  DirLocks     files in a directory (runs on the same machine)
-  GitRefLocks  refs in a git repository every runner pushes to (the artifacts repository): creating the ref is the
-               atomic step, so two runners never take the same token
+A credential that reached its limit is remembered only inside this run, for `cooldown_s`; after it, the subscription is
+tried again before any API key. A new run (another card, another job) tries it once more: a run that is already over
+its limit fails at the first request.
 
-A credential is never printed nor written anywhere: it is named `<tool>-<n>` (and `<tool>-api`).
+The environment of a stage carries only the chosen credential, under the tool's own variable: every JARVIS_AGENT_*
+variable, the job's AGENT_KEYS and the credential variables of every tool are removed - the stage runs the code of the
+repository (tests, build) and that code must not read the keys. A credential is never printed nor written anywhere:
+it is named `<provider>-subscription`, `<provider>-api_key` or `<provider>-ambient`.
 
 Usage:
-  python3 <jarvis-root>/scripts/agent_pool.py status [--lock-dir DIR | --lock-repo DIR] [--json]
+  python3 <jarvis-root>/scripts/agent_pool.py status [--config FILE] [--json]
+  python3 <jarvis-root>/scripts/agent_pool.py drivers [--first PROVIDER] [--config FILE]   # tools to install on a runner
+      (reads JARVIS_CONFIG_JSON when it is set, as the CI job does before the configuration is written to a file)
 """
 
 import argparse
 import json
 import os
 import re
-import subprocess
 import sys
 import time
 
@@ -48,278 +54,147 @@ if HERE not in sys.path:
 import agent_driver  # noqa: E402
 
 DEFAULT_COOLDOWN = 3600
-DEFAULT_LOCK_TTL = 6 * 3600   # a lock older than this belongs to a run that died
-POLL_SECONDS = 15
 ENV_PREFIX = "JARVIS_AGENT_"
+JOB_SECRET = "AGENT_KEYS"     # the raw JSON secret of the CI job (sdlc_ci.py)
+KINDS = ("subscription", "api_key")
 
 
-def _env_name(tool, suffix):
-    return ENV_PREFIX + re.sub(r"[^A-Z0-9]", "_", tool.upper()) + "_" + suffix
+def env_name(provider, kind):
+    """JARVIS_AGENT_<ID>_SUBSCRIPTION / JARVIS_AGENT_<ID>_API_KEY."""
+    return ENV_PREFIX + re.sub(r"[^A-Z0-9]", "_", provider.upper()) + "_" + kind.upper()
 
 
-def _split(raw):
-    raw = str(raw or "").strip()
-    if not raw:
-        return []
-    if raw.startswith("["):
-        try:
-            return [str(v).strip() for v in json.loads(raw) if str(v).strip()]
-        except (json.JSONDecodeError, TypeError):
-            pass
-    return [v.strip() for v in re.split(r"[,\n]", raw) if v.strip()]
-
-
-def tokens_of(cfg, tool, env=None):
+def secret_of(cfg, provider, kind, env=None):
+    """The subscription token or the API key of a provider: the file first, then its variable. "" = none."""
     env = os.environ if env is None else env
-    raw = agent_driver.tool_config(cfg, tool).get("credentials")
-    if isinstance(raw, str):
-        raw = _split(raw)
-    tokens = [str(t).strip() for t in (raw or []) if str(t).strip()]
-    return tokens or _split(env.get(_env_name(tool, "CREDENTIALS")))
+    value = agent_driver.tool_config(cfg, provider).get(kind)
+    return str(value or "").strip() or str(env.get(env_name(provider, kind)) or "").strip()
 
 
-def api_key_of(cfg, tool, env=None):
-    env = os.environ if env is None else env
-    return str(agent_driver.tool_config(cfg, tool).get("api_key") or "").strip() or str(env.get(_env_name(tool, "API_KEY")) or "").strip()
-
-
-def tool_order(cfg, first=None):
-    """Tools to try, in order: the one asked for (or the default) and then `agents.order`, without repeating."""
+def provider_order(cfg, first=None):
+    """Providers to try, in order: the one asked for (or the default) and then `agents.order`, without repeating."""
     order = agent_driver.agents_block(cfg).get("order")
     order = [str(t).strip().lower() for t in order] if isinstance(order, list) else []
     out = []
-    for tool in [first or agent_driver.default_tool(cfg)] + order:
-        if tool and tool not in out:
-            out.append(tool)
+    for provider in [first or agent_driver.default_tool(cfg)] + order:
+        if provider and provider not in out:
+            out.append(provider)
     return out
 
 
-# --------------------------------------------------------------------------- #
-# Lock backends: acquire(name) -> bool · release(name) · age(name) -> seconds | None
-# --------------------------------------------------------------------------- #
+def credential_vars(cfg):
+    """Every variable through which a tool reads a credential: the drivers' own and the ones a provider names."""
+    names = set()
+    for driver in agent_driver.DRIVERS.values():
+        names.update(v for v in (driver.get("credential_env"), driver.get("api_key_env")) if v)
+    block = agent_driver.agents_block(cfg).get("tools")
+    for entry in (block.values() if isinstance(block, dict) else []):
+        if isinstance(entry, dict):
+            names.update(str(v) for v in (entry.get("credential_env"), entry.get("api_key_env")) if v)
+    return names
 
-class MemoryLocks:
-    """Locks of one process (no directory configured, and the tests)."""
-
-    def __init__(self, clock=time.time):
-        self.held, self.clock = {}, clock
-
-    def acquire(self, name):
-        if name in self.held:
-            return False
-        self.held[name] = self.clock()
-        return True
-
-    def release(self, name):
-        self.held.pop(name, None)
-
-    def age(self, name):
-        return self.clock() - self.held[name] if name in self.held else None
-
-
-class DirLocks:
-    def __init__(self, directory):
-        self.dir = directory
-
-    def _path(self, name):
-        return os.path.join(self.dir, name + ".lock")
-
-    def acquire(self, name):
-        os.makedirs(self.dir, exist_ok=True)
-        try:
-            fd = os.open(self._path(name), os.O_CREAT | os.O_EXCL | os.O_WRONLY)
-        except FileExistsError:
-            return False
-        with os.fdopen(fd, "w") as f:
-            f.write(f"{os.getpid()} {int(time.time())}\n")
-        return True
-
-    def release(self, name):
-        try:
-            os.remove(self._path(name))
-        except OSError:
-            pass
-
-    def age(self, name):
-        try:
-            return time.time() - os.path.getmtime(self._path(name))
-        except OSError:
-            return None
-
-
-class GitRefLocks:
-    """Locks as refs of a remote every runner reaches: `refs/jarvis-sdlc/<name>` pointing to a commit made for the lock.
-
-    Pushing a new, unrelated commit to a ref that already exists is refused by git, so only one runner creates it."""
-
-    PREFIX = "refs/jarvis-sdlc/"
-    EMPTY_TREE = "4b825dc642cb6eb9a060e54bf8d69288fbee4904"
-
-    def __init__(self, repo, remote="origin"):
-        self.repo, self.remote = repo, remote
-
-    def _git(self, *argv, timeout=60):
-        env = dict(os.environ, GIT_TERMINAL_PROMPT="0", GIT_AUTHOR_NAME="jarvis-sdlc", GIT_AUTHOR_EMAIL="jarvis-sdlc@localhost",
-                   GIT_COMMITTER_NAME="jarvis-sdlc", GIT_COMMITTER_EMAIL="jarvis-sdlc@localhost")
-        try:
-            out = subprocess.run(["git", "-C", self.repo] + list(argv), stdout=subprocess.PIPE, stderr=subprocess.PIPE,
-                                 stdin=subprocess.DEVNULL, text=True, encoding="utf-8", errors="replace", timeout=timeout, env=env)
-        except (subprocess.TimeoutExpired, OSError) as e:
-            return 124, "", str(e)
-        return out.returncode, out.stdout.strip(), out.stderr.strip()
-
-    def acquire(self, name):
-        rc, tree, _ = self._git("hash-object", "-t", "tree", "-w", "--stdin")  # empty stdin = the empty tree
-        tree = tree if rc == 0 and tree else self.EMPTY_TREE
-        rc, commit, _ = self._git("commit-tree", tree, "-m", f"lock {name} {os.getpid()} {time.time()}")
-        if rc != 0:
-            return False
-        rc, _, _ = self._git("push", self.remote, f"{commit}:{self.PREFIX}{name}")
-        return rc == 0
-
-    def release(self, name):
-        self._git("push", self.remote, "--delete", self.PREFIX + name)
-
-    def age(self, name):
-        ref = self.PREFIX + name
-        rc, _, _ = self._git("fetch", "--quiet", self.remote, f"+{ref}:{ref}")
-        if rc != 0:
-            self._git("update-ref", "-d", ref)  # gone on the remote: drop the local copy
-            return None
-        rc, stamp, _ = self._git("log", "-1", "--format=%ct", ref)
-        return time.time() - int(stamp) if rc == 0 and stamp.isdigit() else None
-
-
-# --------------------------------------------------------------------------- #
-# The pool
-# --------------------------------------------------------------------------- #
 
 class Lease:
-    def __init__(self, tool, ident, kind, env):
-        self.tool, self.id, self.kind, self.env = tool, ident, kind, env  # kind: token | api_key | ambient
+    def __init__(self, provider, driver, kind, env):
+        self.provider, self.driver, self.kind, self.env = provider, driver, kind, env  # kind: subscription | api_key | ambient
+        self.id = f"{provider}-{kind}"
 
     def __repr__(self):  # never the secret
-        return f"Lease({self.id}, {self.kind})"
+        return f"Lease({self.id})"
 
 
 class Pool:
-    def __init__(self, cfg=None, locks=None, env=None, sleep=time.sleep, clock=time.time):
+    def __init__(self, cfg=None, env=None, clock=time.time):
         self.cfg = cfg or {}
-        self.locks = locks or MemoryLocks()
         self.env = os.environ if env is None else env
-        self.sleep, self.clock = sleep, clock
-        block = agent_driver.agents_block(self.cfg)
-        self.wait_s = _number(block.get("wait_s"), 0)
-        self.cooldown_s = _number(block.get("cooldown_s"), DEFAULT_COOLDOWN)
+        self.clock = clock
+        self.cooldown_s = _number(agent_driver.agents_block(self.cfg).get("cooldown_s"), DEFAULT_COOLDOWN)
+        self.limited = {}  # credential id -> moment it reached its limit (this run only)
 
     # -- state of one credential ------------------------------------------- #
 
-    def _limited(self, ident):
-        age = self.locks.age("limit-" + ident)
-        if age is None:
+    def _is_limited(self, ident):
+        since = self.limited.get(ident)
+        if since is None:
             return False
-        if age >= self.cooldown_s:
-            self.locks.release("limit-" + ident)
+        if self.clock() - since >= self.cooldown_s:
+            del self.limited[ident]
             return False
         return True
 
-    def _take(self, ident):
-        name = "lock-" + ident
-        if self.locks.acquire(name):
-            return True
-        age = self.locks.age(name)
-        if age is not None and age >= DEFAULT_LOCK_TTL:  # left by a run that died
-            self.locks.release(name)
-            return self.locks.acquire(name)
-        return False
-
-    def _env_for(self, tool, kind, secret):
-        """Environment of the run: only the chosen credential, under the tool's own variable names."""
-        env = dict(self.env)
-        driver = agent_driver.DRIVERS.get(tool, {})
-        tcfg = agent_driver.tool_config(self.cfg, tool)
-        token_var = tcfg.get("credential_env") or driver.get("credential_env")
-        key_var = tcfg.get("api_key_env") or driver.get("api_key_env")
+    def _env_for(self, provider, driver, kind, secret):
+        """Environment of the run: the provider's `env`, and only the chosen credential under the tool's own variable."""
+        env = {k: v for k, v in self.env.items() if not k.startswith(ENV_PREFIX) and k != JOB_SECRET}
+        tcfg = agent_driver.tool_config(self.cfg, provider)
+        spec = agent_driver.DRIVERS.get(driver, {})
+        token_var = tcfg.get("credential_env") or spec.get("credential_env")
+        key_var = tcfg.get("api_key_env") or spec.get("api_key_env")
+        own = {v for v in (token_var, key_var) if v}
+        # Ambient keeps what the machine gives its own tool; any other kind keeps only the chosen credential.
+        for name in credential_vars(self.cfg) - (own if kind == "ambient" else set()):
+            env.pop(name, None)
+        extra = tcfg.get("env") if isinstance(tcfg.get("env"), dict) else {}
+        env.update({str(k): str(v) for k, v in extra.items() if v is not None})
         if kind == "ambient":
             return env
-        for var in (token_var, key_var):  # a leftover of the other kind would take precedence over the chosen one
-            if var:
-                env.pop(var, None)
-        var = token_var if kind == "token" else key_var
+        var = token_var if kind == "subscription" else key_var
         if not var:
+            field = "credential_env" if kind == "subscription" else "api_key_env"
             raise agent_driver.DriverError(
-                f"tool '{tool}' does not say in which variable its {'token' if kind == 'token' else 'API key'} goes: fill in "
-                f"agents.tools.{tool}.{'credential_env' if kind == 'token' else 'api_key_env'}")
+                f"provider '{provider}' has a {kind.replace('_', ' ')} but its tool '{driver}' reads none from a "
+                f"variable: fill in agents.tools.{provider}.{field}, or remove the {kind.replace('_', ' ')}")
         env[var] = secret
         return env
 
     # -- public ------------------------------------------------------------- #
 
-    def try_acquire(self, tool):
-        """(lease, reason). lease None: reason is 'busy' (a token is only in use) or 'limit' (nothing left in the tool)."""
-        tokens = tokens_of(self.cfg, tool, self.env)
-        key = api_key_of(self.cfg, tool, self.env)
-        if not tokens and not key:
-            if self._limited(f"{tool}-ambient"):
-                return None, "limit"
-            return Lease(tool, f"{tool}-ambient", "ambient", self._env_for(tool, "ambient", None)), None
-        busy = False
-        for index, token in enumerate(tokens, 1):
-            ident = f"{tool}-{index}"
-            if self._limited(ident):
-                continue
-            if self._take(ident):
-                return Lease(tool, ident, "token", self._env_for(tool, "token", token)), None
-            busy = True
-        if busy:
-            return None, "busy"
-        if key and not self._limited(f"{tool}-api"):
-            return Lease(tool, f"{tool}-api", "api_key", self._env_for(tool, "api_key", key)), None
-        return None, "limit"
+    def candidates(self, first=None):
+        """(provider, driver, kind, secret) in the order of use: every subscription, then every API key."""
+        providers = []
+        for provider in provider_order(self.cfg, first):
+            if agent_driver.tool_config(self.cfg, provider).get("credentials") not in (None, "", []):
+                raise agent_driver.DriverError(
+                    f"agents.tools.{provider}.credentials (a list of tokens) is no longer read: one provider has one "
+                    f"subscription - move the token to agents.tools.{provider}.subscription and remove `credentials`")
+            driver = agent_driver.driver_of(self.cfg, provider)
+            if driver in agent_driver.DRIVERS:
+                providers.append((provider, driver))
+        out = []
+        for provider, driver in providers:
+            token = secret_of(self.cfg, provider, "subscription", self.env)
+            if token:
+                out.append((provider, driver, "subscription", token))
+            elif not secret_of(self.cfg, provider, "api_key", self.env) and \
+                    not agent_driver.redirects(agent_driver.tool_config(self.cfg, provider)):
+                out.append((provider, driver, "ambient", None))
+        for provider, driver in providers:
+            key = secret_of(self.cfg, provider, "api_key", self.env)
+            if key:
+                out.append((provider, driver, "api_key", key))
+        return out
 
     def acquire(self, first=None, exclude=()):
-        """A lease of the first tool that has a credential; waits up to `wait_s` while tokens are only busy.
+        """The first credential, in the order of use, that did not reach its limit; None = nothing left.
 
-        exclude: tools never used for this run (the authors of the code, when the review must be independent).
-        Returns (lease, reason): lease None with reason 'busy' or 'limit'."""
-        deadline = self.clock() + self.wait_s
-        while True:
-            reasons = []
-            for tool in tool_order(self.cfg, first):
-                if tool not in agent_driver.DRIVERS or tool in (exclude or ()):
-                    continue
-                lease, reason = self.try_acquire(tool)
-                if lease:
-                    return lease, None
-                reasons.append(reason)
-            if "busy" not in reasons or self.clock() >= deadline:
-                return None, "busy" if "busy" in reasons else "limit"
-            self.sleep(min(POLL_SECONDS, max(1, deadline - self.clock())))
-
-    def release(self, lease):
-        if lease and lease.kind == "token":
-            self.locks.release("lock-" + lease.id)
+        exclude: providers never used for this run (the authors of the code, when the review must be independent)."""
+        for provider, driver, kind, secret in self.candidates(first):
+            if provider in (exclude or ()):
+                continue
+            if not self._is_limited(f"{provider}-{kind}"):
+                return Lease(provider, driver, kind, self._env_for(provider, driver, kind, secret))
+        return None
 
     def mark_limited(self, lease):
-        """Sets the credential aside for the cooldown. The API key and the ambient login are also set aside: they are
-        the end of the line for their tool."""
         if lease:
-            self.locks.release("limit-" + lease.id)
-            self.locks.acquire("limit-" + lease.id)
+            self.limited[lease.id] = self.clock()
 
     def status(self):
-        out = []
-        for tool in tool_order(self.cfg):
-            tokens = tokens_of(self.cfg, tool, self.env)
-            for index in range(1, len(tokens) + 1):
-                ident = f"{tool}-{index}"
-                state = "limit" if self._limited(ident) else "busy" if self.locks.age("lock-" + ident) is not None else "free"
-                out.append({"id": ident, "tool": tool, "kind": "token", "state": state})
-            if api_key_of(self.cfg, tool, self.env):
-                out.append({"id": f"{tool}-api", "tool": tool, "kind": "api_key", "state": "last option"})
-            if not tokens and not api_key_of(self.cfg, tool, self.env):
-                out.append({"id": f"{tool}-ambient", "tool": tool, "kind": "ambient", "state": "login of the machine"})
-        return out
+        rows = []
+        for provider, driver, kind, _ in self.candidates():
+            ident = f"{provider}-{kind}"
+            rows.append({"id": ident, "provider": provider, "tool": driver, "kind": kind,
+                         "state": "limit" if self._is_limited(ident) else "ready"})
+        return rows
 
 
 def _number(value, default):
@@ -330,22 +205,19 @@ def _number(value, default):
 
 
 def run_with_pool(pool, prompt, first=None, runner=agent_driver.run, exclude=(), **kwargs):
-    """Runs the prompt with a credential of the pool; on a reached limit, sets the credential aside and tries the next
-    (never a tool of `exclude`).
+    """Runs the prompt with the first credential available; on a reached limit, sets it aside and tries the next
+    (never a provider of `exclude`).
 
-    Returns the record of agent_driver.run plus `credential` (its name, never the secret). With nothing left:
-    {"ok": False, "limit": True, "exhausted": "limit" | "busy"}."""
+    Returns the record of agent_driver.run plus `provider`, `credential` (its name, never the secret) and
+    `credential_kind`. With nothing left: {"ok": False, "limit": True, "credential": None, "tried": [...]}."""
     tried = []
     while True:
-        lease, reason = pool.acquire(first, exclude) if exclude else pool.acquire(first)
+        lease = pool.acquire(first, exclude) if exclude else pool.acquire(first)
         if lease is None:
-            return {"ok": False, "limit": True, "exhausted": reason, "tool": first, "credential": None, "tried": tried,
-                    "exit": 1, "reduced": [], "usage": None}
-        try:
-            run = runner(lease.tool, prompt, env=lease.env, **kwargs)
-        finally:
-            pool.release(lease)
-        run["credential"] = lease.id
+            return {"ok": False, "limit": True, "tool": None, "provider": None, "credential": None,
+                    "credential_kind": None, "tried": tried, "exit": 1, "reduced": [], "usage": None}
+        run = runner(lease.provider, prompt, env=lease.env, **kwargs)
+        run.update(provider=lease.provider, credential=lease.id, credential_kind=lease.kind)
         tried.append(lease.id)
         if not run.get("limit"):
             run["tried"] = tried
@@ -353,28 +225,52 @@ def run_with_pool(pool, prompt, first=None, runner=agent_driver.run, exclude=(),
         pool.mark_limited(lease)
 
 
-def main(argv=None):
-    p = argparse.ArgumentParser(prog="agent_pool.py", description="Credentials of the LLM tools of jarvis-sdlc.")
-    sub = p.add_subparsers(dest="cmd", required=True)
-    s = sub.add_parser("status", help="state of each credential (never the secret)")
-    s.add_argument("--lock-dir", default=None)
-    s.add_argument("--lock-repo", default=None)
-    s.add_argument("--config", default=None)
-    s.add_argument("--json", action="store_true")
-    args = p.parse_args(argv)
-    cfg = {}
+def drivers(cfg, first=None):
+    """Tools the providers of the order run on, without repeating: what a runner has to install."""
+    out = []
+    for provider in provider_order(cfg, first):
+        driver = agent_driver.driver_of(cfg, provider)
+        if driver in agent_driver.DRIVERS and driver not in out:
+            out.append(driver)
+    return out
+
+
+def _load_config(path):
+    raw = str(os.environ.get("JARVIS_CONFIG_JSON") or "").strip()
+    if raw and not path:
+        try:
+            data = json.loads(raw)
+            return data if isinstance(data, dict) else {}
+        except json.JSONDecodeError:
+            return {}
     try:
         import jarvis_company
-        _, cfg, _ = jarvis_company.load(args.config)
+        _, cfg, _ = jarvis_company.load(path)
+        return cfg
     except Exception:
-        cfg = {}
-    locks = GitRefLocks(args.lock_repo) if args.lock_repo else DirLocks(args.lock_dir) if args.lock_dir else MemoryLocks()
-    rows = Pool(cfg, locks).status()
+        return {}
+
+
+def main(argv=None):
+    p = argparse.ArgumentParser(prog="agent_pool.py", description="Credentials of the LLM providers of jarvis-sdlc.")
+    sub = p.add_subparsers(dest="cmd", required=True)
+    s = sub.add_parser("status", help="the credentials in their order of use (never the secret)")
+    s.add_argument("--config", default=None)
+    s.add_argument("--json", action="store_true")
+    d = sub.add_parser("drivers", help="tools of the providers of the order, one per line (to install on a runner)")
+    d.add_argument("--first", default=None)
+    d.add_argument("--config", default=None)
+    args = p.parse_args(argv)
+    cfg = _load_config(args.config)
+    if args.cmd == "drivers":
+        print("\n".join(drivers(cfg, (args.first or "").strip().lower() or None)))
+        return 0
+    rows = Pool(cfg).status()
     if args.json:
         print(json.dumps(rows, indent=2))
     else:
-        for row in rows:
-            print(f"{row['id']}: {row['kind']} - {row['state']}")
+        for n, row in enumerate(rows, 1):
+            print(f"{n}. {row['id']} ({row['tool']}) - {row['state']}")
     return 0
 
 

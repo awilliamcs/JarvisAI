@@ -9,12 +9,13 @@
   <img src="https://img.shields.io/badge/Claude%20Code-compatible-7c3aed" alt="Claude Code compatible">
   <img src="https://img.shields.io/badge/GitHub%20Copilot-compatible-16a34a" alt="GitHub Copilot compatible">
   <img src="https://img.shields.io/badge/OpenAI%20Codex-compatible-0ea5e9" alt="OpenAI Codex compatible">
+  <img src="https://img.shields.io/badge/Google%20Antigravity-compatible-ea4335" alt="Google Antigravity compatible">
   <img src="https://img.shields.io/badge/Agent%20Skills-standard-475569" alt="Agent Skills standard">
 </p>
 
 <p><b>English</b> · <a href="README.pt-BR.md">Português</a></p>
 
-**Version:** 2.10 · [CHANGELOG](CHANGELOG.md) · `/jarvis version` shows the installed version
+**Version:** 2.12 · [CHANGELOG](CHANGELOG.md) · `/jarvis version` shows the installed version
 
 </div>
 
@@ -35,7 +36,7 @@
 
 Jarvis IA exists to help with software development: a flow that covers the work from the creation of the card, through specification and refinement, to the final delivery.
 
-A team of 59 specialist agents + four skills, compatible with **Claude Code**, **GitHub Copilot** (VS Code, Copilot CLI) and **OpenAI Codex** ([documents/codex.md](documents/codex.md)) and with any harness that follows the Agent Skills standard.
+A team of 59 specialist agents + four skills, compatible with **Claude Code**, **GitHub Copilot** (VS Code, Copilot CLI), **OpenAI Codex** ([documents/codex.md](documents/codex.md)) and **Google Antigravity** ([documents/antigravity.md](documents/antigravity.md)) and with any harness that follows the Agent Skills standard.
 
 Skills and agents are written in English. Everything the Jarvis generates (artifacts, including headings and labels, and Jira comments) follows the language configured per company (`language`; English by default). The README and the docs exist in Portuguese and in English.
 
@@ -44,7 +45,7 @@ Skills and agents are written in English. Everything the Jarvis generates (artif
 | `jarvis` | Router: you name the agent in the prompt ("use the postgres-dba") or Jarvis picks one or more agents for the request. A request that changes code is triaged into three lanes: direct (an agent, when no code of the repository changes), **compact flow** (`/jarvis quick` - a small change of up to three files: inline spec → `tasks.md` → Execute with gate and one commit per task → Validation with business validation and code review → push, with a single question and the run on the dashboard) or the full `jarvis-dev` |
 | `jarvis-dev` | First step of every session: shows the link to the statistics dashboard and asks which company (options read from the configuration file - each with its own Jira and its own artifacts directory). Then the SDD flow: Constitution → Specify → Plan (optional) → Tasks (always generates `tasks.md`) → Execute (test first: red → green → refactor per task) → Validation → acceptance tests (for a company with a tests file: the project runs, the scenarios of the feature are executed and the evidence goes to the card) → Delivery (`Entrega`) (push of the commits after the Validation and the acceptance tests; in the Entrega stage the user selects the documents), with **chained** deterministic validators (each gate calls the previous one), a single confirmation question per stage (or automatic advance, if requested in the prompt), a scripted test gate (`run_gate.py`, with test counting), an independent Verifier, a final validation (business + code review of the whole feature, the only code review in the flow, with automatic fixes for up to 5 rounds) and, at the end, the PR text. While it runs, a local dashboard (`http://127.0.0.1:8765`) shows start and end, input and output tokens with a cost estimate in US$ (from Anthropic's published price table), the LLM model, the agents used, the flow per stage (name and status; click for details), the summary of the initial prompt, the generated artifacts with links and the forecast of the remaining time - all recorded in `Resume/<ID_Task>/statistics.json` (the dashboard's source) and `statistics.md`. With **JEV** (TypeSafe "System One", a decision model, not an LLM) enabled for the company, the small decisions of the flow - scope, agent per task, implicit dimensions, semantic lint of the criteria, task granularity, lesson dedup, relevance of the Constitution rules - come with calibrated confidence in ~100 ms, and the skill only follows the answer when the confidence is above the threshold |
 | `jarvis-docs` | Documentation of a whole system, independent of how it is developed: **As-Is** (what exists, reverse-engineered from the code with `path:line` evidence - the context base before a migration, e.g. monolith → microservices), **To-Be** (target architecture, domain, decisions, contracts, migration plan, one specification and one runbook per service, traceability As-Is → To-Be), **sync** (updates only what the changed code affects, after `jarvis-dev` or any development) and **publish**. Company → Scope → Tasks (one task per document, followed on the dashboard) → Generation (specialist agents per package, PNG diagrams) → Verification (gate + independent verifier) → Approval → Publication, where it **always asks**: Local (the documentation directory of the configuration file) or Confluence (then the base path of the topic and its subpages). Documents outside the repository, versioned per run, in the configured language (English by default); the publication is only a repository for them |
-| `jarvis-sdlc` | Unattended flow of one card (Jira or GitHub issue): planning with people in a Slack thread (every doubt becomes a question), development only after the OK of a named approver, then Tasks → Execute → Validation → acceptance tests → push → Delivery → pull request and rounds of agent review, on a runner (GitHub Actions). Driven by a Python orchestrator, with the same gates of `jarvis-dev`, tool-neutral (Claude Code, Codex, Copilot CLI). Start and end message of every execution in Slack; optional central dashboard. See [documents/sdlc.md](documents/sdlc.md) |
+| `jarvis-sdlc` | Unattended flow of one card (Jira or GitHub issue): planning with people in a Slack thread (every doubt becomes a question), development only after the OK of a named approver, then Tasks → Execute → Validation → acceptance tests → push → Delivery → pull request and rounds of agent review, on a runner (GitHub Actions). Driven by a Python orchestrator, with the same gates of `jarvis-dev`, tool-neutral (Claude Code, Codex, Copilot CLI, Antigravity CLI). Start and end message of every execution in Slack; optional central dashboard. See [documents/sdlc.md](documents/sdlc.md) |
 | `jarvis-test` | Coming soon |
 
 <p align="center">
@@ -184,6 +185,7 @@ Every document kept in a subdirectory of this repository. The guides exist in En
 | ai-memory | Long-term memory per company (optional, off by default): a local Docker server or a remote one, what Jarvis queries and publishes, backup, security and what has not been exercised | [memory.md](documents/memory.md) |
 | jarvis-sdlc setup | One company from nothing to its first card, step by step: Jira + Slack + GitHub | [sdlc-setup.md](documents/sdlc-setup.md) | [sdlc-setup.md](documents/pt-BR/sdlc-setup.md) |
 | OpenAI Codex | Installing for Codex, what differs from Claude Code and what has not been verified against the real tool | [codex.md](documents/codex.md) | [codex.md](documents/pt-BR/codex.md) |
+| Google Antigravity | Installing for Antigravity (app, IDE, CLI `agy`), what differs from Claude Code, the `agy` driver of jarvis-sdlc and what has not been verified | [antigravity.md](documents/antigravity.md) | [antigravity.md](documents/pt-BR/antigravity.md) |
 | Atlassian access | MCP of the tool first, REST API as the fallback: the check every agent and skill runs before reaching Jira or Confluence | [atlassian-access.md](documents/atlassian-access.md) | [atlassian-access.md](documents/pt-BR/atlassian-access.md) |
 | GitHub Issues | A company whose cards are GitHub issues instead of Jira cards: configuration, how to cite an issue (`GH-123`), reading channels, security and the labels of `jarvis-sdlc` | [github-issues.md](documents/github-issues.md) | [github-issues.md](documents/pt-BR/github-issues.md) |
 | Jira API | The fallback channel: how the agents reach Jira with the company's e-mail and token, and the `jira.ps1` client | [jira-api.md](documents/jira-api.md) | [jira-api.md](documents/pt-BR/jira-api.md) |
@@ -193,7 +195,7 @@ Every document kept in a subdirectory of this repository. The guides exist in En
 
 | Document | What it covers | English | Português |
 | --- | --- | --- | --- |
-| GitHub Actions | The four workflows of the code repository, how to start a command, repository variables and secrets, Copilot and Codex | [README.md](setups/github/README.md) | [README.pt-BR.md](setups/github/README.pt-BR.md) |
+| GitHub Actions | The four workflows of the code repository, how to start a command, repository variables and secrets, Copilot, Codex and Antigravity | [README.md](setups/github/README.md) | [README.pt-BR.md](setups/github/README.pt-BR.md) |
 | Slack bridge | The service that turns mentions to the bot into `plan`, `answer` and `approve`: who is authenticated, the Slack app, the GitHub token, running it and its limits | [README.md](setups/slack/README.md) | [README.pt-BR.md](setups/slack/README.pt-BR.md) |
 | Central dashboard | The optional page with every card: running the server, pointing the runs to it and what is sent | [README.md](setups/dashboard/README.md) | [README.pt-BR.md](setups/dashboard/README.pt-BR.md) |
 
@@ -258,6 +260,7 @@ Every document kept in a subdirectory of this repository. The guides exist in En
 | `documents/agents-index.md` | Only the index table of the agents (generated; it is what jarvis-dev reads in the Tasks stage) |
 | `documents/setup.md` | Initial setup, setup scripts and jarvis-dev routines (Portuguese: documents/pt-BR/setup.md) |
 | `documents/codex.md` | Jarvis IA in OpenAI Codex: installation and differences (Portuguese: documents/pt-BR/codex.md) |
+| `documents/antigravity.md` | Jarvis IA in Google Antigravity: installation and differences (Portuguese: documents/pt-BR/antigravity.md) |
 | `documents/atlassian-access.md` | The check that chooses between the tool's Atlassian MCP and the REST API (Portuguese: documents/pt-BR/atlassian-access.md) |
 | `documents/github-issues.md` | GitHub Issues as the card source of a company (Portuguese: documents/pt-BR/github-issues.md) |
 | `documents/jira-api.md` | Reference of the Jira API used by the agents (Portuguese: documents/pt-BR/jira-api.md) |
@@ -308,7 +311,8 @@ Every document kept in a subdirectory of this repository. The guides exist in En
 python setups/install.py --target claude  --scope project --project /path/to/project
 python setups/install.py --target copilot --scope project --project /path/to/project
 python setups/install.py --target codex   --scope user        # ~/.agents (skills) and ~/.codex (agents, hooks)
-python setups/install.py --target all     --scope user        # ~/.claude, ~/.copilot, ~/.agents and ~/.codex
+python setups/install.py --target antigravity --scope user    # ~/.gemini/config (skills, subagents, hooks.json)
+python setups/install.py --target all     --scope user        # ~/.claude, ~/.copilot, ~/.agents, ~/.codex and ~/.gemini/config
 ```
 
 In Copilot, the agents are written to `.github/agents/<name>.agent.md` (no subfolders), with `tools` converted to the Copilot aliases and without `model` (the agent uses the model selected in the chat).
@@ -322,6 +326,8 @@ In Copilot, the agents are written to `.github/agents/<name>.agent.md` (no subfo
 **GitHub Copilot:** in the VS Code chat or in the Copilot CLI, use `/jarvis ...` after installing with `--target copilot`.
 
 **OpenAI Codex:** after installing with `--target codex`, run `/hooks` once in Codex to trust the Jarvis hooks, allow the artifacts folder and the network in the sandbox and call the skills as `$jarvis ...`, `$jarvis-dev ...`. The skills are installed with a frontmatter of only `name` and `description`, the agents as custom agents in TOML and the hooks in Codex's `hooks.json` (global, not scoped to the skill). What differs from Claude Code and what has not been verified against the real tool: [documents/codex.md](documents/codex.md).
+
+**Google Antigravity:** after installing with `--target antigravity`, start a new conversation (in the app, trust the workspace for a project install), allow the artifacts folder, `python`/`git` and the network in the permission rules and call the skills as `/jarvis ...`, `/jarvis-dev ...`. The skills keep only `name` and `description`, each agent becomes a flat Antigravity subagent with its tools mapped (`read_file`, `edit_file`, `write_file`, `run_command`, `search_web`) and the statistics hook goes to Antigravity's `hooks.json`. In project scope Codex and Antigravity share `.agents/skills`: each `SKILL.md` then carries the notes of both. Details and what has not been verified: [documents/antigravity.md](documents/antigravity.md).
 
 ## Artifacts directory
 
@@ -575,11 +581,11 @@ The publication is a repository for the documents, never part of them: **Local**
 | Piece | What it does |
 | --- | --- |
 | Orchestrator (`scripts/sdlc_run.py`) | A state machine in Python, not the LLM, conducts the flow. It calls the LLM tool once per stage in a fresh session, runs the same deterministic gates of `jarvis-dev` between the stages and keeps the state in files |
-| Tool adapter (`scripts/agent_driver.py`) | Runs Claude Code (reference), Codex or GitHub Copilot CLI behind one contract. What a tool lacks runs through a neutral path and is reported as `reduced` in the result |
-| Credential pool (`scripts/agent_pool.py`) | Rotates the company's subscription tokens (one per run, cooldown on limit); the API key is used only when every token is at its limit |
+| Tool adapter (`scripts/agent_driver.py`) | Runs Claude Code (reference), Codex, GitHub Copilot CLI or Google Antigravity CLI (`agy`) behind one contract. What a tool lacks runs through a neutral path and is reported as `reduced` in the result |
+| Providers and credentials (`scripts/agent_pool.py`) | One subscription and one API key per provider (Claude, Codex, Gemini, DeepSeek...). The subscriptions are used by the priority of `agents.order`; only when all are at their limit, the API keys in the same order. Accounts of the same provider are never switched |
 | Approval (`scripts/card_ready.py`, `scripts/approval.py`) | Development starts only with the OK of a person listed in `sdlc.approvers`, recorded in the checkpoints as `sdlc (OK by <approver>, <link>)` |
 | Integrations | Jira (`jira_client.py`: read, comment, move) or, for a company that plans in GitHub, the issue (`github_issues_client.py`: read, comment, labels, close - [documents/github-issues.md](documents/github-issues.md)), GitHub (`open_pr.py`: branch - optionally one worktree per card - and pull request, never merged), Slack (`slack_notify.py`: start and end message of every execution, in the card's thread), artifacts carried between runners in a git repository (`artifacts_sync.py`) |
-| Runner (`setups/github/`) | Four GitHub Actions workflows: the flow, the retry of cards that stopped for lack of credential, the closing after the publication and the placeholder of the future automated tests |
+| Runner (`setups/github/`) | Four GitHub Actions workflows: the flow, the retry of cards that stopped at the usage limit, the closing after the publication and the placeholder of the future automated tests |
 | Slack bridge (`setups/slack/`) | Turns mentions to the bot into `plan`, `answer` and `approve`; accepts the OK only from the Slack user ids listed as approvers |
 | Central dashboard (`setups/dashboard/`, optional) | One page with every card and its stage, fed by what the runs send |
 
@@ -616,7 +622,7 @@ On a runner the same commands are started by the workflows; in Slack, by mention
 | Slack app and bridge | [setups/slack/README.md](setups/slack/README.md) |
 | Central dashboard | [setups/dashboard/README.md](setups/dashboard/README.md) |
 
-**State in version 2.10.** The scripts are covered by the automated tests, with a fake LLM, Slack, GitHub, Jira and GitHub Issues. Not yet exercised: a card from end to end with a real LLM, the workflows on a real runner, the real services, the acceptance tests stage with a real model and the Codex and Copilot adapters (written from each tool's documentation).
+**State in version 2.12.** The scripts are covered by the automated tests, with a fake LLM, Slack, GitHub, Jira and GitHub Issues. Not yet exercised: a card from end to end with a real LLM, the workflows on a real runner, the real services, the acceptance tests stage with a real model, the ai-memory server and the Codex, Copilot and Antigravity adapters (written from each tool's documentation).
 
 ## Jira
 

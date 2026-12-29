@@ -396,7 +396,7 @@ class TestLeituraDeCodigo(unittest.TestCase):
         self.assertEqual(nc("Grep", {"pattern": "x"}), ["g", ""])
         self.assertEqual(nc("Bash", {"command": "cd r && sed -n 1,40p internal/app/usecase.go"}), ["s", ""])
         self.assertEqual(nc("Bash", {"command": "rtk grep -rn Foo --include=*.ts src"}), ["s", ""])
-        self.assertEqual(nc("Bash", {"command": "python3 s/scripts/code_graph.py outline a.go --root ."}), ["q", ""])
+        self.assertEqual(nc("Bash", {"command": "python3 s/scripts/code_graph.py outline a.go --root ."}), ["q", "outline"])
         self.assertEqual(nc("Bash", {"command": "git diff HEAD~1 -- src/a.ts"}), ["d", ""])
         self.assertIsNone(nc("Bash", {"command": "python3 s/run_gate.py NN-1 --level quick"}))
         self.assertIsNone(nc("Bash", {"command": "npm test"}))
@@ -437,7 +437,7 @@ class TestLeituraDeCodigo(unittest.TestCase):
             store = mock.Mock()
             store.cache_file = lambda p: os.path.join(tmp, "cache.json")
             cache = stats.scan_transcript(store, tp)
-            self.assertEqual([row[1:] for row in cache["nav"]], [["r", 360, "/r/src/a.ts"], ["q", 36, ""]])
+            self.assertEqual([row[1:] for row in cache["nav"]], [["r", 360, "/r/src/a.ts"], ["q", 36, "symbol"]])
             self.assertEqual(cache["navp"], {})
             old = dict(cache)
             del old["nav"]                                                         # cache sem a navegação: relê do zero     

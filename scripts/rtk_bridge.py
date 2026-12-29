@@ -236,7 +236,10 @@ def excluded(command, exclude):
 
 def cmd_hook(tool="claude"):
     """PreToolUse: the payload goes to `rtk hook claude` (or `rtk hook codex`, called by Codex's hooks.json as
-    `rtk_bridge.py hook codex`) only when RTK is active and the command is not excluded."""
+    `rtk_bridge.py hook codex`) only when RTK is active and the command is not excluded. `hook antigravity` does nothing:
+    RTK has no Antigravity mode and an Antigravity hook cannot rewrite a command in the documented format."""
+    if tool == "antigravity":
+        return 0
     try:
         from stdin_text import read_stdin  # UTF-8 payload (Windows decodes a piped stdin as cp1252)
         raw = read_stdin()
@@ -289,8 +292,9 @@ def main(argv=None):
     sub = p.add_subparsers(dest="cmd", required=True)
     sp = sub.add_parser("status", help="state of RTK (active, disabled, not installed)")
     sp.add_argument("--json", action="store_true")
-    sp = sub.add_parser("hook", help="PreToolUse of the skills, or of Codex's hooks.json as `hook codex` (payload on stdin)")
-    sp.add_argument("tool", nargs="?", choices=["codex"], default=None)
+    sp = sub.add_parser("hook", help="PreToolUse of the skills, or of Codex's hooks.json as `hook codex` (payload on stdin); "
+                        "`hook antigravity` does nothing")
+    sp.add_argument("tool", nargs="?", choices=["codex", "antigravity"], default=None)
     sub.add_parser("quiet", help="turns off RTK's 'No hook installed' warning (suppress_hook_warning)")
     sp = sub.add_parser("gain", help="RTK totals in the project (JSON)")
     sp.add_argument("--root", default=".", help="repository folder (default: the current one)")
@@ -314,6 +318,6 @@ def main(argv=None):
 
 
 if __name__ == "__main__":
-    if sys.argv[1:] in (["hook"], ["hook", "codex"]):  # fast path: no argparse
-        raise SystemExit(cmd_hook("codex" if len(sys.argv) > 2 else "claude"))
+    if sys.argv[1:] in (["hook"], ["hook", "codex"], ["hook", "antigravity"]):  # fast path: no argparse
+        raise SystemExit(cmd_hook(sys.argv[2] if len(sys.argv) > 2 else "claude"))
     raise SystemExit(main())

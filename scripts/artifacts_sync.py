@@ -19,7 +19,8 @@ and in its own config, so a rebase joins both sides instead of stopping on a con
 (`*.jsonl`) by union, and lessons.md - rendered from lessons.json - keeps the local side until the next write.
 
 Never published: the statistics (`.stats/`), the lock of a card (`run.lock`), the write locks of shared files
-(`*.lock`) and their temporary files, the backups of the company's ai-memory server (`.memory-backup/`), the local credential locks (`.sdlc-locks/`) and, of the acceptance tests of a card (`acceptance_vN/`), the evidence files, the suite and the logs
+(`*.lock`) and their temporary files, the backups of the company's ai-memory server (`.memory-backup/`), the credential locks of before 2.12
+(`.sdlc-locks/`, left in old clones) and, of the acceptance tests of a card (`acceptance_vN/`), the evidence files, the suite and the logs
 of the projects - only the plan, the results and the report travel. The repository carries specs, plans and reports of ONE company; use one repository per company.
 
 Usage:

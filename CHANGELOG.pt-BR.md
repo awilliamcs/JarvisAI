@@ -6,6 +6,71 @@ Versões do Jarvis IA. A fonte única da versão é o arquivo [`VERSION`](VERSIO
 `python setups/bump_version.py <nova>` (grava `VERSION`, `.claude-plugin/plugin.json`, as SKILL.md e os READMEs e abre a
 seção aqui e no [CHANGELOG.md](CHANGELOG.md)) e reinstale com `python setups/setup.py --non-interactive`. `/jarvis version` mostra a versão instalada.
 
+## [2.12] - 2026-12-29
+
+**jarvis-sdlc: reserva entre provedores no lugar de um pool de contas.** Cada provedor de LLM tem no máximo uma
+assinatura e uma chave de API; contas do mesmo provedor nunca são trocadas, só provedores. Saem o revezamento de vários
+tokens de assinatura de uma ferramenta, os locks de credencial ocupada e a espera por uma livre. Guia:
+[sdlc.md](documents/pt-BR/sdlc.md#ferramentas-e-provedores-de-llm).
+
+- **Ordem de uso** (`agent_pool.py`). A `agents.order` é a prioridade dos provedores. Primeiro as assinaturas, nessa
+  ordem; quando todas atingiram o limite, as chaves de API, na mesma ordem; sem nada disponível, `limit=true` (código 12)
+  e o workflow de retry retoma o card. Um provedor sem nada configurado usa o login da própria máquina como assinatura.
+  Uma credencial no limite fica de lado por `agents.cooldown_s` dentro da execução; depois a assinatura volta a ser
+  tentada antes de qualquer chave. Um limite atingido no meio de uma etapa a recomeça com a próxima credencial, sem
+  contar como tentativa.
+- **Provedores que rodam em outra ferramenta.** `agents.tools.<id>.driver` (null = o id) e `agents.tools.<id>.env`
+  (variáveis que não são segredo). O modelo traz `gemini` (no Antigravity CLI) e `deepseek` (no Claude Code apontado para
+  `https://api.deepseek.com/anthropic`, chave em `ANTHROPIC_AUTH_TOKEN`); só são usados quando aparecem na
+  `agents.order`. O custo informado por um provedor que manda a ferramenta para outra API é descartado; os tokens ficam.
+- **Codex (ChatGPT / OpenAI).** Num runner, só a chave de API: o login do ChatGPT é um arquivo que a ferramenta renova e
+  que só um job por vez pode usar. Numa máquina em que alguém entrou, conta como a assinatura.
+- **Configuração.** `agents.tools.<id>.credentials` (lista) virou `subscription` (um token); `agents.wait_s` saiu. Um
+  `credentials` que ficou no arquivo para o card com uma mensagem que aponta para `subscription`. `agents.default` null
+  agora significa o primeiro da `agents.order`, senão `claude`; `--tool` aceita qualquer provedor e o coloca em primeiro.
+- **Runner.** Um segredo, `JARVIS_AGENT_KEYS` (`{"<provedor>": {"subscription": "...", "api_key": "..."}}`), substitui
+  `JARVIS_AGENT_CREDENTIALS` e `JARVIS_AGENT_API_KEY`. Os workflows instalam a ferramenta de cada provedor da ordem
+  (`agent_pool.py drivers`) e não forçam mais `claude` quando `JARVIS_TOOL` está vazio. Reinstale os workflows
+  (`setups/github/install.py`). As refs `refs/jarvis-sdlc/*` que ficaram no repositório de artefatos não são mais usadas
+  e podem ser apagadas.
+- **Segredos fora das etapas.** O ambiente de uma etapa leva só a credencial escolhida: toda variável `JARVIS_AGENT_*`, o
+  `AGENT_KEYS` do job e as variáveis de credencial das outras ferramentas são removidas, para o código do repositório que
+  a etapa roda (testes, build) não conseguir lê-las. Antes, uma etapa recebia todos os tokens do pool.
+- **Custo visível.** Cada etapa registra `provider` e `credential_kind`; a mensagem final no Slack lista as etapas que
+  rodaram em chave de API ("Rodou em API key").
+
+## [2.11] - 2026-12-29
+
+**Google Antigravity como alvo de instalação e ferramenta do jarvis-sdlc.** As skills e os agentes agora são instalados
+para o Google Antigravity (o app, a IDE e a CLI `agy`), e o `jarvis-sdlc` pode rodar suas etapas com o `agy`. O Claude
+Code continua sendo a referência; nada do caminho dele muda. Tudo foi escrito pela documentação do Antigravity e não rodou
+contra a ferramenta real. Guia: [antigravity.md](documents/pt-BR/antigravity.md).
+
+- **`--target antigravity`** no `install.py`, no `plugin_install.py` e no `setup.py` (também no `all` e no
+  `install.target`). Escopo de usuário `~/.gemini/config/{skills,agents,hooks.json}`, de projeto `<projeto>/.agents/`. As
+  skills ficam só com `name` e `description`, com um bloco de equivalências do Antigravity depois do título (perguntas,
+  `invoke_subagent`, nomes de ferramenta, hooks, permissões, `AGENTS.md` / `GEMINI.md`).
+- **Agentes como subagentes do Antigravity.** Um `agents/<nome>.md` plano por agente: ferramentas mapeadas
+  (`read_file`, `edit_file`, `write_file`, `run_command` + `manage_task`, `search_web`), `opus` → `pro`, `haiku` →
+  `flash`, o resto `inherit`, `subagent: true`, `mainAgent: false`, sem `color`. Uma ferramenta sem equivalente faz a
+  instalação falhar. Os agentes só de leitura não recebem ferramenta de edição; os que rodam os scripts do Jarvis
+  recebem `commandExecutionPolicy: auto`.
+- **`.agents/skills` compartilhado com o Codex.** No escopo de projeto as duas ferramentas leem a mesma pasta: cada
+  `SKILL.md` leva então as notas das duas, e o `.jarvis-targets.json` as mantém ao reinstalar uma delas. Uma instalação
+  só do Codex não muda.
+- **Estatísticas.** O hook `jarvis-ia` é mesclado no `hooks.json` do Antigravity (backup do arquivo anterior;
+  `--antigravity-hooks stats|none`). O `stats.py hook antigravity` lê o payload em camelCase (`conversationId`,
+  `toolCall`, `result`, `error`); um comando rodado dentro do Antigravity acha a sessão pelos hooks, como no Codex (o
+  `JARVIS_SESSION_ID` continua tendo prioridade). O RTK não tem modo Antigravity: `rtk_bridge.py hook antigravity` não
+  faz nada.
+- **Arquivos de instrução.** O `GEMINI.md` é fonte da Constitution, e o digest deixa de fora as regras do `AGENTS.md` e
+  do `GEMINI.md` quando `JARVIS_TOOL=antigravity`. Um repositório com `GEMINI.md` vê a Constitution atualizada uma vez.
+- **`jarvis-sdlc`.** Driver `antigravity`: `agy --output-format json --mode accept-edits`, o prompt num arquivo
+  temporário que o `-p` pede para a ferramenta ler, o envelope JSON lido para status, resposta e tokens. Uma ação negada
+  na execução sem terminal (saída 0, aviso no stderr) faz a execução não ser sucesso. Nunca
+  `--dangerously-skip-permissions` por padrão. Toda execução recebe `JARVIS_TOOL=<ferramenta>`. `agents.tools.antigravity`
+  na configuração; os workflows instalam o `agy` pelo script oficial e a chave de API vai como `GEMINI_API_KEY`.
+
 ## [2.10] - 2026-12-29
 
 **GitHub Issues como fonte do card, ao lado do Jira.** Uma empresa que planeja no GitHub Issues agora pode iniciar o

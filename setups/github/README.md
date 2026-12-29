@@ -11,7 +11,7 @@ python setups/github/install.py --repo <path of the code repository>
 | Workflow | Runs when | What it does |
 | --- | --- | --- |
 | `jarvis-sdlc.yml` | `repository_dispatch` of type `jarvis-sdlc`, or by hand | One command of the flow for one card: `plan`, `answer`, `approve`, `run`, `resume`, `review`, `close` |
-| `jarvis-sdlc-retry.yml` | Twice an hour | Resumes the cards that stopped because no credential was left |
+| `jarvis-sdlc-retry.yml` | Twice an hour | Resumes the cards that stopped because every subscription and API key was at its limit |
 | `jarvis-sdlc-close.yml` | Called by the deploy pipeline, by hand, or on the merge of the card's pull request | Card to its final status and message in the thread |
 | `jarvis-sdlc-test.yml` | Called or by hand | Holds the place of the automated tests of the card (jarvis-test, not available yet); runs nothing |
 
@@ -25,7 +25,9 @@ By default an `approve` goes on to `run`, and a `run` that finishes goes on to `
 - [Repository variables](#repository-variables)
 - [Repository secrets](#repository-secrets)
 - [What ends the job red](#what-ends-the-job-red)
+- [Several providers](#several-providers)
 - [With Copilot](#with-copilot)
+- [With Antigravity](#with-antigravity)
 - [With Codex](#with-codex)
 
 <!-- /toc -->
@@ -45,7 +47,7 @@ curl -X POST https://api.github.com/repos/<owner>/<repo>/dispatches \
 | `answer` | `text` (the answer), `by` (who answered) |
 | `approve` | `approver` (exactly as in `sdlc.approvers`), `reference` (link or id of the OK message) |
 
-Optional in every command: `tool` (`claude`, `codex` or `copilot`).
+Optional in every command: `tool` (`claude`, `codex`, `copilot` or `antigravity`).
 
 Whoever can send this request can record an approval: give the token only to the system that checks who the person is (the Slack bridge checks the Slack user), and list the approvers by an identifier that system controls.
 
@@ -57,8 +59,8 @@ Whoever can send this request can record an approval: give the token only to the
 | `JARVIS_REPO` | Yes | `owner/name` of the repository that holds Jarvis IA |
 | `JARVIS_CONFIG_JSON` | Yes | The configuration file as text, **without secrets**. Every `artifacts.dir` is replaced by a directory of the runner |
 | `JARVIS_REF` | No | Branch or tag of Jarvis IA (default `main`) |
-| `JARVIS_TOOL` | No | `claude` (default), `codex` or `copilot` |
-| `JARVIS_TOOL_INSTALL` | No | Command that installs the LLM tool, replacing the default one |
+| `JARVIS_TOOL` | No | Provider placed first in the order: `claude`, `codex`, `copilot`, `antigravity` or one of `agents.tools` (default: `agents.default`, else the first of `agents.order`, else `claude`) |
+| `JARVIS_TOOL_INSTALL` | No | Command that installs the LLM tools, replacing the default one (which installs the tool of each provider of `agents.order`) |
 | `JARVIS_RUNNER` | No | Runner label (default `ubuntu-latest`) |
 | `JARVIS_CLOSE_ON_MERGE` | No | `true` = the merge of the card's pull request closes the card. Use only where the merge is the publication |
 | `JARVIS_BRANCH_PREFIX` | No | Prefix of the cards' branches (default `feature/`) |
@@ -71,8 +73,7 @@ A company whose cards are GitHub issues (`tracker: "github"`) needs `tracker` in
 
 | Secret | Needed | Value |
 | --- | --- | --- |
-| `JARVIS_AGENT_CREDENTIALS` | One of the two | Subscription tokens of the LLM tool: a JSON list (`["...", "..."]`) or one per line. Used in order, switched when one is in use or reached its limit |
-| `JARVIS_AGENT_API_KEY` | One of the two | API key of the LLM tool. Used last, only when every token is at its limit |
+| `JARVIS_AGENT_KEYS` | Yes | Credentials of the LLM providers, a JSON object: `{"claude": {"subscription": "...", "api_key": "..."}, "codex": {"api_key": "..."}}`. At most one subscription and one API key per provider. The subscriptions are used by the priority of `agents.order`, then the API keys in the same order ([sdlc.md](../../documents/sdlc.md#llm-tools-and-providers)) |
 | `JARVIS_SLACK_TOKEN` | Yes | Bot token with `chat:write` (or `JARVIS_SLACK_WEBHOOK`, which cannot reply in a thread) |
 | `JARVIS_JIRA_TOKEN` | Yes, for Jira cards | API token of the company's Jira service account (not used when the cards are GitHub issues) |
 | `JARVIS_PR_TOKEN` | Recommended | Token (GitHub App or fine-grained) with `contents` and `pull requests` write on the code repository and write on the artifacts repository; with cards in GitHub Issues, also `issues` write on the repository of the issues |
@@ -88,12 +89,41 @@ A secret is the company's because the repository is the company's: never reuse o
 
 ## What ends the job red
 
-A question to a person, a card waiting for approval and a card with no credential left end the job **green**: they are states of the card, reported in Slack and in the job summary. The job ends red only when a stage failed or the configuration is wrong.
+A question to a person, a card waiting for approval and a card whose subscriptions and API keys are all at their limit end the job **green**: they are states of the card, reported in Slack and in the job summary. The job ends red only when a stage failed or the configuration is wrong.
+
+## Several providers
+
+`agents.order` in `JARVIS_CONFIG_JSON` gives the priority, and `JARVIS_AGENT_KEYS` the credentials of each provider. With
+
+```json
+"agents": { "order": ["claude", "codex", "gemini", "deepseek"] }
+```
+
+and `{"claude": {"subscription": "...", "api_key": "..."}, "codex": {"api_key": "..."}, "gemini": {"api_key": "..."}, "deepseek": {"api_key": "..."}}`,
+a stage runs on the Claude subscription; when it reaches its limit, on the API keys of Claude, Codex, Gemini and
+DeepSeek, in this order. The job installs the tool of each provider of the order (Gemini runs on Antigravity, DeepSeek
+on Claude Code). The `gemini` and `deepseek` entries of the template already say which tool runs them; DeepSeek needs a
+model name of its documentation in `agents.tools.deepseek.models.default`. Each stage that ran on an API key is listed in
+the end message ("Ran on an API key").
 
 ## With Copilot
 
-Set `JARVIS_TOOL` to `copilot` and `JARVIS_AGENT_CREDENTIALS` to the token list (one per line): fine-grained personal access tokens with the **Copilot Requests** permission, of the company's development accounts - classic tokens are not accepted by the tool. There is no API key for Copilot, so `JARVIS_AGENT_API_KEY` is not used. The workflow installs `@github/copilot` (Node 22). The driver runs `copilot -s --no-ask-user --allow-all-tools` with the prompt on stdin; to narrow the permissions, set `agents.tools.copilot.args` in the configuration (e.g. `["--allow-tool=write, shell"]`). It was written from the tool's documentation and has not been exercised against the real tool yet; this mode reports no tokens or cost.
+Put `copilot` in `agents.order` (or set `JARVIS_TOOL` to `copilot`) and its token in `JARVIS_AGENT_KEYS` as `{"copilot": {"subscription": "..."}}`: a fine-grained personal access token with the **Copilot Requests** permission, of the company's account - classic tokens are not accepted by the tool. There is no API key for Copilot. The workflow installs `@github/copilot` (Node 22). The driver runs `copilot -s --no-ask-user --allow-all-tools` with the prompt on stdin; to narrow the permissions, set `agents.tools.copilot.args` in the configuration (e.g. `["--allow-tool=write, shell"]`). It was written from the tool's documentation and has not been exercised against the real tool yet; this mode reports no tokens or cost.
+
+## With Antigravity
+
+Put `gemini` (or `antigravity`) in `agents.order` and a Gemini API key of the company in `JARVIS_AGENT_KEYS` as `{"gemini": {"api_key": "..."}}`. The workflow installs the
+Antigravity CLI (`agy`) with its official script - there is no npm package - and writes `"modelProvider": "gemini"` to
+`~/.gemini/antigravity-cli/settings.json` when the runner has no settings of its own, so `agy` reads the key from
+`GEMINI_API_KEY`. On a runner there is no subscription: the login of the tool lives in the system keyring, not in a
+variable - it counts only as the machine's own login on a computer where someone signed in. The driver runs `agy --output-format json --mode accept-edits -p "<read the prompt file>"`: the prompt goes to a
+temporary file, which `-p` asks the tool to read. An action the permission rules would ask about is denied in a headless
+run and the run goes on - the driver counts those notices and the stage is not a success; allow what the stages need
+(`git`, `python3`, the network of Jira and of the pull request) in the `permissions` of that settings file, or replace
+the arguments in `agents.tools.antigravity.args`. Never add `--dangerously-skip-permissions` outside a disposable
+container. The driver was written from the tool's documentation and has not been exercised against the real tool yet;
+it reports tokens (input, output, thinking, cache) but no cost. Details: [antigravity.md](../../documents/antigravity.md).
 
 ## With Codex
 
-Set `JARVIS_TOOL` to `codex` and `JARVIS_AGENT_API_KEY` to the key. The Codex driver was written from the tool's documentation and has not been exercised against the real tool yet; the token list is not available for it, because its subscription login is a file and not a variable.
+Put `codex` in `agents.order` and its key in `JARVIS_AGENT_KEYS` as `{"codex": {"api_key": "..."}}`. The ChatGPT subscription is not used on a runner: its login is a file (`auth.json`) that the tool refreshes during the run and that only one job at a time may use, and OpenAI recommends API keys for automation. The Codex driver was written from the tool's documentation and has not been exercised against the real tool yet.

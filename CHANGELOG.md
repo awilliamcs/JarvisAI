@@ -6,6 +6,69 @@ Versions of Jarvis IA. The single source of the version is the [`VERSION`](VERSI
 `python setups/bump_version.py <new>` (writes `VERSION`, `.claude-plugin/plugin.json`, the SKILL.md files and the READMEs
 and opens the section here and in [CHANGELOG.pt-BR.md](CHANGELOG.pt-BR.md)) and reinstall with `python setups/setup.py --non-interactive`. `/jarvis version` shows the installed version.
 
+## [2.12] - 2026-12-29
+
+**jarvis-sdlc: fallback between providers instead of a pool of accounts.** Each LLM provider has at most one
+subscription and one API key; accounts of the same provider are never switched, only providers are. The rotation of
+several subscription tokens of one tool, the locks of a busy credential and the wait for a free one are gone. Guide:
+[sdlc.md](documents/sdlc.md#llm-tools-and-providers).
+
+- **Order of use** (`agent_pool.py`). `agents.order` is the priority of the providers. First the subscriptions, in that
+  order; when every one reached its limit, the API keys, in the same order; with nothing left, `limit=true` (exit 12)
+  and the retry workflow resumes the card. A provider with nothing configured uses the machine's own login as its
+  subscription. A credential at its limit stays aside for `agents.cooldown_s` inside the run; then the subscription is
+  tried again before any API key. A limit hit in the middle of a stage starts it again with the next credential, without
+  counting as an attempt.
+- **Providers that run on another tool.** `agents.tools.<id>.driver` (null = the id) and `agents.tools.<id>.env`
+  (variables that are not secrets). The template brings `gemini` (on the Antigravity CLI) and `deepseek` (on Claude Code
+  pointed at `https://api.deepseek.com/anthropic`, key in `ANTHROPIC_AUTH_TOKEN`); they are used only when named in
+  `agents.order`. The cost reported for a provider that sends its tool to another API is dropped; the tokens stay.
+- **Codex (ChatGPT / OpenAI).** On a runner, only the API key: the ChatGPT login is a file the tool refreshes and only one
+  job at a time may use. On a machine where someone signed in, it counts as the subscription.
+- **Configuration.** `agents.tools.<id>.credentials` (list) became `subscription` (one token); `agents.wait_s` was
+  removed. A `credentials` left in the file stops the card with a message that points to `subscription`. `agents.default`
+  null now means the first of `agents.order`, else `claude`; `--tool` accepts any provider and puts it first.
+- **Runner.** One secret, `JARVIS_AGENT_KEYS` (`{"<provider>": {"subscription": "...", "api_key": "..."}}`), replaces
+  `JARVIS_AGENT_CREDENTIALS` and `JARVIS_AGENT_API_KEY`. The workflows install the tool of every provider of the order
+  (`agent_pool.py drivers`) and no longer force `claude` when `JARVIS_TOOL` is empty. Reinstall the workflows
+  (`setups/github/install.py`). The refs `refs/jarvis-sdlc/*` left in the artifacts repository are no longer used and can
+  be deleted.
+- **Secrets out of the stages.** The environment of a stage carries only the chosen credential: every `JARVIS_AGENT_*`
+  variable, the job's `AGENT_KEYS` and the credential variables of the other tools are removed, so the code of the
+  repository the stage runs (tests, build) cannot read them. Before, a stage received every token of the pool.
+- **Visible cost.** Each stage records `provider` and `credential_kind`; the end message in Slack lists the stages that
+  ran on an API key ("Ran on an API key").
+
+## [2.11] - 2026-12-29
+
+**Google Antigravity as an install target and a jarvis-sdlc tool.** The skills and the agents now install for Google
+Antigravity (the app, the IDE and the CLI `agy`), and `jarvis-sdlc` can run its stages with `agy`. Claude Code stays the
+reference; nothing of its path changes. Everything was written from the Antigravity documentation and has not been run
+against the real tool. Guide: [antigravity.md](documents/antigravity.md).
+
+- **`--target antigravity`** in `install.py`, `plugin_install.py` and `setup.py` (also in `all` and in `install.target`).
+  User scope `~/.gemini/config/{skills,agents,hooks.json}`, project scope `<project>/.agents/`. The skills keep only
+  `name` and `description`, with a block of Antigravity equivalences after the title (questions, `invoke_subagent`, tool
+  names, hooks, permissions, `AGENTS.md` / `GEMINI.md`).
+- **Agents as Antigravity subagents.** One flat `agents/<name>.md` per agent: tools mapped (`read_file`, `edit_file`,
+  `write_file`, `run_command` + `manage_task`, `search_web`), `opus` → `pro`, `haiku` → `flash`, the rest `inherit`,
+  `subagent: true`, `mainAgent: false`, no `color`. A tool with no equivalent fails the installation. Read-only agents
+  get no edit tool; the agents that run the Jarvis scripts get `commandExecutionPolicy: auto`.
+- **`.agents/skills` shared with Codex.** In project scope both tools read the same folder: each `SKILL.md` then carries
+  the notes of both, and `.jarvis-targets.json` keeps them on a reinstall of one of them. A Codex-only installation is
+  unchanged.
+- **Statistics.** The hook `jarvis-ia` is merged into Antigravity's `hooks.json` (backup of the previous file;
+  `--antigravity-hooks stats|none`). `stats.py hook antigravity` reads the camelCase payload (`conversationId`,
+  `toolCall`, `result`, `error`); a command run inside Antigravity finds its session through the hooks, as in Codex
+  (`JARVIS_SESSION_ID` still overrides). RTK has no Antigravity mode: `rtk_bridge.py hook antigravity` does nothing.
+- **Instruction files.** `GEMINI.md` is a source of the Constitution, and the digest leaves out the rules of `AGENTS.md`
+  and `GEMINI.md` when `JARVIS_TOOL=antigravity`. A repository with a `GEMINI.md` sees its Constitution refreshed once.
+- **`jarvis-sdlc`.** Driver `antigravity`: `agy --output-format json --mode accept-edits`, the prompt in a temporary file
+  that `-p` asks the tool to read, the JSON envelope read for status, answer and tokens. An action denied in the headless
+  run (exit 0, notice on stderr) makes the run not a success. Never `--dangerously-skip-permissions` by default. Every run
+  gets `JARVIS_TOOL=<tool>`. `agents.tools.antigravity` in the configuration; the workflows install `agy` with its
+  official script and the API key goes as `GEMINI_API_KEY`.
+
 ## [2.10] - 2026-12-29
 
 **GitHub Issues as the card source, alongside Jira.** A company that plans in GitHub Issues can now start
