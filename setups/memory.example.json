@@ -9,7 +9,8 @@
     "image": "docker.io/akitaonrails/ai-memory:3.8.4",
     "port": null,
     "container": null,
-    "volume": null
+    "volume": null,
+    "auto_up": true
   },
   "query": {
     "stages": [

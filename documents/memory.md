@@ -39,7 +39,7 @@ nothing of a tool's session is sent.
 
 Nothing here is a gate. Memory off, server down, an empty answer or an error: the command prints `result=OFF`,
 `result=UNAVAILABLE` or `result=EMPTY`, exits with 0, and the stage runs as it always did. In jarvis-sdlc the outcome
-is an event of the card (`memory_query`, `memory_publish`).
+is an event of the card (`memory_query`, `memory_publish`, and `memory_up` when a local server had to be started).
 
 The stages of jarvis-sdlc also run with `AI_MEMORY_CAPTURE_OWNER=automation` and `AI_MEMORY_AUTO_HANDOFF=off`: on a
 machine where the ai-memory hooks are installed, they would otherwise capture the stage and hand one card's work to the
@@ -52,6 +52,12 @@ Each company has its own server, its own data and its own token - the same rule 
 - **Local** (`mode: local`): `memory_server.py up` creates one Docker container per company from the pinned image
   (`docker.io/akitaonrails/ai-memory:3.8.4` by default), with its own volume (`jarvis-memory-<id>-data`), a port on the
   loopback only (the first free one from 49380, written back to the file) and a bearer token. Good for one developer.
+  You do not have to run `up` before a feature: when the local server does not answer, `memory_bridge.py` starts the
+  container before the query or the publish - or creates it, the first time - once per company at a time (a lock next
+  to the company's file, so two parallel features run one `docker run`). It does so only with the token already known
+  (the file's or the variable's), so a token is never generated and printed in the middle of a stage; Docker itself must
+  be running (Jarvis never opens Docker Desktop). `local.auto_up: false` turns this off. The container is created with
+  `--restart unless-stopped`, so Docker brings it back on its own when it starts.
 - **Remote** (`mode: remote`): a server the company runs (its own host, a VM, Kubernetes) at a URL. The usual case for
   jarvis-sdlc, whose runners start empty: the memory has to live somewhere they all reach. Jarvis only checks it.
 
@@ -79,6 +85,7 @@ file (model: [setups/memory.example.json](../setups/memory.example.json)):
 | `token` | the bearer token; null = the variable `JARVIS_MEMORY_TOKEN_<COMPANY>` |
 | `store_token` | local: `up` writes the token it generates to this file; false = printed once, keep it in the variable |
 | `local.image` / `.port` / `.container` / `.volume` | local server; null = the pinned image, a free port, `jarvis-memory-<id>`, `jarvis-memory-<id>-data` |
+| `local.auto_up` | local: `memory_bridge.py` starts (or creates) the container when it does not answer; default true, false = only `up` by hand |
 | `query.stages` / `.limit` / `.timeout_s` | which planning stages query (any of `constitution`, `specify`, `plan`), how many hits, how long to wait |
 | `publish.enabled` / `.decisions` / `.lessons` / `.summary` | what goes to the server at the end of a feature |
 | `backup.keep` | local backups kept (default 7) |
@@ -88,7 +95,7 @@ file (model: [setups/memory.example.json](../setups/memory.example.json)):
 ## Commands
 
 ```bash
-python scripts/memory_server.py up     --company acme   # local: create/start the container and wait for /healthz
+python scripts/memory_server.py up     --company acme   # local: create/start the container and wait for /healthz (query and publish also do it)
 python scripts/memory_server.py status --company acme   # where it is and whether it answers (never the token)
 python scripts/memory_server.py down   --company acme [--remove]   # stop (the volume keeps the memory)
 python scripts/memory_server.py backup --company acme   # local: snapshot into the company's artifacts root
@@ -125,8 +132,9 @@ remote server is backed up by whoever runs it.
 Exercised by the test suite, with Docker and the server simulated: the company's file and its validation, the
 container's arguments (port, volume, token by name), the token written back or printed once, the backup and its
 rotation, the MCP exchange (initialize, `tools/call`, answers in JSON and in SSE), the query file, the three published
-pages, jarvis-sdlc querying only the planning stages and publishing at the end, and a server that is down never
-stopping a card.
+pages, jarvis-sdlc querying only the planning stages and publishing at the end, a server that is down never
+stopping a card, and a local server that does not answer being started (or created) once, under a lock, before the
+query or the publish.
 
 **Not exercised against a real ai-memory server or real Docker.** The tool names and arguments (`memory_query`:
 `query`, `limit`, `workspace`, `project`; `memory_write_page`: `path`, `body`, `tags`, `pinned`, `workspace`, `project`),
