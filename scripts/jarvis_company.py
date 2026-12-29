@@ -17,6 +17,13 @@ companies in the "companies" block:
       "group": "",                        # optional: subfolder inside dir (for those who share one dir between companies)
       "language": "pt-BR",                # language of this company's artifacts (short code: pt-BR, en, es);
                                           # without it, the "language" of the root of the file; with none, en (English)
+      "tracker": "jira",                  # where the cards come from: "jira" (default) or "github" (GitHub Issues)
+      "github": {                         # only with tracker = "github": the repository of the issues
+        "repo": "acme/orders",            # owner/name; empty = the origin remote of the project's repository
+        "api_url": null,                  # GitHub Enterprise Server: https://<host>/api/v3 (null = from the host of repo)
+        "token": "",                      # filled in when store_token = true (permission: Issues of the repository)
+        "store_token": true               # false: the token stays only in the variable JARVIS_GITHUB_TOKEN_ACME
+      },
       "jira": {
         "base_url": "https://acme.atlassian.net",
         "email": "voce@acme.com",
@@ -102,6 +109,8 @@ ENV_LANGUAGE = "JARVIS_LANGUAGE"
 DEFAULT_LANGUAGE = "en"
 LANGUAGE_LABELS = {"pt": "Portuguese", "en": "English", "es": "Spanish", "fr": "French", "de": "German", "it": "Italian"}
 JIRA_TOKEN_ENV = "JIRA_API_TOKEN"
+GITHUB_TOKEN_ENV = "JARVIS_GITHUB_TOKEN"   # per company: JARVIS_GITHUB_TOKEN_<ID> (the same of the pull requests)
+TRACKERS = ("jira", "github")
 
 # JEV (TypeSafe "System One"): key per company in TYPESAFE_API_KEY_<ID>; the root block
 # (/jarvis router) uses the SDK's default variable, TYPESAFE_API_KEY.
@@ -190,6 +199,41 @@ def load_config(path):
 def token_env_name(company_id):
     """Environment variable of the company's token: JIRA_API_TOKEN_<ID> (e.g. acme -> JIRA_API_TOKEN_ACME)."""
     return JIRA_TOKEN_ENV + "_" + re.sub(r"[^A-Z0-9]", "_", str(company_id).strip().upper())
+
+
+def github_token_env_name(company_id):
+    """Variable of the company's GitHub token: JARVIS_GITHUB_TOKEN_<ID> (also the token of its pull requests)."""
+    return GITHUB_TOKEN_ENV + "_" + re.sub(r"[^A-Z0-9]", "_", str(company_id).strip().upper())
+
+
+def normalize_tracker(value):
+    """Tracker of the cards: "github" or "jira" (anything else, empty included, is Jira - the default)."""
+    s = str(value or "").strip().lower()
+    return s if s in TRACKERS else "jira"
+
+
+def normalize_github(raw, company_id):
+    """(block, token) of the GitHub of a company. The token: the file's, else JARVIS_GITHUB_TOKEN_<ID>; never a
+    generic variable (GITHUB_TOKEN / GH_TOKEN) nor another company's."""
+    gh = raw if isinstance(raw, dict) else {}
+    env_name = github_token_env_name(company_id)
+    file_token = str(gh.get("token") or "").strip()
+    env_token = os.environ.get(env_name, "").strip()
+    if file_token:
+        token, source = file_token, "file"
+    elif env_token:
+        token, source = env_token, f"variable {env_name}"
+    else:
+        token, source = "", None
+    block = {
+        "repo": str(gh.get("repo") or "").strip(),
+        "api_url": str(gh.get("api_url") or "").strip().rstrip("/"),
+        "store_token": gh.get("store_token", True) is not False,
+        "token_env": env_name,
+        "token_source": source,
+        "complete": bool(token),
+    }
+    return block, token
 
 
 def _abs(path):
@@ -390,6 +434,7 @@ def _normalize(entry, default_language=DEFAULT_LANGUAGE, base_dir=None):
     file_token = str(jira.get("token") or "").strip()
     env_name = token_env_name(cid)
     env_token = os.environ.get(env_name, "").strip()
+    github, github_token = normalize_github(entry.get("github"), cid)
     if file_token:
         token, source = file_token, "file"
     elif env_token:
@@ -402,6 +447,8 @@ def _normalize(entry, default_language=DEFAULT_LANGUAGE, base_dir=None):
         "group": group,
         "artifacts": _artifacts(entry),
         "language": _language(entry.get("language"), default_language),
+        "tracker": normalize_tracker(entry.get("tracker")),
+        "github": github,
         "jira": {
             "base_url": base_url,
             "email": email,
@@ -416,6 +463,7 @@ def _normalize(entry, default_language=DEFAULT_LANGUAGE, base_dir=None):
         "guardrails": normalize_guardrails(entry.get("guardrails"), base_dir),
         "tests": ac.normalize_tests(entry.get("tests"), base_dir),
         "_token": token,
+        "_github_token": github_token,
     }
 
 
@@ -587,6 +635,14 @@ def artifacts_label(c, config=None):
 # CLI
 # --------------------------------------------------------------------------- #
 
+def github_label(c):
+    """The company's GitHub Issues, in one line: repository and where the token comes from."""
+    gh = c["github"]
+    repo = gh["repo"] or "origin of the project"
+    token = gh["token_source"] or f"token missing ({gh['token_env']})"
+    return f"{repo} · {token}" + (f" · {gh['api_url']}" if gh["api_url"] else "")
+
+
 def _token_label(c):
     j = c["jira"]
     if not j["enabled"]:
@@ -602,10 +658,14 @@ def cmd_list(args):
                           "suggested": sug["id"] if sug else None, "reason": reason}, ensure_ascii=False, indent=2))
         return 0
     print(f"Configuration: {path}")
-    rows = [("#", "id", "name", "artifacts", "group", "language", "jira", "email", "token", "jev")]
+    rows = [("#", "id", "name", "artifacts", "group", "language", "cards", "jira", "email", "token", "jev")]
     for i, c in enumerate(comps, 1):
+        github = c["tracker"] == "github"
         rows.append((str(i), c["id"], c["name"], artifacts_label(c, args.config), c["group"] or "-", c["language"],
-                     c["jira"]["base_url"] or "-", c["jira"]["email"] or "-", _token_label(c), jev_label(c["jev"])))
+                     ("github: " + (c["github"]["repo"] or "origin")) if github else "jira",
+                     c["jira"]["base_url"] or "-", c["jira"]["email"] or "-",
+                     (c["github"]["token_source"] or f"missing ({c['github']['token_env']})") if github else _token_label(c),
+                     jev_label(c["jev"])))
     widths = [max(len(r[k]) for r in rows) for k in range(len(rows[0]))]
     for r in rows:
         print("  ".join(v.ljust(widths[k]) for k, v in enumerate(r)).rstrip())
@@ -624,6 +684,8 @@ def cmd_resolve(args):
     lines = [("id", c["id"]), ("name", c["name"]), ("artifacts", artifacts_label(c, args.config)),
              ("projects", c["artifacts"]["projects_root"] or "(no root of its own)"), ("group", c["group"] or "(none)"),
              ("language", language_label(c["language"]) + " - language of the artifacts; --language only if the user asks for another"),
+             ("cards", ("GitHub Issues - " + github_label(c) + " (github_issues_client.py --company " + c["id"] + ")")
+              if c["tracker"] == "github" else "Jira"),
              ("jira", c["jira"]["base_url"] or "(not configured)"),
              ("site", (site_host(c["jira"]["base_url"]) or "(not configured)") + " - an Atlassian MCP is used only when it reaches this site"),
              ("email", c["jira"]["email"] or "(not configured)"),
@@ -636,7 +698,12 @@ def cmd_resolve(args):
     width = max(len(k) for k, _ in lines)
     for k, v in lines:
         print(f"{k:<{width}}  {v}")
-    if not c["jira"]["complete"]:
+    if c["tracker"] == "github":
+        if not c["github"]["complete"]:
+            print(f"WARNING: no GitHub token for '{c['id']}' ({c['github']['token_env']}) - run `python setups/setup.py "
+                  f"--company {c['id']}` (reading the issues through the API will be unavailable; the GitHub MCP or the "
+                  "gh CLI of the tool, when they reach the company's repository, or the pasted content still apply).", file=sys.stderr)
+    elif not c["jira"]["complete"]:
         print(f"WARNING: Jira incomplete for '{c['id']}' - run `python setups/setup.py --company {c['id']}` "
               "(access through the API will be unavailable; the Atlassian MCP of the tool, when it reaches this company's site, "
               "or the pasted content still apply).", file=sys.stderr)
@@ -675,11 +742,14 @@ def cmd_site(args):
 def cmd_env(args):
     c = resolve(args.ref, args.config)
     j = c["jira"]
-    if not j["complete"]:
+    if c["tracker"] == "github" and not j["complete"]:
+        values = {ENV_COMPANY: c["id"], ENV_LANGUAGE: c["language"]}  # the issues: github_issues_client.py --company <id>
+    elif not j["complete"]:
         print(f"jarvis_company: Jira incomplete for '{c['id']}' ({_token_label(c)}): run `python setups/setup.py --company {c['id']}`.", file=sys.stderr)
         return 2
-    values = {"JIRA_BASE_URL": j["base_url"], "JIRA_EMAIL": j["email"], "JIRA_API_TOKEN": c["_token"], ENV_COMPANY: c["id"],
-              ENV_LANGUAGE: c["language"]}
+    else:
+        values = {"JIRA_BASE_URL": j["base_url"], "JIRA_EMAIL": j["email"], "JIRA_API_TOKEN": c["_token"], ENV_COMPANY: c["id"],
+                  ENV_LANGUAGE: c["language"]}
     if c["jev"]["complete"]:
         values[JEV_KEY_ENV] = c["jev"]["_key"]  # the company's key, under the SDK's default name (curl / TypeSafe SDK)
         values["JARVIS_JEV_MODEL"] = c["jev"]["model"]
