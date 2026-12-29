@@ -20,7 +20,10 @@ How it works:
      dotnet test and cargo test; unknown runner -> null counts.
   5. Writes the record to gate-log.jsonl:
        {"ts", "feature", "level", "command", "exit", "tests_total", "tests_passed",
-        "tests_failed", "tests_skipped", "runner", "duration_s", "task", "allow_decrease"}
+        "tests_failed", "tests_skipped", "runner", "duration_s", "task", "allow_decrease", "head", "tree", "content"}
+     `content` is the git tree of the code the command ran on (git_tree.content_tree: what a commit of everything
+     would record). validate_state.py and push_feature.py compare it with the tree of HEAD: the commit that is
+     published must be the one that passed the Build, not an earlier one.
 
 Count rule (deleted or skipped tests do not go unnoticed): before writing, the script
 reads the previous records OF THE SAME LEVEL and compares the current tests_total
@@ -132,6 +135,7 @@ import time
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import check_eol  # noqa: E402
+import git_tree  # noqa: E402
 import jarvis_paths as jp  # noqa: E402
 from validate_tasks import header_field, parse_tasks, resolve_tasks, section_slice  # noqa: E402 (pure functions only)
 
@@ -802,6 +806,7 @@ def main(argv=None):
         return 0
 
     head, tree = tree_state(root)
+    content = git_tree.content_tree(root)
     records = read_log(log_path)
     base = {
         "ts": datetime.datetime.now().isoformat(timespec="seconds"),
@@ -812,6 +817,7 @@ def main(argv=None):
         "stage": stage,
         "head": head,
         "tree": tree,
+        "content": content,
         "scoped": scoped or None,
         "eol_fixed": len(eol_fixed) or None,
         "allow_decrease": args.allow_decrease or None,

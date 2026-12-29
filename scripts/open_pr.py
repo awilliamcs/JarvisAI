@@ -251,16 +251,28 @@ class GitHub:
         except github_api.GitHubApiError as e:
             raise PrError("FAILED", f"the forge {e}".replace(f"/repos/{self.owner}/{self.repo}", "", 1))
 
-    def open_or_update(self, head, base, title, body, draft=False):
-        """(OPENED | UPDATED, url). One pull request per branch: an open one is updated."""
+    def open_or_update(self, head, base, title, body, draft=False, details=None):
+        """(OPENED | UPDATED, url). One pull request per branch: an open one is updated. `details`, when given, is filled
+        with what the CI check needs: number, head_sha, node_id, draft."""
         query = urllib.parse.urlencode({"head": f"{self.owner}:{head}", "state": "open"})
         existing = self.request("GET", f"/pulls?{query}") or []
         if existing:
             number = existing[0]["number"]
             updated = self.request("PATCH", f"/pulls/{number}", {"title": title, "body": body}) or existing[0]
+            _details(details, updated, existing[0])
             return "UPDATED", updated.get("html_url") or existing[0].get("html_url")
         created = self.request("POST", "/pulls", {"title": title, "head": head, "base": base, "body": body, "draft": bool(draft)})
+        _details(details, created or {}, {})
         return "OPENED", (created or {}).get("html_url")
+
+
+def _details(target, pr, fallback):
+    if target is None:
+        return
+    pick = lambda key: pr.get(key) if pr.get(key) is not None else fallback.get(key)  # noqa: E731
+    head = pick("head") if isinstance(pick("head"), dict) else {}
+    target.update(number=pick("number"), head_sha=head.get("sha"), node_id=pick("node_id"), draft=pick("draft"),
+                  url=pick("html_url"))
 
 
 def comment(root, block, company_id, text, opener=None, env=None):
@@ -285,8 +297,13 @@ def comment(root, block, company_id, text, opener=None, env=None):
     return "COMMENTED"
 
 
-def open_pr(root, block, company_id, key, text, opener=None, env=None):
-    """Opens (or updates) the pull request of the card's branch. Returns (result, url)."""
+def open_pr(root, block, company_id, key, text, opener=None, env=None, pushed=None, draft=None, details=None):
+    """Opens (or updates) the pull request of the card's branch. Returns (result, url).
+
+    pushed: the push.json of the feature (push_feature.py) - the pull request is only opened from the commit that was
+    validated and published: HEAD must still be that commit, and the pull request's head must be it too.
+    draft: True/False overrides `sdlc.pr.draft` (the CI check opens it as a draft and marks it ready when the checks
+    are green). details: filled with number, head_sha, node_id, draft and url."""
     pr = block.get("pr") if isinstance(block.get("pr"), dict) else {}
     if pr.get("enabled") is False:
         return "DISABLED", None
@@ -312,10 +329,20 @@ def open_pr(root, block, company_id, key, text, opener=None, env=None):
     host, owner, repo = parsed
     if "github" not in host and not opener:
         raise PrError("UNSUPPORTED", f"the forge of {host} is not supported (GitHub only)")
+    local = git(root, "rev-parse", "HEAD")[1]
+    if pushed and pushed.get("sha") and pushed["sha"] != local:
+        raise PrError("NOT_PUSHED", f"HEAD ({local[:12]}) is not the commit that was validated and published "
+                                    f"({pushed['sha'][:12]}): run the Validation and the push again")
     token = token_for(block, company_id, env)
     if not token:
         raise PrError("NO_TOKEN", "no token to open the pull request (sdlc.pr.token, JARVIS_GITHUB_TOKEN_<ID> or GITHUB_TOKEN)")
-    return GitHub(host, owner, repo, token, opener).open_or_update(head, base, title, body, pr.get("draft") is True)
+    info = {} if details is None else details
+    as_draft = pr.get("draft") is True if draft is None else bool(draft)
+    result = GitHub(host, owner, repo, token, opener).open_or_update(head, base, title, body, as_draft, info)
+    if pushed and info.get("head_sha") and info["head_sha"] != pushed.get("sha"):
+        raise PrError("FAILED", f"the pull request's head is {info['head_sha'][:12]}, not the validated commit "
+                                f"{pushed['sha'][:12]}: someone moved the branch - a person decides")
+    return result
 
 
 def main(argv=None):
@@ -358,8 +385,13 @@ def main(argv=None):
         if os.path.isfile(path):
             with open(path, encoding="utf-8-sig") as f:
                 text = f.read()
-        result, url = open_pr(root, block, company["id"], args.key, text)
-        print(f"result={result}" + (f" url={url}" if url else ""))
+        import push_feature
+        paths = jp.from_args(args, "open_pr")
+        pushed = push_feature.read_push(paths.task(args.key))
+        details = {}
+        result, url = open_pr(root, block, company["id"], args.key, text, pushed=pushed, details=details)
+        extra = "".join(f" {k}={details[k]}" for k in ("number", "head_sha", "draft") if details.get(k) is not None)
+        print(f"result={result}" + (f" url={url}" if url else "") + extra)
         return 0
     except PrError as e:
         print(f"open_pr: {e}", file=sys.stderr)
