@@ -7,7 +7,9 @@ open_pr.py - the branch and the pull request of one card in jarvis-sdlc.
                  branch, so `push_feature.py` can publish without asking.
   open <KEY>     after the Delivery: opens the pull request of the card's branch with the text of `pull-request.md`
                  (first heading = title, the rest = description). A pull request already open for the branch is
-                 updated instead of duplicated.
+                 updated instead of duplicated. Only from the commit push_feature.py published (push.json). With the
+                 CI check on (`companies[].ci.enabled`, the default), it is opened as a draft: ci_status.py marks it
+                 ready for review when the checks of that commit are green.
   worktree <KEY> with `sdlc.worktree.enabled`: the card's branch in a worktree of its own, outside the repository
                  (`<dir>/<KEY>`), so several cards run on one machine and the main checkout is never switched.
   worktree-remove <KEY>  after the card is closed: removes its worktree when nothing is uncommitted (the branch stays).
@@ -388,8 +390,13 @@ def main(argv=None):
         import push_feature
         paths = jp.from_args(args, "open_pr")
         pushed = push_feature.read_push(paths.task(args.key))
+        # with the CI check on, the pull request is born a draft: its checks run, and it is marked ready for review only
+        # when they are green (ci_status.py ready) - a person never gets a pull request whose CI is red
+        import ci_status
+        ci_on = ci_status.settings(card_ready.company_block(cfg, company["id"], "ci"))["enabled"]
         details = {}
-        result, url = open_pr(root, block, company["id"], args.key, text, pushed=pushed, details=details)
+        result, url = open_pr(root, block, company["id"], args.key, text, pushed=pushed,
+                              draft=True if ci_on and ci_status.github_remote(root) else None, details=details)
         extra = "".join(f" {k}={details[k]}" for k in ("number", "head_sha", "draft") if details.get(k) is not None)
         print(f"result={result}" + (f" url={url}" if url else "") + extra)
         return 0

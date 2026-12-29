@@ -20,9 +20,15 @@ Two segments, separated by the approval of a person:
 
   -- `approve`: a person of `companies[].sdlc.approvers` gives the OK (who + reference of the message) --
 
-  run segment (unattended)            approve -> tasks -> execute -> validation -> push -> delivery -> pr
+  run segment (unattended)            approve -> tasks -> execute -> validation -> tests -> push -> delivery -> pr -> ci
       starts only if card_ready.py says the card is approved. No transition question is asked; what jarvis-dev
       would stop for becomes NEEDS_INPUT or FAILED (skills/jarvis-sdlc/references/policy.md).
+
+  CI of the published commit (`companies[].ci`, on by default for a GitHub remote)   pr (draft) -> ci [-> ci-fix-N ->
+      push-cN -> ci]: the pull request is opened as a draft, so that the project's CI runs on it; ci_status.py waits
+      for its checks. Green (or no CI, unless `ci.required`) marks it ready for review; red goes back to a fix and a
+      push, up to `ci.max_rounds`, and then a person decides (`ci-red`; "proceed" hands it over as it is). In the
+      review, a red CI on the card's head is a blocking finding of the round.
 
   guardrails (every stage, when the company has them)   `companies[].guardrails`: one agent file with the company's rules
       the rules go into the prompt of every stage; after the green gate of each stage that produces something, a
@@ -99,6 +105,7 @@ STAGES = (
     ("push", "run", False, False),
     ("delivery", "run", True, False),
     ("pr", "run", False, False),
+    ("ci", "run", False, False),      # the CI of the published commit, on the forge: green before a person is asked
 )
 STAGE_NAMES = tuple(s[0] for s in STAGES)
 # features the orchestrator would use natively when the tool has them (agent_driver.CAPABILITIES)
@@ -106,7 +113,7 @@ WANTED = {"execute": ("structured_output", "subagents", "usage"), "validation": 
 DEFAULT_REVIEW_ROUNDS = 3
 # stages that write the card's code: with sdlc.review.independent_tool their providers never review it
 AUTHOR_STAGES = ("execute", "validation", "tests")
-AUTHOR_ROUNDS = re.compile(r"^(fix-|tests-r)\d+$")
+AUTHOR_ROUNDS = re.compile(r"^(fix-|tests-r|ci-fix-)\d+$")
 DEFAULT_BLOCKING = ("High",)
 DEFAULT_WANTED = ("structured_output", "usage")
 # stages whose result is checked against the company's guardrails (the ones that produce an artifact or code)
@@ -115,6 +122,9 @@ GUARDRAIL_STOP = "guardrail-fail"
 # acceptance tests: rounds of scenarios + fix before a person is called; each "go on" answer buys one more
 ACCEPTANCE_ROUNDS = 3
 ACCEPTANCE_STOPS = ("acceptance-invalid", "acceptance-rounds")
+# CI of the published commit: a red CI goes back to a fix (ci.max_rounds); each answer to one of these stops buys one
+# more round (or one more wait); an answer that starts with "proceed" hands the pull request over as it is
+CI_STOPS = ("ci-red", "ci-pending", "ci-none")
 # an answer to a guardrail FAIL that starts with one of these accepts the result as it is; any other answer is the fix
 GUARDRAIL_ACCEPT = re.compile(r"^\W*(proceed|accept|go on|go ahead|prosseguir|prossiga|seguir|siga|aceit\w*|continuar|continue)\b", re.I)
 
@@ -187,6 +197,23 @@ def acceptance_applies(ctx):
     """True when the company has a tests file, turned on, with an entry for the card's repository."""
     import validate_tasks
     return validate_tasks.acceptance_applies(argparse.Namespace(company=ctx.company, root=ctx.root))
+
+
+def ci_applies(ctx):
+    """True when the CI of the published commit is checked: `companies[].ci.enabled` is not false and the repository's
+    remote is a GitHub one (the only forge ci_status.py reads)."""
+    import ci_status
+    if not ci_status.settings(card_ready.company_block(ctx.cfg, ctx.company, "ci"))["enabled"]:
+        return False
+    try:
+        return ci_status.github_remote(ctx.root) is not None
+    except Exception:  # noqa: BLE001  (no repository, no remote: nothing to read)
+        return False
+
+
+def ci_settings(ctx):
+    import ci_status
+    return ci_status.settings(card_ready.company_block(ctx.cfg, ctx.company, "ci"))
 
 
 def gate_commands(stage, ctx, result, scenarios=False):
@@ -475,7 +502,8 @@ REPORTED_EVENTS = ("stage_start", "stage_end", "approved")   # what moves the ca
 
 class Orchestrator:
     def __init__(self, ctx, agent=run_agent, gate=run_gate, jira=jira_move, out=print, notify=None, branch=None, comment=None,
-                 report=None, acceptance=acceptance_applies, memory_search=None, memory_write=None, cleanup=None):
+                 report=None, acceptance=acceptance_applies, memory_search=None, memory_write=None, cleanup=None,
+                 ci=ci_applies):
         if memory_search is None or memory_write is None:
             import memory_bridge
             memory_search = memory_search or memory_bridge.query
@@ -483,6 +511,8 @@ class Orchestrator:
         self.memory_search, self.memory_write = memory_search, memory_write  # E2 / E3 (memory_bridge)
         self.acceptance = acceptance                  # does the company have acceptance tests for this repository?
         self._applies = None
+        self.ci = ci                                  # is the CI of the published commit read from the forge?
+        self._ci_on = None
         self.ctx, self.agent, self.gate, self.jira, self.out = ctx, agent, gate, jira, out
         self.report = report or (lambda: None)        # sends the card's state to the central dashboard; never raises
         self.comment = comment or (lambda text: None)  # comments on the card's pull request; never raises
@@ -662,6 +692,139 @@ class Orchestrator:
             if code == 0:
                 close("done", summary=f"acceptance tests passed in round {n}")
                 return None
+
+    # -- CI of the published commit ------------------------------------------ #
+
+    def _ci_applies(self):
+        if self._ci_on is None:
+            try:
+                self._ci_on = bool(self.ci(self.ctx))
+            except Exception:  # any doubt: the CI is not read, it never blocks by accident
+                self._ci_on = False
+        return self._ci_on
+
+    def _ci(self, action, *argv):
+        """Runs ci_status.py: (exit code, output, the word of its last `result=` line)."""
+        ctx = self.ctx
+        code, output = self.gate(["ci_status.py", action, ctx.key] + list(argv) + ["--company", ctx.company, "--root", ctx.root], ctx)
+        words = re.findall(r"^result=(\w+)", output or "", re.M)
+        self._event(event="ci", action=action, exit=code, result=words[-1] if words else None)
+        return code, output or "", (words[-1] if words else "")
+
+    def _ci_answer(self, stage, entry):
+        """A person's answer to a stop of the CI of this stage: (text, by) or None."""
+        asked = entry.get("asked_at")
+        if not asked:
+            return None
+        answers = [a for a in sr.read_jsonl(self.ctx.sdlc_dir, sr.ANSWERS_FILE)
+                   if a.get("stop") in CI_STOPS and a.get("stage") == stage and (a.get("at") or "") >= asked]
+        if not answers:
+            return None
+        entry["asked_at"] = None
+        return str(answers[-1].get("text") or ""), answers[-1].get("by") or "not informed"
+
+    def run_ci(self, result, stage="ci"):
+        """The CI of the published commit, read from the forge. The pull request was opened as a draft: green (or no CI,
+        when the company does not require one) marks it ready for review; red goes back to a fix, a push and a new read,
+        up to ci.max_rounds, and then a person decides. Returns None to go on, or the exit code that ends the command."""
+        ctx = self.ctx
+        entry = sr.stage_entry(result, stage)
+        if not self._ci_applies():
+            entry.update(status="skipped", summary="CI not read: ci.enabled = false, or the repository's forge is not GitHub")
+            sr.save(ctx.sdlc_dir, result)
+            return None
+        cfg = ci_settings(ctx)
+        started = time.time()
+
+        def close(status, summary=None, **extra):
+            entry.update(status=status, seconds=round(entry.get("seconds", 0) + time.time() - started, 1), **extra)
+            if summary:
+                entry["summary"] = summary
+            self._event(event="stage_end", stage=stage, status=status, attempts=entry["attempts"])
+            sr.save(ctx.sdlc_dir, result)
+
+        def ask(stop, text, options):
+            entry["asked_at"] = sr.now()
+            close("needs_input")
+            return self._finish(result, sr.NEEDS_INPUT, stage=stage, stop=stop, question={"text": text, "options": options, "stop": stop})
+
+        def hand_over(summary, **extra):
+            word = self._ci("ready")[2]
+            close("done", summary=f"{summary}; pull request: {word or 'not marked'}", **extra)
+            return None
+
+        entry["attempts"] += 1
+        entry.update(status="running", tool=None)
+        result.update(stage=stage, status=sr.RUNNING, question=None, error=None, stop=None, limit=False)
+        sr.save(ctx.sdlc_dir, result)
+        self._event(event="stage_start", stage=stage, tool=None)
+        rounds = entry.setdefault("rounds", [])
+
+        answer = self._ci_answer(stage, entry)
+        if answer and GUARDRAIL_ACCEPT.match(answer[0]):   # a person decided to hand the pull request over as it is
+            last = rounds[-1]["result"] if rounds else "not read"
+            return hand_over(f"CI {last} accepted by {answer[1]}", accepted_by=answer[1])
+        if answer and rounds and rounds[-1].get("result") == "RED":
+            entry["extra_rounds"] = int(entry.get("extra_rounds") or 0) + 1
+        limit = cfg["max_rounds"] + int(entry.get("extra_rounds") or 0)
+
+        while True:
+            if rounds and rounds[-1].get("result") == "RED":
+                reds = sum(1 for r in rounds if r.get("result") == "RED")
+                if reds > limit:
+                    return ask("ci-red",
+                               f"After {reds - 1} fix round(s) the CI of the pull request is still red:\n"
+                               + str(rounds[-1].get("detail") or "")[-1500:] +
+                               "\nAnswer to fix once more, or answer starting with \"proceed\" to hand the pull request "
+                               "over with the CI red.", ["Fix once more", "Proceed with the CI red"])
+                for name, run in ((f"ci-fix-{reds}", lambda n=reds: self.run_stage(
+                                      f"ci-fix-{n}", True, False, result, kind="fix", context=_ci_fix_context(n, rounds[-1].get("detail")))),
+                                  (f"tests-c{reds}", lambda n=reds: self.run_tests(result, stage=f"tests-c{n}") if self._acceptance_on() else None),
+                                  (f"push-c{reds}", lambda n=reds: self.run_stage(f"push-c{n}", False, False, result, kind="push"))):
+                    if sr.stage_done(result, name):
+                        continue
+                    code = run()
+                    if code is not None:
+                        return code
+                result.update(stage=stage)
+            code, output, word = self._ci("wait")
+            rounds.append({"round": len(rounds) + 1, "result": word or "FAILED",
+                           "detail": output.strip()[-FEEDBACK_CHARS:] if word not in ("GREEN", "NONE") else None})
+            sr.save(ctx.sdlc_dir, result)
+            if word == "GREEN":
+                return hand_over(f"CI green in read {len(rounds)}")
+            if word == "NONE" and not cfg["required"]:
+                return hand_over("no CI check ran on the published commit (the repository runs none)")
+            if word == "NONE":
+                return ask("ci-none", "No CI check ran on the published commit and the company requires one (ci.required). "
+                                      "Check the repository's workflows and answer to read again, or answer starting with "
+                                      "\"proceed\" to hand the pull request over without CI.", ["Read again", "Proceed without CI"])
+            if word == "PENDING":
+                return ask("ci-pending", f"The CI of the pull request is still running after {cfg['timeout_s']}s:\n"
+                                         + output.strip()[-800:] + "\nAnswer to wait again, or answer starting with "
+                                         "\"proceed\" to hand the pull request over now.", ["Wait again", "Proceed now"])
+            if word != "RED":
+                close("failed")
+                return self._finish(result, sr.FAILED, stage=stage, stop="ci-check",
+                                    error="the CI of the published commit could not be read:\n" + output[-FEEDBACK_CHARS:])
+
+    def _ci_findings(self, levels):
+        """The failed CI checks of the card's head, as blocking findings of a review round: ([findings], None). A CI that
+        is still running after ci.timeout_s, or no CI, adds nothing (the second value is kept for a future stop)."""
+        if not self._ci_applies():
+            return [], None
+        code, output, word = self._ci("wait")
+        if word != "RED":
+            return [], None
+        level = levels[0] if levels else "High"
+        found = []
+        for block in re.split(r"(?m)^  RED   ", output)[1:]:
+            lines = block.rstrip().splitlines()
+            head = lines[0] if lines else "?"
+            found.append({"level": level, "file": "CI", "line": None, "title": f"CI check failed: {head}"[:200],
+                          "detail": " ".join(x.strip() for x in lines[1:])[:900] or "see the check on the pull request"})
+        return found or [{"level": level, "file": "CI", "line": None, "title": "the CI of the pull request is red",
+                          "detail": output.strip()[-900:]}], None
 
     # -- guardrails of the company ------------------------------------------ #
 
@@ -909,7 +1072,12 @@ class Orchestrator:
         for name, seg, uses_agent, optional in STAGES:
             if seg != segment or sr.stage_done(result, name):
                 continue
-            code = self.run_tests(result) if name == "tests" else self.run_stage(name, uses_agent, optional, result)
+            if name == "tests":
+                code = self.run_tests(result)
+            elif name == "ci":
+                code = self.run_ci(result)
+            else:
+                code = self.run_stage(name, uses_agent, optional, result)
             if code is not None:
                 if segment == "run":
                     self.jira(self.ctx, "blocked", _blocked_comment(result))
@@ -1053,10 +1221,14 @@ class Orchestrator:
                             f"add another provider to agents.order (with its tool and credential) or turn the option off"))
                     ctx.tool_override["review"], ctx.exclude_tools["review"] = tool, authors
                     self._event(event="review_tool", stage=f"review-{n}", tool=tool, authors=authors)
+                # a red CI on the card's head is a blocking finding of the round, whatever the review says
+                ci_found, code = self._ci_findings(levels)
+                if code is not None:
+                    return code
                 code = self.run_stage(f"review-{n}", True, False, result, kind="review", context=_review_context(n, previous))
                 if code is not None:
                     return code
-                findings = (self.last_data or {}).get("findings") or []
+                findings = ((self.last_data or {}).get("findings") or []) + ci_found
                 rounds.append({"round": n, "findings": findings, "closed": False,
                                "blocking": sum(1 for f in findings if f.get("level") in levels)})
                 sr.save(ctx.sdlc_dir, result)
@@ -1169,6 +1341,19 @@ def _tests_fix_context(n, detail):
                       "company's tests file. A scenario that is itself wrong, or a failure caused by the environment or "
                       "by the test data, is a decision of a person: stop with `needs_input` (`acceptance-rounds`). Do not "
                       "start a project and do not run the scenarios: the orchestrator runs them again after this stage.",
+                      "", "```text", str(detail or "").strip(), "```"])
+
+
+def _ci_fix_context(n, detail):
+    return "\n".join([f"## CI checks to fix (round {n})", "",
+                      "The project's CI ran on the published commit of the pull request and the checks below failed. For "
+                      "each one, reproduce the failure locally with the part of the Build that runs the same step (the "
+                      "`## Pre-PR Coverage` of the tasks.md), fix the CODE with the fix procedure of this stage (the source "
+                      "of each fix in the `## Fixes` table is `CI <check name>`), and add the missing step to the Build when "
+                      "the CI ran something the Build does not. Never change the CI configuration, a test's expected result "
+                      "or a lint rule to make a check pass. A failure caused by the CI environment itself (a missing secret, "
+                      "the runner, an outage of a service) is a decision of a person: stop with `needs_input` (`ci-red`). "
+                      "Do not push: the orchestrator pushes after this stage and reads the CI again.",
                       "", "```text", str(detail or "").strip(), "```"])
 
 

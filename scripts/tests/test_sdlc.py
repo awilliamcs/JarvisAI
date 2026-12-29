@@ -505,7 +505,7 @@ class OrchestratorTest(unittest.TestCase):
         self.assertEqual(result["status"], sr.DONE)
         self.assertEqual(self.tool.calls[3:], ["approve", "tasks", "execute", "validation", "delivery"])  # push não chama a ferramenta
         self.assertEqual([s["name"] for s in result["stages"]], list(sdlc_run.STAGE_NAMES))
-        self.assertEqual([s["name"] for s in result["stages"] if s["status"] != "done"], ["tests"])  # nothing configured
+        self.assertEqual([s["name"] for s in result["stages"] if s["status"] != "done"], ["tests", "ci"])  # nothing configured
         self.assertEqual(sr.stage_entry(result, "tests")["status"], "skipped")
         gates = [g[0] for g in self.gates.calls[3:]]
         self.assertEqual(gates, ["validate_spec.py", "validate_plan.py", "validate_tasks.py", "validate_state.py",

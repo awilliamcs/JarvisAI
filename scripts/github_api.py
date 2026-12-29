@@ -76,3 +76,18 @@ def request(base, token, method, path, body=None, opener=None, timeout=TIMEOUT):
         return json.loads(raw.decode("utf-8"))
     except json.JSONDecodeError:
         raise GitHubApiError(f"unexpected answer on {method} {path}")
+
+
+def graphql_url(host):
+    """Address of the GraphQL API of a GitHub host (some operations - marking a pull request ready - exist only there)."""
+    return "https://api.github.com/graphql" if host == "github.com" else f"https://{host}/api/graphql"
+
+
+def graphql(host, token, query, variables=None, opener=None, timeout=TIMEOUT):
+    """`data` of one GraphQL request. Raises GitHubApiError, also when GitHub answers with `errors`."""
+    url = graphql_url(host)
+    answer = request(url, token, "POST", "", {"query": query, "variables": variables or {}}, opener, timeout) or {}
+    if answer.get("errors"):
+        detail = "; ".join(str(e.get("message") or e) for e in answer["errors"] if isinstance(e, dict))[:300]
+        raise GitHubApiError(f"answered with errors on GraphQL: {detail}", None, detail)
+    return answer.get("data") or {}
