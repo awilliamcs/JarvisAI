@@ -593,7 +593,7 @@ The publication is a repository for the documents, never part of them: **Local**
 
 - A doubt during the planning becomes a question to people; after the approval, a product decision is never assumed - the card stops and asks.
 - A red gate is never skipped: the stage runs again with the gate's output, up to `sdlc.attempts`, and then the card fails.
-- A High finding of the review is never discarded; the agent review runs up to `sdlc.review.max_rounds` rounds of fix and, with `sdlc.review.independent_tool`, on a tool that wrote none of the card's code.
+- A High finding of the review is never discarded; the agent review runs up to `sdlc.review.max_rounds` rounds of fix and, with `sdlc.review.independent_tool`, on a provider that wrote none of the card's code.
 - Every execution posts a start and an end message in Slack; without Slack configured it does not run.
 - The flow opens the pull request and never merges it. Credentials are never shared between companies.
 
@@ -706,6 +706,7 @@ python scripts/rtk_bridge.py gain     # totals of the current project (JSON)
 | `python scripts/tests/test_github_issues.py` | GitHub Issues as the card source (fake API, no network) |
 | `python scripts/tests/test_rtk.py` | RTK (bridge, hook, savings per run) and version |
 | `python -m unittest discover -s scripts/tests -p "test_sdlc*.py"` | jarvis-sdlc (fake LLM, Slack, GitHub and Jira) |
+| `python -m unittest discover -s scripts/tests -p "test_*memory*.py"` | Parallel features of one project (locks, merge drivers, worktrees), the card's diary and the ai-memory server (fake Docker and server) |
 | `python setups/bump_version.py --check` | Same version in VERSION, plugin.json, SKILL.md, READMEs and CHANGELOGs |
 | `python setups/gen_agents_doc.py --check` | agents.md index up to date |
 | `python setups/gen_docs_toc.py --check` | Indexes of the documentation up to date |

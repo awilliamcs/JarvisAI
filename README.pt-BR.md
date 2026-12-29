@@ -593,7 +593,7 @@ O `jarvis-sdlc` leva um card - um card do Jira ou, para a empresa que planeja no
 
 - Uma dúvida durante o planejamento vira pergunta para as pessoas; depois da aprovação, uma decisão de produto nunca é presumida - o card para e pergunta.
 - Gate vermelho nunca é pulado: a etapa roda de novo com a saída do gate, até `sdlc.attempts`, e depois o card falha.
-- Um achado Alto da revisão nunca é descartado; a revisão por agentes roda até `sdlc.review.max_rounds` rodadas de correção e, com `sdlc.review.independent_tool`, numa ferramenta que não escreveu código do card.
+- Um achado Alto da revisão nunca é descartado; a revisão por agentes roda até `sdlc.review.max_rounds` rodadas de correção e, com `sdlc.review.independent_tool`, num provedor que não escreveu código do card.
 - Toda execução publica mensagem de início e de fim no Slack; sem Slack configurado ela não roda.
 - O fluxo abre o pull request e nunca faz o merge. Credenciais nunca são compartilhadas entre empresas.
 
@@ -706,6 +706,7 @@ O [RTK](https://github.com/rtk-ai/rtk) resume a saída dos comandos de shell (gi
 | `python scripts/tests/test_github_issues.py` | GitHub Issues como origem dos cards (API falsa, sem rede) |
 | `python scripts/tests/test_rtk.py` | RTK (bridge, hook, economia por execução) e versão |
 | `python -m unittest discover -s scripts/tests -p "test_sdlc*.py"` | jarvis-sdlc (LLM, Slack, GitHub e Jira falsos) |
+| `python -m unittest discover -s scripts/tests -p "test_*memory*.py"` | Features paralelas do mesmo projeto (locks, merge drivers, worktrees), o diário do card e o servidor ai-memory (Docker e servidor falsos) |
 | `python setups/bump_version.py --check` | Versão igual em VERSION, plugin.json, SKILL.md, READMEs e CHANGELOGs |
 | `python setups/gen_agents_doc.py --check` | Índice de agents.md em dia |
 | `python setups/gen_docs_toc.py --check` | Índices da documentação em dia |

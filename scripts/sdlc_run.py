@@ -32,7 +32,7 @@ Two segments, separated by the approval of a person:
   review (unattended, after the pull request)   review-N -> fix-N -> push-N, up to `sdlc.review.max_rounds`
       an independent session reviews the whole change; findings of a blocking level (`sdlc.review.blocking`) go back
       to a fix and are reviewed again. When the last round still has one, a person decides. The flow never merges.
-      With `sdlc.review.independent_tool` the review runs on a tool that wrote no code of the card.
+      With `sdlc.review.independent_tool` the review runs on a provider that wrote no code of the card.
 
   worktrees (optional, `sdlc.worktree.enabled`)   the run segment and the review work in the card's own worktree,
       outside the repository, so several cards run on one machine; `close` removes it when nothing is uncommitted.
@@ -104,7 +104,7 @@ STAGE_NAMES = tuple(s[0] for s in STAGES)
 # features the orchestrator would use natively when the tool has them (agent_driver.CAPABILITIES)
 WANTED = {"execute": ("structured_output", "subagents", "usage"), "validation": ("structured_output", "subagents", "usage")}
 DEFAULT_REVIEW_ROUNDS = 3
-# stages that write the card's code: with sdlc.review.independent_tool their tools never review it
+# stages that write the card's code: with sdlc.review.independent_tool their providers never review it
 AUTHOR_STAGES = ("execute", "validation", "tests")
 AUTHOR_ROUNDS = re.compile(r"^(fix-|tests-r)\d+$")
 DEFAULT_BLOCKING = ("High",)
@@ -367,6 +367,7 @@ def diary_note(ctx, stage, outcome, run=None, summary="", feedback=None):
         import task_memory
         run = run or {}
         task_memory.append(task_dir, stage, outcome, summary or "", tool=run.get("tool"), model=run.get("model"),
+                           provider=run.get("provider"),
                            credential=run.get("credential"), run=getattr(ctx, "run_id", None),
                            attempt=getattr(ctx, "attempt", 1), feedback=feedback, seconds=run.get("seconds"))
     except Exception:  # noqa: BLE001

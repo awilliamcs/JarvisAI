@@ -148,23 +148,25 @@ does); the tokens stay. The environment of a stage carries only the chosen crede
 and the credential variables of the other tools are removed, so the code of the repository the stage runs does not
 read them. `python scripts/agent_pool.py status` shows the order of use, never a secret.
 
-**One card, several tools.** `agents.roles` picks the tool of each stage (`constitution`, `specify`, `plan`, `approve`,
-`tasks`, `execute`, `validation`, `tests`, `delivery`, and the `review`, `fix` and `guardrail` sessions); a stage not
-listed uses `agents.default`, and `--tool` on the command line wins over both. The model of a stage is
-`agents.tools.<tool>.models.<stage>` (else `.default`, else the tool's own). The result of the card records the tool and
-the model of every stage.
+**One card, several providers.** `agents.roles` picks the provider of each stage (`constitution`, `specify`, `plan`,
+`approve`, `tasks`, `execute`, `validation`, `tests`, `delivery`, and the `review`, `fix` and `guardrail` sessions) -
+a tool of the table above or any provider of `agents.tools`, such as `gemini` or `deepseek`; a stage not listed uses
+`agents.default`, and `--tool` on the command line wins over both. The provider of a stage goes first in the fallback
+of that stage. Its model is `agents.tools.<provider>.models.<stage>` (else `.default`, else the tool's own). The result
+of the card records the tool, the provider and the model of every stage.
 
-**The card's diary.** No session remembers the previous one, and the previous one may have been another tool. After
-every attempt of a stage the orchestrator appends one line to `Plan/<KEY>/diary.jsonl` - stage, attempt, tool, model,
-outcome (`done`, `retry`, `needs_input`, `failed`, `skipped`), the stage's own summary and, for a retry, what stopped
-it - and the prompt of every following stage and attempt carries the brief of it (the newest lines, about 3,000
-characters). `python scripts/task_memory.py show <KEY> --company <id>` prints it whole.
+**The card's diary.** No session remembers the previous one, and the previous one may have been another provider.
+After every attempt of a stage the orchestrator appends one line to `Plan/<KEY>/diary.jsonl` - stage, attempt, tool,
+provider, model, outcome (`done`, `retry`, `needs_input`, `failed`, `skipped`), the stage's own summary and, for a
+retry, what stopped it - and the prompt of every following stage and attempt carries the brief of it (the newest
+lines, about 3,000 characters). `python scripts/task_memory.py show <KEY> --company <id>` prints it whole.
 
 **Independent reviewer (optional).** With `sdlc.review.independent_tool: true`, the agent review of the pull request
-never runs on a tool that wrote code of the card (the tools recorded for `execute`, `validation`, `tests` and every
-`fix-N`): it takes the tool asked for the review when that one wrote nothing, else the next one of `agents.order`, and
-the credential pool's fallback skips the authors too. When every tool at hand wrote code, the card stops with
-`stop=review-tool`. The tool of each round is in the events (`review_tool`).
+never runs on a provider that wrote code of the card (the providers recorded for `execute`, `validation`, `tests` and
+every `fix-N`): it takes the provider asked for the review when that one wrote nothing, else the next one of
+`agents.order`, and the fallback between providers skips the authors too. What counts is the provider, the model that
+writes: DeepSeek on the Claude Code tool reviews code written by `claude`. When every provider at hand wrote code, the
+card stops with `stop=review-tool`. The provider of each round is in the events (`review_tool`).
 
 **Several cards on one machine (optional).** With `sdlc.worktree.enabled: true`, the run segment and the review work in
 a worktree of the card's own - `<dir>/<KEY>`, by default `<parent of the repository>/<repository>-worktrees/<KEY>`,

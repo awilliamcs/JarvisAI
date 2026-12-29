@@ -180,8 +180,8 @@ Complete o bloco `sdlc`:
 
 `approvers` guarda os nomes exatamente como serão escritos na aprovação. Lista vazia não aprova ninguém.
 `worktree.enabled: true` roda cada card numa worktree própria, para vários cards na mesma máquina (runner self-hosted
-ou a sua), e `review.independent_tool: true` tira a revisão das ferramentas que escreveram o código - os dois explicados
-em [sdlc.md](sdlc.md#ferramentas-de-llm).
+ou a sua), e `review.independent_tool: true` tira a revisão dos provedores que escreveram o código - os dois explicados
+em [sdlc.md](sdlc.md#ferramentas-e-provedores-de-llm).
 
 Depois, dentro de um clone do repositório de código, com a ferramenta de LLM instalada e logada na sua máquina:
 

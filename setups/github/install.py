@@ -41,6 +41,7 @@ SECRETS = (
     ("JARVIS_PR_TOKEN", "recommended", "token that opens the pull request and reads the artifacts repository; with the "
                                        "default token of the job, the checks of the pull request do not start"),
     ("JARVIS_REPO_TOKEN", "when private", "token that reads the Jarvis IA repository"),
+    ("JARVIS_MEMORY_TOKEN", "with ai-memory", "token of the company's ai-memory server, in remote mode (documents/memory.md)"),
 )
 
 

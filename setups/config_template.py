@@ -87,7 +87,7 @@ SDLC = {
     "review": {
         "max_rounds": None,  # rounds of agent review on the PR; null = 3
         "blocking": None,    # levels that send the PR back to the fix; null = ["High"]
-        "independent_tool": None,  # true = the review runs on a tool that wrote no code of the card; null = any tool
+        "independent_tool": None,  # true = the review runs on a provider that wrote no code of the card; null = any provider
     },
     "jira_status": {      # names of the statuses of the company's board (exactly as in Jira); null = no transition
         "approved": None,

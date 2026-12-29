@@ -39,6 +39,14 @@ class TestDiary(unittest.TestCase):
         self.assertLessEqual(len(rec["summary"]), task_memory.SUMMARY_CHARS)
         self.assertEqual(task_memory.read(self.task_dir), [rec])
 
+    def test_a_provider_on_another_tool_is_named_with_it(self):
+        rec = task_memory.append(self.task_dir, "execute", "done", "ok", tool="claude", provider="deepseek", model="ds-x")
+        self.assertEqual((rec["tool"], rec["provider"]), ("claude", "deepseek"))
+        self.assertIn("[deepseek on claude/ds-x]", task_memory.line_of(rec))
+        own = task_memory.append(self.task_dir, "plan", "done", "ok", tool="codex")
+        self.assertEqual(own["provider"], "codex")
+        self.assertIn("[codex]", task_memory.line_of(own))
+
     def test_brief_keeps_the_newest_and_says_what_was_left_out(self):
         for i in range(30):
             task_memory.append(self.task_dir, "execute", "retry", f"attempt {i} " + "y" * 150,

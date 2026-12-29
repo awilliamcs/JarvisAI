@@ -180,8 +180,8 @@ Complete the `sdlc` block:
 
 `approvers` holds the names exactly as they will be written in the approval. An empty list approves nobody.
 `worktree.enabled: true` runs each card in a worktree of its own, for several cards on one machine (self-hosted runner
-or your own), and `review.independent_tool: true` keeps the review off the tools that wrote the code - both explained in
-[sdlc.md](sdlc.md#llm-tools).
+or your own), and `review.independent_tool: true` keeps the review off the providers that wrote the code - both explained in
+[sdlc.md](sdlc.md#llm-tools-and-providers).
 
 Then, inside a clone of the code repository, with the LLM tool installed and signed in on your machine:
 

@@ -165,15 +165,17 @@ def sdlc_integrations():
     c.card(808, 186, 244, 72, "sdlc_run.py",
            T("orchestrator: stages, questions, approval, review", "orquestrador: etapas, perguntas, aprovação, revisão"),
            GREEN)
-    c.card(808, 270, 244, 72, T("LLM tool", "Ferramenta de LLM"),
-           T("Claude Code · Codex · Copilot CLI, one session per stage",
-             "Claude Code · Codex · Copilot CLI, uma sessão por etapa"), PURPLE)
+    c.card(808, 270, 244, 72, T("LLM providers", "Provedores de LLM"),
+           T("Claude Code · Codex · Copilot · Antigravity; one session per stage",
+             "Claude Code · Codex · Copilot · Antigravity; uma sessão por etapa"), PURPLE)
     c.card(808, 354, 244, 72, T("Deterministic gates", "Gates determinísticos"),
            T("the same Python gates of jarvis-dev, between stages",
              "os mesmos gates em Python do jarvis-dev, entre as etapas"), SLATE)
     c.card(40, 268, 180, 64, "Jira · GitHub Issues", T("the card and its status", "o card e o seu status"), AMBER)
     c.card(40, 386, 240, 70, T("Artifacts repository", "Repositório de artefatos"),
-           T("state of each card, credential locks", "estado de cada card, locks das credenciais"), SLATE)
+           T("state and diary of each card, lessons, decisions", "estado e diário de cada card, lições, decisões"), SLATE)
+    c.card(430, 330, 210, 62, T("ai-memory server", "Servidor ai-memory"),
+           T("optional · one per company", "opcional · um por empresa"), TEAL)
     c.card(470, 520, 290, 72, T("Code repository", "Repositório de código"),
            T("branch, commits and pull request; the flow never merges",
              "branch, commits e pull request; o fluxo nunca faz merge"), PURPLE)
@@ -188,6 +190,7 @@ def sdlc_integrations():
                                   "lê o card, comenta, move o status"), both=True)
     c.arrow(790, 420, 280, 420, T("pulls at the start, pushes at the end", "baixa no início, envia no fim"),
             both=True)
+    c.arrow(790, 361, 640, 361, T("query · publish", "consulta · publica"), dashed=True, both=True)
     c.route([(830, 445), (830, 485), (615, 485), (615, 520)], "git push · pull request", segment=1)
     c.arrow(960, 445, 960, 520, T("snapshots", "retratos"), dashed=True, dy=-2)
     return c
@@ -217,9 +220,9 @@ def sdlc_card_states():
              "NEEDS_INPUT · código 10 · uma pergunta na thread do Slack; a resposta de uma pessoa retoma o card"), AMBER)
     for x in (160, 467, 643):
         c.arrow(x, 200, x, 148, both=True, color=AMBER)
-    c.card(350, 340, 350, 92, T("No credential for now", "Sem credencial no momento"),
-           T("FAILED with limit=true · exit 12 · any stage; retried on schedule (pending → resume)",
-             "FAILED com limit=true · código 12 · qualquer etapa; retomado por agendamento (pending → resume)"), AMBER)
+    c.card(350, 340, 350, 92, T("Usage limit", "Limite de uso"),
+           T("FAILED with limit=true · exit 12 · every subscription and API key at its limit; retried on schedule",
+             "FAILED com limit=true · código 12 · toda assinatura e chave de API no limite; retomado por agendamento"), AMBER)
     for x in (467, 643):
         c.arrow(x, 286, x, 340, both=True, color=AMBER)
     c.card(740, 340, 320, 92, T("Failed", "Falhou"),

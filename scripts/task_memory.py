@@ -8,7 +8,8 @@ None of them remembers the previous one; the diary is what they share. One line 
 
   <artifacts>/<Project>/Plan/<ID_Task>/diary.jsonl     append-only (merged by union in the artifacts repository)
 
-  {"at", "run", "stage", "attempt", "tool", "model", "credential", "outcome", "summary", "feedback", "seconds"}
+  {"at", "run", "stage", "attempt", "tool", "provider", "model", "credential", "outcome", "summary", "feedback", "seconds"}
+  (provider: the model's vendor when it is not the tool's own - DeepSeek runs on the claude tool)
 
 jarvis-sdlc writes it itself after every attempt (sdlc_run.py, from the tool's stage.json and the gates) and puts the
 brief of it in the prompt of the next stage - and, on a new attempt, what stopped the previous one. A person in
@@ -60,7 +61,7 @@ def _cut(text, limit):
 
 
 def append(task_dir, stage, outcome, summary="", tool=None, model=None, credential=None, run=None, attempt=None,
-           feedback=None, seconds=None, at=None):
+           feedback=None, seconds=None, at=None, provider=None):
     """Appends one line to the feature's diary and returns it. One write of one line: safe with parallel writers."""
     ident = jp.run_identity()
     record = {
@@ -69,6 +70,7 @@ def append(task_dir, stage, outcome, summary="", tool=None, model=None, credenti
         "stage": stage,
         "attempt": int(attempt or ident.get("attempt") or 1),
         "tool": tool or None,
+        "provider": provider or tool or None,
         "model": model or None,
         "credential": credential or None,
         "outcome": outcome if outcome in OUTCOMES else "note",
@@ -105,7 +107,9 @@ def read(task_dir):
 
 
 def line_of(rec):
-    who = "/".join(x for x in (rec.get("tool"), rec.get("model")) if x) or "?"
+    tool, provider = rec.get("tool"), rec.get("provider")
+    runner = f"{provider} on {tool}" if provider and tool and provider != tool else (provider or tool)
+    who = "/".join(x for x in (runner, rec.get("model")) if x) or "?"
     head = f"{str(rec.get('at') or '')[:16].replace('T', ' ')} {rec.get('stage')} #{rec.get('attempt') or 1} [{who}] {rec.get('outcome')}"
     text = rec.get("summary") or ""
     if rec.get("feedback"):

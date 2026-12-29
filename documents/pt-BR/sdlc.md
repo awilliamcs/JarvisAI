@@ -151,23 +151,26 @@ Anthropic); os tokens continuam. O ambiente de uma etapa leva só a credencial e
 e as variáveis de credencial das outras ferramentas são removidas, para o código do repositório que a etapa roda não
 lê-las. `python scripts/agent_pool.py status` mostra a ordem de uso, nunca um segredo.
 
-**Um card, várias ferramentas.** `agents.roles` escolhe a ferramenta de cada etapa (`constitution`, `specify`, `plan`,
-`approve`, `tasks`, `execute`, `validation`, `tests`, `delivery`, e as sessões de `review`, `fix` e `guardrail`); a
-etapa que não está na lista usa `agents.default`, e o `--tool` na linha de comando vale sobre os dois. O modelo de uma
-etapa é `agents.tools.<ferramenta>.models.<etapa>` (senão `.default`, senão o da própria ferramenta). O resultado do
-card registra a ferramenta e o modelo de cada etapa.
+**Um card, vários provedores.** `agents.roles` escolhe o provedor de cada etapa (`constitution`, `specify`, `plan`,
+`approve`, `tasks`, `execute`, `validation`, `tests`, `delivery`, e as sessões de `review`, `fix` e `guardrail`) -
+uma ferramenta da tabela acima ou qualquer provedor de `agents.tools`, como `gemini` ou `deepseek`; a etapa que não
+está na lista usa `agents.default`, e o `--tool` na linha de comando vale sobre os dois. O provedor de uma etapa vem
+primeiro no fallback daquela etapa. O modelo dele é `agents.tools.<provedor>.models.<etapa>` (senão `.default`, senão
+o da própria ferramenta). O resultado do card registra a ferramenta, o provedor e o modelo de cada etapa.
 
-**O diário do card.** Nenhuma sessão lembra da anterior, e a anterior pode ter sido outra ferramenta. Depois de cada
+**O diário do card.** Nenhuma sessão lembra da anterior, e a anterior pode ter sido outro provedor. Depois de cada
 tentativa de uma etapa, o orquestrador acrescenta uma linha em `Plan/<CHAVE>/diary.jsonl` - etapa, tentativa,
-ferramenta, modelo, desfecho (`done`, `retry`, `needs_input`, `failed`, `skipped`), o resumo da própria etapa e, numa
-nova tentativa, o que a parou - e o prompt de cada etapa e tentativa seguinte leva o resumo dele (as linhas mais
-recentes, cerca de 3.000 caracteres). `python scripts/task_memory.py show <CHAVE> --company <id>` mostra tudo.
+ferramenta, provedor, modelo, desfecho (`done`, `retry`, `needs_input`, `failed`, `skipped`), o resumo da própria
+etapa e, numa nova tentativa, o que a parou - e o prompt de cada etapa e tentativa seguinte leva o resumo dele (as
+linhas mais recentes, cerca de 3.000 caracteres). `python scripts/task_memory.py show <CHAVE> --company <id>` mostra
+tudo.
 
 **Revisor independente (opcional).** Com `sdlc.review.independent_tool: true`, a revisão por agentes do pull request
-nunca roda numa ferramenta que escreveu código do card (as ferramentas registradas em `execute`, `validation`, `tests`
-e em cada `fix-N`): usa a ferramenta pedida para a revisão quando ela não escreveu nada, senão a próxima de
-`agents.order`, e o fallback do pool de credenciais também pula os autores. Quando todas as ferramentas disponíveis
-escreveram código, o card para com `stop=review-tool`. A ferramenta de cada rodada fica nos eventos (`review_tool`).
+nunca roda num provedor que escreveu código do card (os provedores registrados em `execute`, `validation`, `tests` e
+em cada `fix-N`): usa o provedor pedido para a revisão quando ele não escreveu nada, senão o próximo de
+`agents.order`, e o fallback entre provedores também pula os autores. O que conta é o provedor, o modelo que escreve:
+o DeepSeek na ferramenta Claude Code revisa código escrito pelo `claude`. Quando todos os provedores disponíveis
+escreveram código, o card para com `stop=review-tool`. O provedor de cada rodada fica nos eventos (`review_tool`).
 
 **Vários cards na mesma máquina (opcional).** Com `sdlc.worktree.enabled: true`, o segmento run e a revisão trabalham
 numa worktree do próprio card - `<dir>/<CHAVE>`, por padrão `<pasta-pai do repositório>/<repositório>-worktrees/<CHAVE>`,
