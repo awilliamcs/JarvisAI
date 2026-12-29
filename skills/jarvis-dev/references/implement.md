@@ -1,8 +1,8 @@
 # Execute
 
-**Goal**: Implement ONE task at a time. Surgical changes. Verify. Commit. Repeat.
+**Goal**: Implement ONE task at a time, test first. Surgical changes. Verify. Commit. Repeat.
 
-This is where the code gets written. Every task follows the same cycle: plan → implement → verify → commit. Verification is part of each task, not a separate phase.
+This is where the code gets written. Every task follows the same cycle, which is TDD at the size of a task: plan → tests → **red** (the tests are seen failing) → implement → **green** (the gate) → **refactor** → commit. Verification is part of each task, not a separate phase.
 
 ---
 
@@ -44,7 +44,7 @@ Check the task's dependencies in the `tasks.md`.
 
 ❌ If blocked: "T3 depends on T2, which is not done. Should I do T2 first?"
 
-**Task agent:** if the task defines `Agent` (`Agente` in a Portuguese `tasks.md`) in `Tools` (other than NONE), load **only** that agent's conventions section - `python3 <jarvis-root>/scripts/agent_conventions.py <nome>` (exit 1 = agent without the section: the script prints the `description` as a fallback) - and follow it in this task. Never load the agent's whole definition. This does not replace anything in this cycle: spec-derived tests, gate, post-gate review and atomic commit remain mandatory; in a conflict, the execution contract wins.
+**Task agent:** if the task defines `Agent` (`Agente` in a Portuguese `tasks.md`) in `Tools` (other than NONE), load **only** that agent's conventions section - `python3 <jarvis-root>/scripts/agent_conventions.py <nome>` (exit 1 = agent without the section: the script prints the `description` as a fallback) - and follow it in this task. Never load the agent's whole definition. This does not replace anything in this cycle: spec-derived tests seen failing first (the red), gate, post-gate review and atomic commit remain mandatory; in a conflict, the execution contract wins.
 
 ### 3. State the Implementation Plan
 
@@ -53,12 +53,15 @@ Before writing code:
 ```
 Files: [list]
 Approach: [short description]
+Tests: [the test list - one line per "Done when" criterion / AC / edge case: criterion → test name]
 Success: [how to verify]
 ```
 
+The test list comes before any code: it is what step 4 writes and what step 4a sees failing. A task with `Tests: none` has no list.
+
 **Locate before reading.** Before opening the task's files, `python3 <jarvis-root>/scripts/code_graph.py slice <feature> --task T[N] --root <repositório> --company <id>` returns the outline of each file in `Where` (symbols with line numbers), who uses them and the neighboring tests; for a new file, the neighbors that show the pattern to follow. From there, `symbol <Nome>` brings only the function body and `usages <Nome>` the callers. Read the excerpt, not the file. Before **editing**, the excerpt to change is always read from the real file ([code-analysis.md › Doubt rule](code-analysis.md#doubt-rule-trust-the-graph-or-consult-the-code)).
 
-### 4. Write the Tests (derived from the spec, not from the implementation)
+### 4. Write the Tests first (derived from the spec, not from the implementation)
 
 If the task includes tests (per the Tests field and the **Test Coverage Matrix** in tasks.md):
 
@@ -78,15 +81,32 @@ before modifying it. Never change a test silently.
 
 If the task does NOT include tests (e.g. entities only, configuration only), skip to Step 4b.
 
-### 4b. Implement
+### 4a. Red (see the tests fail before any implementation - MANDATORY)
 
-Write the minimal implementation needed to satisfy the task's success criteria: pass all the relevant tests (when there are any) and meet the defined checks/gates when there are no direct tests.
+The tests exist and the implementation does not. Run them now, through the script, and see them fail:
+
+```
+python3 <jarvis-root>/scripts/run_gate.py <ID_Task> --level red --task T[N] --tests "<test files or filter>" --company <id> --root <repositório>
+```
+
+The script runs the `Sensor` row of the Gate Check Commands (the runner only on `{tests}`; a `Red` row, when the table has one, wins) with the **verdict inverted**: the tests failing is `result=PASS`, and the run goes to the gate-log as `level: red`. That record is the proof that the tests came first: in a `tasks.md` with `**Cycle**: tdd`, the gate of step 5 does not run for a task with tests that has no red, and `validate_state.py` fails the feature.
+
+1. **`result=PASS`: read why it failed.** A red counts when each failure is an **assertion** on the outcome the spec defines, or a **symbol the task creates** and that does not exist yet (in a compiled language the red is usually the compilation error that names that symbol - do not write a stub only to turn it into an assertion failure). A syntax error in the test, a wrong import, a broken fixture or a failure in a test that is not yours is not a red: fix the test and run it again.
+2. **`result=FAIL`: the tests pass without the implementation.** They prove nothing about the task. Either the assertion is shallow (strengthen it - Check B of step 6 - and run the red again) or the behavior already exists (say so; that test is not what proves this task).
+3. **`WARN N test(s) already pass`** next to a red: ask the question of item 2 about each of them.
+4. **Task that cannot have a red:** a refactoring that changes no behavior (the existing tests stay green before and after) and a test added for behavior that already exists (a coverage gap ranked by the Verifier). Skip this step and give the reason to the gate of step 5: `--no-red "<reason>"`. The Verifier reads every `--no-red` of the feature; never use it to get around a test that does not fail.
+
+Do not touch the implementation files before the red is recorded. From the red on, the tests of the task are frozen: the HARD CONSTRAINTS of step 4 apply.
+
+### 4b. Implement (towards the green)
+
+Write the minimal implementation needed to satisfy the task's success criteria: make the tests of step 4a pass (when there are any) and meet the defined checks/gates when there are no direct tests.
 
 **HARD CONSTRAINTS:**
 
 - The test integrity rules from step 4 still apply: do NOT weaken, delete or skip/disable tests. The tests are the spec - the implementation adapts to them, not the other way around.
 - Modify a test only to fix a genuinely wrong assertion, and ask the user first.
-- Minimal code to pass - keep structural improvements for a refactoring task
+- Minimal code to pass - the cleanup comes after the green (step 6, Refactor); a larger restructuring is a refactoring task
 
 Follow [coding-principles.md](coding-principles.md):
 
@@ -95,9 +115,9 @@ Follow [coding-principles.md](coding-principles.md):
 - No scope creep
 - Comments only when essential, without citing the card, the task or the spec (section "Comments in the code")
 
-### 5. Gate Check (VERIFY)
+### 5. Gate Check (VERIFY - the green)
 
-Run the task's gate through the script, not by hand. This is MANDATORY - not "if applicable".
+Run the task's gate through the script, not by hand. This is MANDATORY - not "if applicable". It is the green of the cycle: with `**Cycle**: tdd` in the header of the `tasks.md`, the gate of a task whose `Tests` is not `none` fails before running (`... result=FAIL (no red)`) when the gate-log has no red of that task (step 4a). Run the red, or pass `--no-red "<reason>"` in one of the two cases of step 4a item 4.
 
 ```
 python3 <jarvis-root>/scripts/run_gate.py <ID_Task> --level <check|quick|full> --task T[N] --company <id> --root <repositório>
@@ -120,6 +140,7 @@ python3 <jarvis-root>/scripts/run_gate.py <ID_Task> --level <check|quick|full> -
 | Unit tests only                        | Quick                | Lint/typecheck of the changed files + related tests          |
 | E2E or integration tests               | Full                 | Unit tests + E2E of the feature's areas                      |
 | No tests (config, entities etc.)       | Check                | Project compilation/typecheck + lint, without tests          |
+| Tests written, before implementing     | Red                  | The runner only on the new tests - expected to fail (step 4a) |
 | Last task of a phase                   | its own + Check      | Closes the phase with the project compiling and lint-clean   |
 | End of Execute (Verifier, step 9)      | Build                | Build + lint + all the tests - once, at the final HEAD       |
 
@@ -143,9 +164,9 @@ After the gate check passes:
 
    If the code needs to explain the choice to whoever reads it, the comment describes the rule or the constraint itself, without citing the spec.
 
-3. Quick complexity check: "Would a senior engineer flag this as too complicated?"
-   - Yes → Simplify, run the gate again
-   - No → Proceed
+3. **Refactor (with the tests green).** The implementation was the minimum to pass; now clean what it left: duplication, a name that does not say what it does, a branch that can go. "Would a senior engineer flag this as too complicated?"
+   - Yes → Simplify - only the task's `Where` files, never the tests, no change of behavior - and run the gate again
+   - No → Proceed (an unchanged tree needs no new gate)
 
 4. **Test Adequacy Review (MANDATORY - hard gate).**
 
@@ -335,7 +356,7 @@ When the task you have just finished is the **last task of the feature** (or of 
 **On receiving the verdict (PASS or FAIL), the orchestrator:**
 
 1. **Distills the lessons** - for each item in SIGNALS, one `python3 <jarvis-root>/scripts/lessons.py add --feature <ID_Task> --signal <tipo> --source "<source>" --text "<regra geral em uma frase>" --company <id>` ([lessons.md](lessons.md)); with JEV enabled, add `--dedup` so that a lesson that says the same as another one, even with different wording, is merged and counts as a recurrence. `SIGNALS: none` → nothing to record. This is yours, not the Verifier's; `validate_state.py` warns when there is a signal without a lesson.
-2. **FAIL:** turns the ranked gaps into fix tasks (format in [uat.md](uat.md) › Fix plans; in confirmed mode, show them to the user; in automatic mode, announce them), executes them through the normal cycle (steps 3-7) and re-dispatches the Verifier with the iteration number and the previous list. At most **3 iterations**; after that, escalate to the user.
+2. **FAIL:** turns the ranked gaps into fix tasks (format in [uat.md](uat.md) › Fix plans; in confirmed mode, show them to the user; in automatic mode, announce them), executes them through the normal cycle (steps 3-7, red included: a fix that changes behavior has its failing test first; a fix that only adds a missing test for behavior that already exists runs with `--no-red "<reason>"`) and re-dispatches the Verifier with the iteration number and the previous list. At most **3 iterations**; after that, escalate to the user.
 3. **PASS** (`validate_state.py` = 0): interactive UAT if the feature is user-facing with complex behavior ([uat.md](uat.md)); with JEV enabled, `python3 <jarvis-root>/scripts/jev_decide.py uat --company <id> --spec-file <spec.md>` decides for you when it answers with `act` (`uat` = conduct it; `skip` = skip it and say why), and is only a hint in the other cases. Then the company's custom agent of `execute`, when configured ([delegation.md › Custom agents of the company](delegation.md#custom-agents-of-the-company)), and step 10 (Validation).
 
 If you are not sure whether there are still tasks left, check the `tasks.md`: all done = trigger the Verifier now.
@@ -381,6 +402,10 @@ Written in the artifacts' language: the headings and labels below are the Englis
 - Test count: [N test cases]
 - Derived from the spec: the asserted value of each test maps to the outcome defined by the spec (or a flagged gap)
 
+### RED: the tests fail before the implementation
+
+- `run_gate.py --level red`: result=PASS, [N failed] - [assertion | missing symbol the task creates] (or `no red: <reason>`, given to the gate with `--no-red`)
+
 ### Implement
 
 [Write the minimal code to pass the tests]
@@ -398,6 +423,7 @@ Written in the artifacts' language: the headings and labels below are the Englis
 - [x] Only essential comments, without citing the card, the task or the spec
 - [x] No unnecessary change made
 - [x] Follows the existing patterns
+- [x] Refactor: [nothing to clean | what was simplified, gate green again]
 
 **Test adequacy** (compact output - the tables of Checks A and C are for your own verification; only exceptions go here):
 
@@ -428,6 +454,7 @@ Written in the artifacts' language: the headings and labels below are the Englis
 - **Code review in Validation** - There is no per-task code review; the `feature-code-reviewer` reviews the whole feature after the Verifier PASS (step 10)
 - **Validate the commit message** - `python3 <jarvis-root>/scripts/check_commit.py --message "..." --task T[N] [--jira <CHAVE>]` before committing
 - **Gate through the script** - `run_gate.py` records the gate-log and catches a lower test count, more skipped tests and a test of the base that is gone or skipped; do not run the test command by hand when there is an execution tool
+- **Red before green** - the tests of the task are written first and seen failing through `run_gate.py --level red`; the green gate does not run without it, and a test that passes before the implementation proves nothing
 - **Build only at the end** - per task, its own gate; at the end of the phase, plus the `check`; the whole suite runs once, in the Verifier
 - **Line endings belong to the script** - `run_gate.py` normalizes LF/CRLF of the changed files and `check_commit.py` checks the stage; do not spend a gate on that
 - **Do not reread** - an excerpt already read is still in context; after `Edit`/`Write`, do not reopen the file to confirm (the tool fails when the change does not apply; the gate proves the code); to go back to a point, `grep -n` + `Read` with `offset`/`limit`; before the commit, `git diff --staged --stat` is the check - not the full diff of what you have just written

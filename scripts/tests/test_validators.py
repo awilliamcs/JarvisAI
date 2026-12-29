@@ -880,6 +880,18 @@ class TestValidateTasks(unittest.TestCase):
         errors, _ = self.run_check(bad)
         self.assertTrue(any("Build" in e and "placeholder" in e for e in errors), errors)
 
+    def test_cycle_header_missing_warns_and_another_value_fails(self):
+        errors, warnings = self.run_check(TASKS_OK)
+        missing = any("`**Cycle**: tdd` missing" in w for w in warnings)
+        for label in ("Cycle", "Ciclo"):
+            with_cycle = TASKS_OK.replace("**Status**:", f"**{label}**: tdd\n**Status**:", 1)
+            e2, w2 = self.run_check(with_cycle)
+            self.assertEqual(e2, errors)
+            self.assertFalse(any("Cycle" in w for w in w2), w2)
+        e3, _ = self.run_check(TASKS_OK.replace("**Status**:", "**Cycle**: test-after\n**Status**:", 1))
+        self.assertTrue(any("`Cycle` = 'test-after' invalid" in e for e in e3), e3)
+        self.assertTrue(missing or "**Cycle**" in TASKS_OK, warnings)
+
     def test_gate_invalido_reprova(self):
         bad = TASKS_OK.replace("**Tests**: unit\n**Gate**: full", "**Tests**: unit\n**Gate**: rapido")
         errors, _ = self.run_check(bad)

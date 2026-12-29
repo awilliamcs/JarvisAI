@@ -318,7 +318,7 @@ class RunTest(unittest.TestCase):
         self.assertEqual(len(recs), 1)
         r = recs[0]
         self.assertEqual(list(r), ["ts", "feature", "level", "command", "task", "stage", "head", "tree", "scoped", "eol_fixed",
-                                   "allow_decrease", "base_ref", "exit", "tests_total", "tests_passed", "tests_failed", "tests_skipped",
+                                   "allow_decrease", "no_red", "base_ref", "exit", "tests_total", "tests_passed", "tests_failed", "tests_skipped",
                                    "runner", "duration_s", "result", "timeout"])
         self.assertEqual((r["stage"], r["result"], r["tree"], r["timeout"]), ("execute", "PASS", None, None))  # fora do git: sem árvore
         self.assertRegex(r["ts"], r"^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}$")
@@ -507,6 +507,81 @@ class RunTest(unittest.TestCase):
         self.assertEqual((r["level"], r["stage"], r["result"]), ("sensor", "verifier", "n/d"))
         # o sensor e o check não entram na regra de contagem
         self.assertEqual(run_gate.previous_max(e.log(), "build"), 4)
+
+    def red_env(self, cycle=True, tests="unit"):
+        """tasks.md with the Sensor row (`{tests}` decides the exit: a name with `fail` fails) and, optionally, Cycle: tdd."""
+        e = self.e
+        e.tasks(quick=e.pyprint("3 passed"))
+        with open(e.tasks_path, encoding="utf-8") as f:
+            md = f.read()
+        code = "import sys; t='{tests}'; bad='fail' in t; print('1 failed, 1 passed' if bad else '2 passed'); sys.exit(1 if bad else 0)"
+        md = md.replace("| Quick |", f'| Sensor | mutation | {PY} -c "{code}" |\n| Quick |')
+        md = md.replace("**Tests**: unit", f"**Tests**: {tests}")
+        if cycle:
+            md = md.replace("**Status**: Approved", "**Status**: Approved\n**Cycle**: tdd")
+        write(e.tasks_path, md)
+        return e
+
+    def test_red_level_inverts_the_verdict(self):
+        e = self.red_env()
+        rc, out = e.run("NN-1234", "--level", "red", "--task", "T1")  # {tests} without --tests
+        self.assertEqual(rc, 2)
+        rc, out = e.run("NN-1234", "--level", "red", "--task", "T1", "--tests", "a_fail.test.ts")
+        self.assertEqual(rc, 0, out)  # the tests failed: the red was seen
+        self.assertEqual(self.final(out)[6], "PASS")
+        self.assertIn("1 test(s) failed before the implementation", out)
+        self.assertIn("1 test(s) already pass before the implementation", out)
+        r = e.log()[-1]
+        self.assertEqual((r["level"], r["task"], r["stage"], r["exit"], r["result"], r["red"]), ("red", "T1", "execute", 1, "PASS", "tests"))
+        rc, out = e.run("NN-1234", "--level", "red", "--task", "T1", "--tests", "a.test.ts")
+        self.assertEqual(rc, 1, out)  # the tests pass without the implementation: they prove nothing
+        self.assertIn("pass without the implementation", out)
+        self.assertEqual((e.log()[-1]["result"], e.log()[-1]["red"]), ("FAIL", None))
+        # the same tree is never answered from the cache, and the red stays out of the count rule
+        rc, out = e.run("NN-1234", "--level", "red", "--task", "T1", "--tests", "a_fail.test.ts")
+        self.assertNotIn("(cache)", out)
+
+    def test_red_without_a_failing_test_in_the_count(self):
+        e = self.e
+        e.tasks(quick="echo q")
+        with open(e.tasks_path, encoding="utf-8") as f:
+            md = f.read()
+        row = f"| Red | test first | {PY} -c \"import sys; print('undefined: NewThing'); sys.exit(2)\" |\n"
+        write(e.tasks_path, md.replace("| Quick |", row + "| Quick |"))
+        rc, out = e.run("NN-1234", "--level", "red", "--task", "T1")  # its own row, without {tests}
+        self.assertEqual(rc, 0, out)
+        self.assertIn("without a failing test in the count", out)
+        self.assertEqual(e.log()[-1]["red"], "error")
+
+    def test_green_gate_demands_the_red_of_the_task(self):
+        e = self.red_env()
+        rc, out = e.run("NN-1234", "--level", "quick", "--task", "T1")
+        self.assertEqual(rc, 1, out)
+        self.assertIn("T1 has tests and no red run recorded", out)
+        self.assertEqual(self.final(out)[6], "FAIL")
+        self.assertEqual(e.log(), [])  # nothing ran, nothing recorded
+        rc, out = e.run("NN-1234", "--level", "quick", "--task", "T1", "--dry-run")
+        self.assertEqual(rc, 0, out)
+        rc, out = e.run("NN-1234", "--level", "red", "--task", "T1", "--tests", "a.test.ts")  # a red that did not fail does not count
+        self.assertEqual(rc, 1, out)
+        self.assertEqual(e.run("NN-1234", "--level", "quick", "--task", "T1")[0], 1)
+        self.assertEqual(e.run("NN-1234", "--level", "red", "--task", "t1", "--tests", "a_fail.test.ts")[0], 0)
+        rc, out = e.run("NN-1234", "--level", "quick", "--task", "T1")
+        self.assertEqual(rc, 0, out)
+        self.assertIsNone(e.log()[-1]["no_red"])
+
+    def test_no_red_reason_and_what_is_not_demanded(self):
+        e = self.red_env()
+        rc, out = e.run("NN-1234", "--level", "quick", "--task", "T1", "--no-red", "refactoring, no behavior change")
+        self.assertEqual(rc, 0, out)
+        self.assertIn("runs without a red - allowed: refactoring", out)
+        self.assertEqual(e.log()[-1]["no_red"], "refactoring, no behavior change")
+        os.remove(e.log_path)
+        self.assertEqual(e.run("NN-1234", "--level", "quick")[0], 0)  # no --task: a gate of the round, not of a task
+        self.assertEqual(e.run("NN-1234", "--level", "quick", "--task", "T9")[0], 0)  # task that is not in the tasks.md
+        self.assertEqual(self.red_env(tests="none").run("NN-1234", "--level", "quick", "--task", "T1")[0], 0)
+        os.remove(e.log_path)
+        self.assertEqual(self.red_env(cycle=False).run("NN-1234", "--level", "quick", "--task", "T1")[0], 0)  # older tasks.md
 
     def test_marcadores_de_escopo(self):
         files = ["src/a.ts", "src/b test.tsx", "pkg/x/y.go", "README.md"]

@@ -6,6 +6,41 @@ Versões do Jarvis IA. A fonte única da versão é o arquivo [`VERSION`](VERSIO
 `python setups/bump_version.py <nova>` (grava `VERSION`, `.claude-plugin/plugin.json`, as SKILL.md e os READMEs e abre a
 seção aqui e no [CHANGELOG.md](CHANGELOG.md)) e reinstale com `python setups/setup.py --non-interactive`. `/jarvis version` mostra a versão instalada.
 
+## [2.6] - 2026-12-28
+
+**O desenvolvimento passa a ser teste primeiro: red, green, refactor, do tamanho de uma tarefa.** O fluxo já mandava
+escrever os testes antes do código, mas nada os executava antes da implementação e nada registrava a ordem: um teste
+que passaria com qualquer implementação só era achado pelo sensor do Verifier, no fim da feature - e nunca no fluxo
+compacto, que não tem Verifier. Agora o teste falhando é um fato registrado e os gates o exigem.
+
+- **Nível red no `run_gate.py`:** `--level red --task T[N] --tests "<testes novos>"` roda a linha `Sensor` dos Gate
+  Check Commands (uma linha `Red` tem prioridade) sobre os testes que a tarefa acabou de escrever, com veredito
+  invertido: os testes falharem é `result=PASS`, os testes passarem é `result=FAIL` (não provam nada). O registro vai
+  para o gate-log como `level: red` com `red: tests | error` (testes falhando contados, ou falha sem teste na contagem
+  - compilação ou coleta, válida só quando o que falta é um símbolo que a tarefa cria). Sem cache, sem regra de
+  contagem, sem regra de nomes.
+- **O gate verde exige o red:** com `**Ciclo**: tdd` no cabeçalho do `tasks.md`, o gate `quick`/`full`/`build` de uma
+  tarefa cujo `Tests` não é `none` reprova antes de rodar quando o gate-log não tem o red daquela tarefa.
+  `--no-red "<motivo>"` registra por que a tarefa não tem (refatoração que não muda comportamento; teste de
+  comportamento que já existia) e deixa o gate rodar.
+- **O `validate_state.py` fecha o ciclo,** nos perfis completo e compacto: tarefa com testes, sem red e sem `--no-red`
+  reprova a feature. Execuções de red, como as do sensor, não são gates: não contam como o último gate.
+- **Ciclo por tarefa:** lista de testes → testes → red → implementação mínima → gate (green) → refactor com os testes
+  verdes → adequação → commit, no `implement.md`, no ciclo do worker, no fluxo compacto e no SDLC sem terminal. Um
+  red e um green por tarefa, um commit por tarefa com testes e código juntos, como antes.
+- **Correções também:** a correção da Validation que muda comportamento e a tarefa de correção do Verifier ou do UAT
+  começam pelo teste visto falhando pelo script (`--level red --stage validation` na Validation).
+- **Verifier:** lê cada motivo de `no_red` do gate-log; motivo que não se encaixa vira lacuna ranqueada e o sensor
+  mira aquela tarefa primeiro. O sensor em si não mudou.
+- **`**Ciclo**: tdd` nos templates** (`**Cycle**: tdd` em inglês) e a caixa `Red seen` nas tarefas. O
+  `validate_tasks.py` avisa quando o cabeçalho falta e reprova outro valor. Um `tasks.md` sem ele é anterior ao
+  ciclo: nada é exigido, o `validate_state.py` só avisa.
+- **Estatísticas e painel:** um red não é gate reprovado; a linha Gates mostra as execuções de red, as tarefas cujos
+  testes foram vistos falhando e as que rodaram sem red, com o motivo; na seção Tasks cada tarefa mostra a própria marca
+  (`red → green`, red ainda sem gate verde, red em que os testes passaram, sem red, green sem red).
+- **Custo:** uma execução a mais do runner por tarefa com testes, só nos arquivos de teste novos. O Build continua
+  rodando uma vez.
+
 ## [2.5] - 2026-12-28
 
 **A Constitution foi medida, e o que ela põe no contexto ficou menor.** Em 83 execuções reais a etapa é 2,6% do

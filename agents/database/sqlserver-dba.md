@@ -156,7 +156,7 @@ Handoff suggestions: (agent - reason | "none")
 
 ## Conventions for jarvis-dev tasks
 
-*Section injected into the jarvis-dev worker when a task defines `Agent: sqlserver-dba`. Only what changes the way code and tests are written; the per-task cycle (spec tests, gate, code review, atomic commit) is the skill's and wins in case of conflict.*
+*Section injected into the jarvis-dev worker when a task defines `Agent: sqlserver-dba`. Only what changes the way code and tests are written; the per-task cycle (spec tests written first and seen failing, gate, atomic commit) is the skill's and wins in case of conflict.*
 
 **Find out before coding:**
 - Version, edition and platform (`@@VERSION`, `SERVERPROPERTY('Edition')`, on-premises / VM / Azure SQL / MI), compatibility level and whether Query Store is active.

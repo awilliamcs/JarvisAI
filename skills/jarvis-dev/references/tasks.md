@@ -4,7 +4,7 @@
 
 **Mandatory phase, in every scope.** Tasks is never skipped and always writes `<artefatos>/Plan/[ID_Task]/tasks.md` - even in a Small feature, with one or two tasks. The scope changes the size of the file, not its existence. Execute only starts with the `tasks.md` approved by the user and `validate_tasks.py <feature> --checkpoint` = 0. A request to "go straight to the code" is answered by explaining that the phase is mandatory and offering the leanest possible `tasks.md`.
 
-**Structure names:** the section, field and status names cited here are the English structure of [tasks-template.md](tasks-template.md). When the artifacts' language is Portuguese, use the Portuguese names of [tasks-template.pt-BR.md](tasks-template.pt-BR.md) (`Protocolo de Execução`, `Aprovado por`, `Data`, `Modo de avanço`, `Idioma`, `Empresa`, `Perfil: completo | compacto`, `Execução: inline | lotes`, `Agente`, `Desvio da spec`, `(modificar)`); the names that are English in both (`Test Coverage Matrix`, `Gate Check Commands`, `Execution Plan`, `Task Breakdown`, `What`, `Where`, `Depends on`, `Tests`, `Gate`, `Hash`, `Status: Draft | Approved | In Progress | Done`) do not change. `validate_tasks.py` accepts both.
+**Structure names:** the section, field and status names cited here are the English structure of [tasks-template.md](tasks-template.md). When the artifacts' language is Portuguese, use the Portuguese names of [tasks-template.pt-BR.md](tasks-template.pt-BR.md) (`Protocolo de Execução`, `Aprovado por`, `Data`, `Modo de avanço`, `Idioma`, `Empresa`, `Perfil: completo | compacto`, `Ciclo: tdd`, `Execução: inline | lotes`, `Agente`, `Desvio da spec`, `(modificar)`); the names that are English in both (`Test Coverage Matrix`, `Gate Check Commands`, `Execution Plan`, `Task Breakdown`, `What`, `Where`, `Depends on`, `Tests`, `Gate`, `Hash`, `Status: Draft | Approved | In Progress | Done`) do not change. `validate_tasks.py` accepts both.
 
 ## Why granular tasks?
 
@@ -129,14 +129,16 @@ These defaults may exceed the repository's current depth. That is intentional - 
 | Quick | After tasks with unit tests only | [lint/typecheck of the changed files + the tests related to them] |
 | Full | After tasks with e2e/integration tests | [unit + e2e tests of the areas the feature touches] |
 | Build | Once, at the end of Execute (Verifier) | [build + lint + all the tests] |
-| Sensor | Each mutation of the Verifier's sensor | [test runner only on `{tests}`] |
+| Sensor | Each mutation of the Verifier's sensor and the red run of each task (the new tests, before the implementation) | [test runner only on `{tests}`] |
 
 > **Who runs what:** each task runs the gate in its `Gate` field; the **last task of each phase** runs,
 > in addition to it, the **Check** (the whole project compiles and passes lint, without repeating the suite); a task without tests runs only
 > the Check. The full **Build** (build + lint + whole suite) runs once, in the Verifier, after the last commit.
+> A task with tests runs, before its implementation, the **red** (`--level red --tests "<new tests>"`): the Sensor row on the tests
+> it has just written, expected to fail; the task's gate does not run without it.
 > See [implement.md](implement.md) › Tiered gates.
 >
-> **Execution:** the gates run through `python3 <jarvis-root>/scripts/run_gate.py <ID_Task> --level <check|quick|full|build|sensor>`,
+> **Execution:** the gates run through `python3 <jarvis-root>/scripts/run_gate.py <ID_Task> --level <check|quick|full|build|sensor|red>`,
 > which executes the command from this table, records `Plan/[ID_Task]/gate-log.jsonl` and fails a lower test count, more skipped tests and a test of the base of the branch that is gone or skipped.
 > The commands must run from the repository root and exit with a code ≠ 0 on failure.
 
@@ -147,7 +149,7 @@ These defaults may exceed the repository's current depth. That is intentional - 
 3. **Check = the project compiles and passes lint.** Project typecheck/compilation and incremental lint (`--new-from-rev=<base>` in golangci-lint, eslint cache), without tests.
 4. **Build is the only one with the whole suite** and the only place for `-count=1` (Go) or equivalent: at the other levels the runner's test cache is welcome.
 5. **Independent parts in parallel:** separate them with ` +++ ` (e.g. `npm run lint +++ npm run build +++ npx vitest run`); the first one that fails takes the others down. Use it only when the parts do not compete for the same artifact; if the machine runs out of CPU, go back to `&&`.
-6. **Sensor = the runner only on the test that covers the mutation**, with `{tests}` (the Verifier passes `--tests "<arquivo ou filtro>"`).
+6. **Sensor = the runner only on the test that covers the mutation**, with `{tests}` (the Verifier passes `--tests "<arquivo ou filtro>"`). The same row serves the **red** of each task (`--level red --tests "<the task's new tests>"`), so keep it free of lint and build steps that would fail for another reason; a project that needs a different command for it adds a `Red` row.
 7. **Line endings are not the commands' business:** `run_gate.py` normalizes LF/CRLF of the changed files before running and `check_commit.py` checks the stage.
 
 *Examples (adjust to the repository's real scripts - do not invent commands):*
@@ -162,7 +164,7 @@ These defaults may exceed the repository's current depth. That is intentional - 
 
 ---
 
-**Co-located tests:** Every task that creates or modifies a code layer with a required test type MUST include writing/updating those tests in the same task. Tests are NOT separate tasks. The tests must satisfy the layer's **Coverage Expectation** in the matrix - it is not enough for them to exist.
+**Co-located tests, written first:** Every task that creates or modifies a code layer with a required test type MUST include writing/updating those tests in the same task - and, in Execute, before its implementation: the tests are written, seen failing (the red) and only then the code is written (the green). Tests are NOT separate tasks, and a "write the tests" task after the implementation is the anti-pattern this rule prevents. The header `**Cycle**: tdd` records it and the gates require the red run of every task with tests. The tests must satisfy the layer's **Coverage Expectation** in the matrix - it is not enough for them to exist.
 
 | The task creates...                           | The Done when must include...                                                                                      |
 | --------------------------------------------- | ------------------------------------------------------------------------------------------------------------------ |
@@ -217,7 +219,7 @@ Do not open a round just for this. Fill in the `Tools` block of each task with y
 
 **With JEV enabled, do not open the index up front** ([SKILL.md › JEV-assisted decisions](../SKILL.md#jev-assisted-decisions)): write the draft of `tasks.md` with the `Agent` lines empty and run **once** `python3 <jarvis-root>/scripts/jev_decide.py agent --company <id> --tasks-file <tasks.md>` - every task in one call (never one call per task). `detail.tasks[]` brings, per task, the `agent` (or `NONE`) with its `action`, `atomic_warning` (the task looks like more than one deliverable: split it now, before the gate says so), the code `layer` and a `gate_hint` (`check`/`quick`/`full`, the level that layer normally takes - confirm it in the `Gate` field). Global `act` = fill in every `Agent`; `hint` = fill in the settled ones and, for the tasks in `detail.review`, open only the index rows of the suggested agent and of the competitors in `top` and decide; `defer`, `shadow` or unavailable = the index as today. Record in the `T | Agent | MCP/Skill` table where each choice came from (JEV or you) - the user confirms everything at approval, as always; a task whose agent you or the user changed is counted by the statistics as a disagreement, which is what calibrates the threshold.
 
-Also decide the **execution mode**: count the tasks and pack the phases into batches of ~7 ([delegation.md](delegation.md)); more than one batch (> ~8 tasks) = propose subagents per batch; a single one = inline. Record it in the header `**Execution**: inline | batches (N workers, ~7 tasks each)`. The header `**Profile**` is `full` in this flow (`quick` only in a `tasks.md` written by the compact flow, [quick.md](quick.md); `validate_state.py` reads it to know whether a Verifier report is required).
+Also decide the **execution mode**: count the tasks and pack the phases into batches of ~7 ([delegation.md](delegation.md)); more than one batch (> ~8 tasks) = propose subagents per batch; a single one = inline. Record it in the header `**Execution**: inline | batches (N workers, ~7 tasks each)`. The header `**Cycle**` is always `tdd` (`validate_tasks.py` fails another value and warns when it is missing). The header `**Profile**` is `full` in this flow (`quick` only in a `tasks.md` written by the compact flow, [quick.md](quick.md); `validate_state.py` reads it to know whether a Verifier report is required).
 
 ### 7. Approval and checkpoint (MANDATORY - exit gate, a single question)
 
@@ -341,4 +343,4 @@ Choose the option that keeps the tasks atomic and cohesive. The goal: no task pr
 
 ## Task verification standards
 
-Every task MUST follow the `Done when` + `Tests` + `Gate` fields defined in the **Task Breakdown** template above. Each `Done when` item must be specific, testable (binary pass/fail) and reference the gate check command from the `Gate Check Commands` section. Include the expected test count to prevent silent deletions.
+Every task MUST follow the `Done when` + `Tests` + `Gate` fields defined in the **Task Breakdown** template above. Each `Done when` item must be specific, testable (binary pass/fail) and reference the gate check command from the `Gate Check Commands` section. A task whose tests prove new or changed behavior carries the `Red seen` box before the gate box (a refactoring task, which has no red, does not). Include the expected test count to prevent silent deletions.

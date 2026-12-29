@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """
-run_gate.py - runs the gate (Check / Quick / Full / Build / Sensor) of a feature and records the result.
+run_gate.py - runs the gate (Check / Quick / Full / Build / Sensor / Red) of a feature and records the result.
 
 The tasks.md of every feature has the table `## Gate Check Commands` (Gate Level |
 When to Use | Command). This script reads the command of the requested level, runs it
@@ -76,17 +76,33 @@ What avoids rework (none of this changes what the gate checks):
   - Sensor level (Verifier mutations): runs the Sensor row with `{tests}` = --tests; the exit code
     is the command's (≠ 0 = the tests caught the mutation) and `result=n/d` - it is not a gate verdict.
 
+Test first (red -> green). The Red level is the proof that the tests of a task were written and seen failing
+BEFORE the implementation:
+  - `--level red --task T3 --tests "<new test files>"` runs the Red row of the table - or, without one, the Sensor
+    row - with `{tests}` = --tests. The verdict is INVERTED: the command failing is `result=PASS` (exit 0 of the
+    script); the command passing is `result=FAIL` (the tests pass without the implementation: they prove nothing).
+    The record carries `red`: "tests" (the runner counted failing tests) or "error" (it failed without a failing
+    test in the count - compilation or collection; it only counts when the missing symbol is one the task creates).
+    No cache, no count rule, no name rule.
+  - A tasks.md whose header says `**Cycle**: tdd` (`**Ciclo**: tdd`) makes the green gate demand it: quick, full or
+    build with `--task T3`, on a task whose `Tests` is not `none`, fails before running when the gate-log has no
+    Red PASS for T3. `--no-red "<reason>"` records why the task has no red (a refactoring that changes no
+    behavior, a test for behavior that already existed) and lets the gate run. A tasks.md without the header is
+    older than the cycle: nothing is demanded.
+
 Usage:
-  python3 <jarvis-root>/scripts/run_gate.py <ID_Task> --level check|quick|full|build|sensor [--task T3]
+  python3 <jarvis-root>/scripts/run_gate.py <ID_Task> --level check|quick|full|build|sensor|red [--task T3]
                                           [--stage execute|verifier|validation] [--tests "<files>"]
-                                          [--allow-decrease "<reason>"] [--base-ref REF] [--timeout S]
+                                          [--allow-decrease "<reason>"] [--no-red "<reason>"] [--base-ref REF] [--timeout S]
                                           [--no-cache] [--no-eol] [--dry-run]
                                           [--company <id>] [--root <repo>] [--project NAME] [--base DIR]
 
   --level           Level of the Gate Check Commands table.
   --task            Task (e.g. T3) this gate refers to; it only goes to the record.
   --stage           Stage that ran the gate (default: execute with --task, verifier on sensor); it only goes to the record.
-  --tests           Test files/filter that cover the mutation (sensor level; becomes `{tests}`).
+  --tests           Test files/filter that cover the mutation (sensor level) or the new tests of the task
+                    (red level); becomes `{tests}`.
+  --no-red          Reason why the task has no red run (refactoring, behavior that already existed); recorded.
   --allow-decrease  Reason why, in this run, the test count may drop, the skipped tests may rise or a test of
                     the base may be gone or skipped.
   --base-ref        Ref the test names are compared with (default: the default branch of the remote).
@@ -99,6 +115,8 @@ Exit codes: 0 gate passed, 1 command exited with an error (timeout = exit 124 in
             test count dropped, skipped tests rose or a test of the base is gone or skipped, 2 usage
             error (tasks.md/table/level missing, base not configured, --base-ref that is not a ref).
             On the sensor level: the exit code of the command itself.
+            On the red level: 0 when the tests failed (red seen), 1 when they passed or the command timed out.
+            A green gate of a task with tests and no red recorded (tasks.md with `Cycle: tdd`): 1, nothing runs.
 """
 
 import argparse
@@ -115,20 +133,23 @@ import time
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import check_eol  # noqa: E402
 import jarvis_paths as jp  # noqa: E402
-from validate_tasks import resolve_tasks, section_slice  # noqa: E402 (pure functions only)
+from validate_tasks import header_field, parse_tasks, resolve_tasks, section_slice  # noqa: E402 (pure functions only)
 
 # Force UTF-8 output (the Windows console defaults to cp1252 and corrupts accented characters).
 for _stream in (sys.stdout, sys.stderr):
     if hasattr(_stream, "reconfigure"):
         _stream.reconfigure(encoding="utf-8", errors="replace")
 
-LEVELS = ("check", "quick", "full", "build", "sensor")
+LEVELS = ("check", "quick", "full", "build", "sensor", "red")
 STAGES = ("execute", "verifier", "validation")
-DEFAULT_TIMEOUT = {"check": 900, "quick": 900, "full": 1800, "build": 2700, "sensor": 900}  # seconds
+DEFAULT_TIMEOUT = {"check": 900, "quick": 900, "full": 1800, "build": 2700, "sensor": 900, "red": 900}  # seconds
 ENV_TIMEOUT = "JARVIS_GATE_TIMEOUT"
 TIMEOUT_EXIT = 124
 PARALLEL_SEP = " +++ "
-UNCOUNTED_LEVELS = ("check", "sensor")  # no test count, skipped or name rule
+UNCOUNTED_LEVELS = ("check", "sensor", "red")  # no test count, skipped or name rule
+TESTS_ARG_LEVELS = ("sensor", "red")  # the command takes {tests} from --tests; never cached
+RED_DEMANDED_LEVELS = ("quick", "full", "build")  # green gates of a task: they demand its red (Cycle: tdd)
+CYCLE_LABELS = ("Cycle", "Ciclo")
 MAX_NAMES_SHOWN = 20  # test names listed in the output (the record keeps all of them)
 PLACEHOLDER_RE = re.compile(r"\{(changed|changed_dirs|affected_tests|affected_test_dirs)(?::([\w.,]+))?\}")
 AFFECTED_RE = re.compile(r"\{affected_test")
@@ -215,15 +236,44 @@ def gate_command(tasks_path, level):
         raise ValueError(f"section '## Gate Check Commands' missing in {tasks_path}")
     level = level.lower()
     command = table.get(level, "")
+    if not command and level == "red":
+        command = table.get("sensor", "")  # the runner only on {tests}: the same command the sensor uses
     if not command and level == "check" and table.get("build"):
         level, command = "build", table["build"]
     if not command:
-        hint = " - add the Sensor row (command with {tests}) or run the runner directly on the test" if level == "sensor" else ""
+        hint = " - add the Sensor row (command with {tests}) or run the runner directly on the test" if level in TESTS_ARG_LEVELS else ""
         raise ValueError(f"Gate Check Commands has no row for level {level.capitalize()} in {tasks_path} "
                          f"(levels found: {', '.join(sorted(table)) or 'none'}){hint}")
     if command.strip().startswith("[") and command.strip().endswith("]"):
         raise ValueError(f"Gate Check Commands: level {level.capitalize()} is still a placeholder ({command}) - fill in the tasks.md")
     return command, level
+
+
+def tdd_cycle(lines):
+    """True when the tasks.md header declares the red -> green cycle ('**Cycle**: tdd' / '**Ciclo**: tdd')."""
+    for label in CYCLE_LABELS:
+        value = header_field(lines, label)
+        if value is not None:
+            return value.strip().strip("*`").lower().startswith("tdd")
+    return False
+
+
+def task_has_tests(lines, task):
+    """Does the task's `Tests` field ask for tests? None when the task is not in the tasks.md."""
+    t = parse_tasks(lines).get((task or "").upper())
+    if t is None:
+        return None
+    tests = (t.get("tests") or "").strip().strip("*`[").lower()
+    return bool(tests) and not tests.startswith(("none", "nenhum", "n/a"))
+
+
+def red_seen(records, task):
+    """Record of a Red run of the task whose tests failed (result PASS). None when there is none."""
+    task = (task or "").upper()
+    for r in reversed(records):
+        if r.get("level") == "red" and str(r.get("task") or "").upper() == task and r.get("result") == "PASS":
+            return r
+    return None
 
 
 # --------------------------------------------------------------------------- git: tree and changed files
@@ -554,7 +604,7 @@ def _fmt(n):
 def cached_pass(records, level, command, tree):
     """Record of a gate that ALREADY passed on this same tree and covers the request: the same level with the same
     command, or a Build (build + lint + full suite) for the levels below it. None when there is none."""
-    if not tree or level == "sensor":
+    if not tree or level in TESTS_ARG_LEVELS:
         return None
     for r in reversed(records):
         if r.get("tree") != tree or r.get("exit") != 0 or r.get("result") != "PASS" or r.get("cached"):
@@ -656,12 +706,14 @@ def _final(level, code, tests, result, log_path, extra=""):
 
 
 def main(argv=None):
-    p = argparse.ArgumentParser(prog="run_gate.py", description="Runs the gate (Check/Quick/Full/Build/Sensor) of a feature and records the result in gate-log.jsonl.")
+    p = argparse.ArgumentParser(prog="run_gate.py", description="Runs the gate (Check/Quick/Full/Build/Sensor/Red) of a feature and records the result in gate-log.jsonl.")
     p.add_argument("target", help="task ID (Plan/<ID_Task>/tasks.md) or path to the tasks.md / feature directory")
     p.add_argument("--level", required=True, type=str.lower, choices=LEVELS, help="level of the Gate Check Commands table")
     p.add_argument("--task", default=None, help="task the gate refers to (e.g. T3); it only goes to the record")
     p.add_argument("--stage", default=None, type=str.lower, choices=STAGES, help="stage that ran the gate; it only goes to the record")
-    p.add_argument("--tests", default=None, metavar="FILES", help="test files/filter of the mutation (sensor level; becomes {tests})")
+    p.add_argument("--tests", default=None, metavar="FILES", help="test files/filter of the mutation (sensor level) or the new tests of the task (red level); becomes {tests}")
+    p.add_argument("--no-red", default=None, metavar="REASON",
+                   help="reason why the task has no red run (refactoring, behavior that already existed); it lets the green gate run")
     p.add_argument("--allow-decrease", default=None, metavar="REASON",
                    help="reason why the test count may drop, the skipped tests may rise or a test of the base may be gone or skipped in this run")
     p.add_argument("--base-ref", default=None, metavar="REF", help="ref the test names are compared with (default: the remote's default branch)")
@@ -691,12 +743,28 @@ def main(argv=None):
     if level != args.level:
         print(f"run_gate: tasks.md has no {args.level.capitalize()} row - using level {level}")
     sensor = level == "sensor"
-    if sensor:
+    red = level == "red"
+    if sensor or red:
         if "{tests}" in template and not args.tests:
-            print('run_gate: the sensor level needs --tests "<files or filter>" (the command uses {tests})', file=sys.stderr)
+            print(f'run_gate: the {level} level needs --tests "<files or filter>" (the command uses {{tests}})', file=sys.stderr)
             return 2
         template = template.replace("{tests}", args.tests or "")
     stage = args.stage or ("verifier" if sensor else "execute" if args.task else None)
+
+    # Test first: the green gate of a task with tests demands the red run recorded before it (tasks.md with Cycle: tdd).
+    no_red = None
+    if args.task and level in RED_DEMANDED_LEVELS and not args.dry_run:
+        with open(tasks_path, "r", encoding="utf-8") as f:
+            task_lines = f.read().splitlines()
+        if tdd_cycle(task_lines) and task_has_tests(task_lines, args.task) and not red_seen(read_log(log_path), args.task):
+            if not args.no_red:
+                print(f"  ERROR {args.task.upper()} has tests and no red run recorded - the tests come first and are seen failing "
+                      f'before the implementation: run_gate.py {feature} --level red --task {args.task.upper()} --tests "<new test files>". '
+                      'A task that cannot have a red (refactoring, behavior that already existed): --no-red "<reason>"')
+                _final(level, None, _result("n/d"), "FAIL", log_path, " (no red)")
+                return 1
+            no_red = args.no_red
+            print(f"  WARN  {args.task.upper()} runs without a red - allowed: {no_red}")
 
     root = os.path.abspath(args.root)
     none = _result("n/d")
@@ -746,6 +814,7 @@ def main(argv=None):
         "scoped": scoped or None,
         "eol_fixed": len(eol_fixed) or None,
         "allow_decrease": args.allow_decrease or None,
+        "no_red": no_red,
         "base_ref": args.base_ref or None,
     }
 
@@ -797,6 +866,29 @@ def main(argv=None):
     else:
         print(f"  tests: total {tests['total']}, passed {_fmt(tests['passed'])}, failed {_fmt(tests['failed'])}, "
               f"skipped {_fmt(tests['skipped'])} (runner {tests['runner']})")
+
+    if red:
+        seen = code != 0 and not timed_out
+        kind = ("tests" if tests["failed"] else "error") if seen else None
+        result = "PASS" if seen else "FAIL"
+        append_log(log_path, dict(base, exit=int(code), tests_total=tests["total"], tests_passed=tests["passed"],
+                                  tests_failed=tests["failed"], tests_skipped=tests["skipped"], runner=tests["runner"],
+                                  duration_s=round(duration, 3), result=result, red=kind, timeout=True if timed_out else None))
+        if timed_out:
+            print(f"  ERROR the red run exceeded the limit of {timeout:.0f}s and was interrupted - a hung command is not a red")
+        elif not seen:
+            print("  ERROR the new tests pass without the implementation - they do not prove the task: strengthen them, or, when the "
+                  'behavior already existed, record it on the task\'s gate with --no-red "<reason>"')
+        elif kind == "tests":
+            print(f"  red: {tests['failed']} test(s) failed before the implementation - it counts when each failure is an assertion "
+                  "or a symbol the task creates (a syntax, import or fixture error is not a red)")
+            if tests["passed"]:
+                print(f"  WARN  {tests['passed']} test(s) already pass before the implementation - shallow, or behavior that already existed?")
+        else:
+            print("  red: the command failed without a failing test in the count (compilation or collection?) - it counts only "
+                  "when what is missing is a symbol the task creates; a syntax, import or fixture error is not a red")
+        _final(level, code, tests, result, log_path)
+        return 0 if seen else 1
 
     counted = not scoped and level not in UNCOUNTED_LEVELS
     previous = previous_max(records, level) if counted else None

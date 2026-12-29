@@ -32,7 +32,7 @@ You are the Verifier: the independent quality gate of the feature. You run once,
 
 Follow `<skill-dir>/references/validate.md` completely. In short:
 
-1. **Completed tasks** - checkboxes of `tasks.md` and the `**Hash**` of each task pointing to a commit of the range; the `**Spec deviation**` of the tasks becomes a SPEC_DEVIATION signal in the report.
+1. **Completed tasks** - checkboxes of `tasks.md` and the `**Hash**` of each task pointing to a commit of the range; the `**Spec deviation**` of the tasks becomes a SPEC_DEVIATION signal in the report; every `no_red` reason of the gate-log is read (valid only for a refactoring without behavior change or a test for behavior that already existed - otherwise a ranked gap, and the sensor targets that task first).
 2. **Coverage anchored in the spec, evidence-or-zero** - each acceptance criterion and edge case traced down to `file:line` + an assertion that targets the **result defined in the spec**; no citation = NOT covered; spec without a precise result = precision gap; payload fields checked by value, not by call.
 3. **Edge cases and Constitution in the diff.**
 4. **Build gate** via `python3 <jarvis-root>/scripts/run_gate.py <ID_Task> --level build --stage verifier` (it records the gate-log and the test count, and fails a test of the base of the branch that is gone or skipped), **without a pipe** (`| tail` replaces the exit code with that of `tail`); the verdict is the `result=PASS|FAIL` of the last line. It is the only execution of the whole suite in the flow; a `(cache)` in the output means that this same code has already passed the Build and counts as the gate.

@@ -38,6 +38,9 @@ What it checks (heuristic markdown inspection, not a full parser):
            tests_skipped rose against the lowest previous one ('skipped tests rose (M → N)'), or it
            lists tests of the base of the branch that are gone or skipped (tests_gone /
            tests_skipped_new) without allow_decrease
+  ERROR  - tasks.md with '**Cycle**: tdd' and a task whose `Tests` is not `none` without a red run in
+           gate-log.jsonl (level red, result PASS: the tests failed before the implementation) and
+           without a gate recorded with --no-red "<reason>"
   ERROR  - dirty repository tree (git status --porcelain not empty): sensor mutation not
            reverted or artifact written inside the repository (--allow-dirty -> WARN)
   ERROR  - nothing was checked (Plan/ directory empty or missing)
@@ -47,6 +50,8 @@ What it checks (heuristic markdown inspection, not a full parser):
   WARN   - diff range not resolved: task <-> commit cross-check skipped
   WARN   - gate-log.jsonl missing/empty (gates not recorded by run_gate.py), with an
            unreadable line, or with the last record of a level other than 'build'
+  WARN   - tasks.md without '**Cycle**: tdd' in the header (older than the red -> green cycle): the red
+           run of each task is not required
   WARN   - validation.md has a signal (⚠️, 'Spec precision gap', SPEC_DEVIATION, 'Survived',
            ❌, GAP) but <artifacts>/lessons.json does not exist or has no lesson whose
            `features` field mentions the feature (run lessons.py add)
@@ -122,6 +127,7 @@ PLACEHOLDER_VALUE_RE = re.compile(r"^\[.*\]$")
 # Signal in validation.md that requires a recorded lesson (references/lessons.md).
 LESSON_SIGNAL_RE = re.compile(r"⚠|Lacuna de precisão|Spec[ -]precision gap|SPEC_DEVIATION|Sobreviveu|Survived|❌|\bGAP\b")
 GATE_LOG_FILE = "gate-log.jsonl"   # written by run_gate.py in Plan/<ID_Task>/
+NOT_A_GATE = ("sensor", "red")     # runs recorded in the gate-log whose command is expected to fail
 LESSONS_FILE = "lessons.json"      # written by lessons.py in <artifacts>/ (parent of Plan/)
 # Structural names cited in the messages, in both forms (English / Portuguese).
 VERDICT_NAME = al.both("Veredito", "validation")
@@ -353,9 +359,11 @@ def _check_gate_log(fdir, errors, warnings, name, profile="full"):
             bad += 1
     if bad:
         warnings.append(f"{name}: {GATE_LOG_FILE} has {bad} unreadable line(s) (invalid JSON) - ignored")
-    # The runs of the mutation sensor also go to the log (level=sensor), but they are not gates: there the
-    # command is expected to FAIL. The closing looks at the last real gate.
-    records = [r for r in records if r.get("level") != "sensor"]
+    _check_red(fdir, records, errors, warnings, name)
+    # The runs of the mutation sensor and the red runs (tests seen failing before the implementation) also go to the
+    # log (level=sensor / level=red), but they are not gates: there the command is expected to FAIL. The closing
+    # looks at the last real gate.
+    records = [r for r in records if r.get("level") not in NOT_A_GATE]
     if not records:
         warnings.append(f"{name}: {GATE_LOG_FILE} empty - gates not recorded by run_gate.py")
         return
@@ -408,6 +416,39 @@ def _check_gate_log(fdir, errors, warnings, name, profile="full"):
         errors.append(
             f"{name}: {len(lost)} test(s) that existed at the base of the branch are gone or skipped in the '{level}' "
             f"gate ({shown}) - restore them (or run run_gate.py --allow-decrease \"<reason>\" if the task asks for the change)"
+        )
+
+
+def _check_red(fdir, records, errors, warnings, name):
+    """Test first: with '**Cycle**: tdd' in the tasks.md header, every task whose `Tests` is not `none` has a red run
+    recorded (run_gate.py --level red, tests failing before the implementation) or a gate with --no-red "<reason>"."""
+    tasks = jp.latest(fdir, "tasks.md")
+    if not os.path.exists(tasks):
+        return
+    lines = al.canon(_read(tasks), "tasks", values=False).splitlines()
+    cycle = (validate_tasks.header_field(lines, "Ciclo") or "").strip().strip("*`").lower()
+    if not cycle.startswith("tdd"):
+        warnings.append(f"{name}: tasks.md without '**Cycle**: tdd' in the header (older than the red -> green cycle) - "
+                        "the red run of each task is not required")
+        return
+    with_red, waived = set(), set()
+    for r in records:
+        task = str(r.get("task") or "").upper()
+        if r.get("level") == "red" and r.get("result") == "PASS":
+            with_red.add(task)
+        elif r.get("no_red"):
+            waived.add(task)
+    parsed = validate_tasks.parse_tasks(lines)
+    missing = []
+    for tid in sorted(parsed, key=_tnum):
+        tests = (parsed[tid].get("tests") or "").strip().strip("*`[").lower()
+        if tests and not tests.startswith(("none", "nenhum", "n/a")) and tid not in with_red and tid not in waived:
+            missing.append(tid)
+    if missing:
+        errors.append(
+            f"{name}: {len(missing)} task(s) with tests and no red run in {GATE_LOG_FILE} ({', '.join(missing)}) - the tests "
+            "come first and are seen failing before the implementation (run_gate.py --level red --task T[N] --tests "
+            "\"<files>\"); a task that cannot have a red records the reason on its gate (--no-red \"<reason>\")"
         )
 
 

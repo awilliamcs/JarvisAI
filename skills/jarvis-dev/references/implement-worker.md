@@ -23,16 +23,26 @@ Approach: [1 sentence]
 Success: [how to verify]
 ```
 
-### 2. Tests first (derived from the spec, never from the implementation)
+### 2. Tests first, seen failing (derived from the spec, never from the implementation)
 
 - Write the tests from the task's "Done when" criteria and from the ACs in the spec excerpt. Each criterion → at least one assertion whose value matches the **outcome defined by the spec**.
 - Spec without a precise outcome → record a **spec-precision gap** (`Lacuna de precisão da spec`) in the summary; do not write a vague assertion.
 - NEVER weaken, delete, skip or disable tests. Genuinely wrong test = stop and report.
 - Task without tests (`Tests: none`) → skip to step 3.
+- **Red, before touching any implementation file:**
 
-### 3. Implement
+  ```
+  python3 <jarvis-root>/scripts/run_gate.py <ID_Task> --level red --task T[N] --tests "<test files or filter>" --company <id> --root <repositório>
+  ```
 
-Minimal code to satisfy the criteria. Only the `Where` files. No "while I'm here". Out-of-scope improvements → note them for the "Deferred ideas" field of the summary. Only essential comments, without citing the card, the task or the spec ([coding-principles.md](coding-principles.md) › Comments in the code). Unavoidable deviation from the spec/plan → nothing in the code or in the commit: record it in the `SPEC_DEVIATION` field of the summary (the orchestrator writes `**Spec deviation**` - `**Desvio da spec**` in a Portuguese `tasks.md` - in the task).
+  It runs the runner only on the new tests (the `Sensor` row; a `Red` row wins) with the verdict inverted: `result=PASS` = the tests failed, recorded as `level: red`. Without that record the gate of step 4 does not run for a task with tests.
+  - `result=PASS`: the red counts when each failure is an assertion on the spec's outcome or a symbol this task creates (in a compiled language, the compilation error that names it - no stub just to get an assertion failure). Syntax, import or fixture error = not a red: fix the test and run again.
+  - `result=FAIL` or `WARN N test(s) already pass`: the test passes without the implementation. Shallow assertion → strengthen it and run the red again; behavior that already exists → note it in the `Red` field of the summary.
+  - No red possible (a refactoring that changes no behavior; a test added for behavior that already exists): skip it and pass `--no-red "<reason>"` to the gate of step 4, and report it in the `Red` field of the summary. Never to get around a test that does not fail.
+
+### 3. Implement (towards the green)
+
+Minimal code to make the tests of step 2 pass and satisfy the criteria. Only the `Where` files. No "while I'm here". Out-of-scope improvements → note them for the "Deferred ideas" field of the summary. Only essential comments, without citing the card, the task or the spec ([coding-principles.md](coding-principles.md) › Comments in the code). Unavoidable deviation from the spec/plan → nothing in the code or in the commit: record it in the `SPEC_DEVIATION` field of the summary (the orchestrator writes `**Spec deviation**` - `**Desvio da spec**` in a Portuguese `tasks.md` - in the task).
 
 ### 4. Gate (deterministic)
 
@@ -54,6 +64,8 @@ Do the four checks; report only the result and the exceptions (the Verifier writ
 - **Check B (not shallow):** no tautologies, no "did not throw an error" as the only assertion, no mock count in place of state. Payload fields verified by value.
 - **Check C (necessary):** every test maps back to an AC/edge case/Done-when. Test without an owner = remove it.
 - **Check D (guidelines):** the project's testing conventions (Test Coverage Matrix, Constitution) followed.
+
+**Refactor (with the tests green):** clean what the minimal implementation left (duplication, unclear name, needless branch) - only the `Where` files, never the tests, no change of behavior - and run the gate again; nothing to clean = proceed.
 
 Format of the record in your task log: `Adequacy: A [n/n criteria with evidence] · B ok · C ok · D [file | strong patterns]` + one line per ❌/⚠️ (criterion, reason). Some check failed → fix it, run the gate again, redo this review.
 
@@ -82,6 +94,7 @@ Failure at any step = stop the batch and report (format in [phase-batch-worker.m
 ## Inviolable rules (summary)
 
 - Tests derive from the spec; the implementation adapts to them.
+- Red before green: the tests are seen failing (`run_gate.py --level red`) before the first line of implementation.
 - The test runner decides, not self-assessment.
 - Blast radius: no `git push`, deploy, remote migration - only local commits.
 - Never create subagents; never work around a blocker outside the task's scope.

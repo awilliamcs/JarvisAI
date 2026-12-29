@@ -189,7 +189,7 @@ Mapping of the gate to the STATUS: APPROVE → OK; APPROVE WITH MITIGATIONS → 
 
 ## Conventions for jarvis-dev tasks
 
-*Section injected into the jarvis-dev worker when a task defines `Agent: security-specialist`. Only what changes the way code and tests are written; the per-task cycle (spec tests, gate, code review, atomic commit) is the skill's and wins in case of conflict.*
+*Section injected into the jarvis-dev worker when a task defines `Agent: security-specialist`. Only what changes the way code and tests are written; the per-task cycle (spec tests written first and seen failing, gate, atomic commit) is the skill's and wins in case of conflict.*
 
 **Find out before coding:**
 - The stack detected in `.claude/memory/architecture.md` and in the manifests (`package.json`, `go.mod`, `*.csproj`, `pyproject.toml`): the applied verification depends on it.

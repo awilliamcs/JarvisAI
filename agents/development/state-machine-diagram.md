@@ -184,7 +184,7 @@ Only your last message reaches whoever triggered you; it must be self-sufficient
 
 ## Conventions for jarvis-dev tasks
 
-*Section injected into the jarvis-dev worker when a task defines `Agent: <name>`. Only what changes the way code and tests are written; the per-task cycle (spec tests, gate, code review, atomic commit) is the skill's and wins in case of conflict.*
+*Section injected into the jarvis-dev worker when a task defines `Agent: <name>`. Only what changes the way code and tests are written; the per-task cycle (spec tests written first and seen failing, gate, atomic commit) is the skill's and wins in case of conflict.*
 
 **Discover before generating:**
 - Grep for `status`, `state` and `enum` in the code, migrations, `ARCHITECTURE.md`/`README.md` to discover the real states; infer what is missing and record the assumptions.

@@ -1806,6 +1806,45 @@ class GateLogTest(unittest.TestCase):
             self.assertIn(text, line)
         self.assertEqual(stats.gate_log_line({"runs": 1, "time_s": 3.0, "by_stage": []}), "- Gates: 1 execução(ões), " + stats.fmt_dur(3.0))
 
+    def test_red_and_green_of_each_task(self):
+        self.log([
+            {"level": "red", "exit": 1, "result": "PASS", "task": "T1", "red": "tests", "tests_failed": 3},
+            {"level": "quick", "exit": 0, "result": "PASS", "task": "T1"},
+            {"level": "red", "exit": 2, "result": "PASS", "task": "t2", "red": "error"},
+            {"level": "quick", "exit": 1, "result": "FAIL", "task": "T2"},
+            {"level": "red", "exit": 0, "result": "FAIL", "task": "T3"},
+            {"level": "full", "exit": 0, "result": "PASS", "task": "T4", "no_red": "refactoring"},
+            {"level": "quick", "exit": 0, "task": "T5"},                       # older record, no result
+            {"level": "check", "exit": 0, "result": "PASS", "task": "T6"},     # the check is not a green of tests
+            {"level": "build", "exit": 0, "result": "PASS"},                   # no task
+        ])
+        d = stats.task_tdd(self.tmp, "NN-1")
+        self.assertEqual({k: v["state"] for k, v in d.items()},
+                         {"T1": "red_green", "T2": "red", "T3": "red_not_seen", "T4": "no_red", "T5": "green_only"})
+        self.assertEqual((d["T1"]["red_runs"], d["T1"]["red_failed"], d["T1"]["green"]), (1, 3, "quick"))
+        self.assertEqual((d["T2"]["red_kind"], d["T4"]["reason"], d["T4"]["green"]), ("error", "refactoring", "full"))
+        self.assertEqual(stats.task_tdd(self.tmp, "NN-2"), {})
+        self.assertTrue(stats.TESTS_NONE_RE.search("**What**: x\n**Tests**: none\n**Gate**: check"))
+        self.assertFalse(stats.TESTS_NONE_RE.search("**Tests**: unit"))
+
+    def test_red_runs_are_not_gates_and_the_tasks_without_a_red_are_listed(self):
+        self.log([
+            {"ts": "t1", "level": "red", "exit": 1, "result": "PASS", "duration_s": 2.0, "task": "T1", "stage": "execute", "red": "tests"},
+            {"ts": "t2", "level": "quick", "exit": 0, "result": "PASS", "duration_s": 10.0, "task": "T1", "stage": "execute"},
+            {"ts": "t3", "level": "red", "exit": 0, "result": "FAIL", "duration_s": 1.0, "task": "T2", "stage": "execute"},   # the tests passed
+            {"ts": "t4", "level": "red", "exit": 1, "result": "PASS", "duration_s": 1.0, "task": "T2", "stage": "execute", "red": "error"},
+            {"ts": "t5", "level": "quick", "exit": 0, "result": "PASS", "duration_s": 5.0, "task": "T3", "stage": "execute", "no_red": "refactoring"},
+        ])
+        g = stats.gate_log_summary(self.tmp, "NN-1")
+        self.assertEqual((g["runs"], g["time_s"], g["failed"]), (2, 15.0, 0))             # a red with exit 1 is not a failed gate
+        self.assertEqual((g["red_runs"], g["red_time_s"], g["red_tasks"], g["red_not_seen"]), (3, 4.0, 2, 1))
+        self.assertEqual(g["no_red"], [{"task": "T3", "reason": "refactoring"}])
+        self.assertEqual([(s["stage"], s["runs"], s["failed"]) for s in g["by_stage"]], [("execute", 5, 1)])
+        line = stats.gate_log_line(g)
+        for text in ("red: 3 execução(ões)", "2 tarefa(s) com os testes vistos falhando", "sem red: T3 (refactoring)"):
+            self.assertIn(text, line)
+        self.assertIn("without a red: T3 (refactoring)", stats.gate_log_line(g, "en"))
+
 
 # --------------------------------------------------------------------------- modo multi-sistema
 

@@ -485,7 +485,7 @@ Summary of each agent in the project: what it does, when to use it, what it deli
 ### phase-batch-worker
 
 - **Internal to `jarvis-dev`** - it is not called by the `jarvis` router.
-- **Does:** runs, in order, all the tasks of a batch of whole phases of a `tasks.md` (implement → gate → atomic commit per task) and returns a compact summary to the orchestrator. Stops at the first failure. Never creates subagents.
+- **Does:** runs, in order, all the tasks of a batch of whole phases of a `tasks.md` (tests first, seen failing → implement → gate → refactor → atomic commit per task) and returns a compact summary to the orchestrator. Stops at the first failure. Never creates subagents.
 - **Dispatched when:** the feature has more than ~8 tasks and the user accepted the offer of subagents. See [delegation.md](../skills/jarvis-dev/references/delegation.md).
 
 ### code-reviewer-precommit

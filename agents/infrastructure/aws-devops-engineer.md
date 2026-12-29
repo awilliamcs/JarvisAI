@@ -107,7 +107,7 @@ Handoff suggestions: (agent - reason | "none")
 
 ## Conventions for jarvis-dev tasks
 
-*Section injected into the jarvis-dev worker when a task defines `Agent: aws-devops-engineer`. Only what changes the way code and tests are written; the per-task cycle (spec tests, gate, code review, atomic commit) is the skill's and wins in case of conflict.*
+*Section injected into the jarvis-dev worker when a task defines `Agent: aws-devops-engineer`. Only what changes the way code and tests are written; the per-task cycle (spec tests written first and seen failing, gate, atomic commit) is the skill's and wins in case of conflict.*
 
 **Discover before coding:**
 - Existing IaC layout and modules (Terraform / CloudFormation / CDK), remote state backend with locking (S3 + DynamoDB) and versioning of the shared modules.

@@ -26,6 +26,7 @@ Implement these tasks with the `jarvis-dev` skill: **activate it by name and fol
 **Language**: en (the company's `language`, or the language requested by the user)
 **Company**: [id of the company chosen in the first step of the flow | none]
 **Profile**: full | quick (quick = compact flow run by the `jarvis` skill, `references/quick.md`: no Verifier, no Entrega; the gates read it)
+**Cycle**: tdd (test first: the tests of each task are written and seen failing - `run_gate.py --level red` - before the implementation; the gates read it and require the red run of every task with tests)
 **Security**: none | <surfaces: auth, secrets, pii, upload, payments> (the sensitive surface decided in the Specify - `jev_decide.py spec` or your sweep - and confirmed in the Plan; with any surface, the `security-specialist` is consulted)
 **Execution**: inline | batches (N workers, ~7 tasks each) - decided at approval
 
@@ -123,6 +124,7 @@ T8 → T9
 
 - [ ] Implements the interface from T1
 - [ ] Handles the error cases from the plan
+- [ ] Red seen: the new tests fail before the implementation (`run_gate.py --level red`)
 - [ ] Gate check passes: `[quick gate command from the Gate Check Commands above]`
 - [ ] Test count: [N] tests pass (no silent deletions)
 
@@ -150,6 +152,7 @@ T8 → T9
 - [ ] Component renders correctly
 - [ ] Handles the props from the interface
 - [ ] Follows the existing component patterns
+- [ ] Red seen: the new tests fail before the implementation (`run_gate.py --level red`)
 - [ ] Gate check passes: `[quick gate command from the Gate Check Commands above]`
 - [ ] Test count: [N] tests pass (no silent deletions)
 
@@ -175,6 +178,7 @@ T8 → T9
 **Done when**:
 
 - [ ] The feature works according to the acceptance criteria
+- [ ] Red seen: the new tests fail before the implementation (`run_gate.py --level red`)
 - [ ] Gate check passes: `[full gate command from the Gate Check Commands above]`
 - [ ] Test count: [N] tests pass (no silent deletions)
 

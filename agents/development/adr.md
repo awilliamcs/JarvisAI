@@ -89,7 +89,7 @@ Only your last message reaches whoever triggered you; it has to be self-sufficie
 
 ## Conventions for jarvis-dev tasks
 
-*Section injected into the jarvis-dev worker when a task defines `Agent: <name>`. Only what changes the way code and tests are written; the per-task cycle (spec tests, gate, code review, atomic commit) is the skill's and wins in case of conflict.*
+*Section injected into the jarvis-dev worker when a task defines `Agent: <name>`. Only what changes the way code and tests are written; the per-task cycle (spec tests written first and seen failing, gate, atomic commit) is the skill's and wins in case of conflict.*
 
 **Find out before generating:**
 - List `docs/adr/` and take the highest `NNNN`; the new one is `NNNN+1` with 4 digits (start at `0001` and create the folder if it does not exist).

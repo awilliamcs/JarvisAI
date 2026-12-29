@@ -280,7 +280,8 @@ class TestValidateStateEnglish(unittest.TestCase):
 class TestValidateStateEnglishGit(tv.GitEnv):
     """English report against a real repository: evidence content, diff range ending at HEAD, task <-> commit."""
 
-    def git_feature(self, validation=VALIDATION_EN, tasks="### T1: x\n\n**Hash**: {T1}\n\n- [x] ok\n"):
+    def git_feature(self, validation=VALIDATION_EN, tasks="**Cycle**: tdd\n\n### T1: x\n\n**Tests**: unit\n**Hash**: {T1}\n\n- [x] ok\n",
+                    red=True):
         repo = tv.git_repo(self.tmp.name)
         init = tv.git(repo, "rev-parse", "HEAD")
         tv.write(os.path.join(repo, "tests", "test_a.py"), tv.TEST_FILE_OK)
@@ -289,7 +290,8 @@ class TestValidateStateEnglishGit(tv.GitEnv):
         fdir = os.path.join(self.tmp.name, "art", "Plan", "NN-1")
         tv.write(os.path.join(fdir, "tasks.md"), tasks.replace("{T1}", sha[:7]))
         tv.write(os.path.join(fdir, "validation.md"), validation.replace("abc123..def456", f"{init}..HEAD"))
-        tv.write(os.path.join(fdir, "gate-log.jsonl"), tv.gate_rec(level="build", exit=0, tests_total=10))
+        seen = tv.gate_rec(level="red", exit=1, tests_total=2, task="T1", result="PASS", red="tests") if red else ""
+        tv.write(os.path.join(fdir, "gate-log.jsonl"), seen + tv.gate_rec(level="build", exit=0, tests_total=10))
         return repo, fdir
 
     def test_english_report_passes_with_git(self):
@@ -298,6 +300,34 @@ class TestValidateStateEnglishGit(tv.GitEnv):
         self.assertEqual(rc, 0, out)
         self.assertNotIn("ERROR", out)
         self.assertNotIn("WARN", out)
+
+    def test_task_with_tests_and_no_red_run_fails(self):
+        repo, fdir = self.git_feature(red=False)
+        rc, out = tv.run_capture(validate_state.main, [fdir, "--root", repo])
+        self.assertEqual(rc, 1, out)
+        self.assertIn("1 task(s) with tests and no red run in gate-log.jsonl (T1)", out)
+        log = os.path.join(fdir, "gate-log.jsonl")
+        # a red whose tests did not fail does not count; the reason given to the task's gate does
+        tv.write(log, tv.gate_rec(level="red", exit=0, task="T1", result="FAIL") + tv.gate_rec(level="build", exit=0))
+        self.assertEqual(tv.run_capture(validate_state.main, [fdir, "--root", repo])[0], 1)
+        tv.write(log, tv.gate_rec(level="quick", exit=0, task="T1", no_red="refactoring") + tv.gate_rec(level="build", exit=0))
+        rc, out = tv.run_capture(validate_state.main, [fdir, "--root", repo])
+        self.assertEqual(rc, 0, out)
+        # the red is not a gate: last in the log, it neither closes nor fails the feature
+        tv.write(log, tv.gate_rec(level="build", exit=0) + tv.gate_rec(level="red", exit=1, task="T1", result="PASS"))
+        rc, out = tv.run_capture(validate_state.main, [fdir, "--root", repo])
+        self.assertEqual((rc, "WARN" in out), (0, False), out)
+
+    def test_tasks_older_than_the_cycle_only_warn_and_tests_none_needs_no_red(self):
+        repo, fdir = self.git_feature(tasks="### T1: x\n\n**Tests**: unit\n**Hash**: {T1}\n\n- [x] ok\n", red=False)
+        rc, out = tv.run_capture(validate_state.main, [fdir, "--root", repo])
+        self.assertEqual(rc, 0, out)
+        self.assertIn("tasks.md without '**Cycle**: tdd'", out)
+        with open(os.path.join(fdir, "tasks.md"), encoding="utf-8") as f:
+            md = f.read()
+        tv.write(os.path.join(fdir, "tasks.md"), "**Ciclo**: tdd\n\n" + md.replace("**Tests**: unit", "**Tests**: none"))
+        rc, out = tv.run_capture(validate_state.main, [fdir, "--root", repo])
+        self.assertEqual((rc, "WARN" in out), (0, False), out)
 
     def test_task_without_hash_fails(self):
         repo, fdir = self.git_feature(tasks="### T1: x\n\n**Hash**: {T1}\n\n- [x] ok\n\n### T2: y\n\n- [x] ok\n")

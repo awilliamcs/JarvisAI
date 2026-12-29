@@ -1330,7 +1330,7 @@ def classify(command):
         elif script in ("validate_spec", "validate_plan", "validate_tasks", "validate_state", "validate_validation", "validate_resume"):
             pos = _positional(args)
             g["target"] = _id_from_token(pos) if pos else None
-        elif script == "run_gate":  # run_gate.py <ID_Task> --level check|quick|full|build|sensor: Execute gate
+        elif script == "run_gate":  # run_gate.py <ID_Task> --level check|quick|full|build|sensor|red: Execute gate
             pos = _positional(args)
             g["target"] = _id_from_token(pos) if pos else None
             g["level"] = (_opt(args, "--level") or "").strip("\"'").lower() or None
@@ -2053,12 +2053,10 @@ def task_list(project_dir, task, gate_tasks, committed, execute_status, profile=
 GATE_STAGE_LABEL = {"execute": "Execute", "verifier": "Verifier", "validation": "Validation", None: "no stage"}
 
 
-def gate_log_summary(project_dir, task):
-    """Summary of the feature's gate-log.jsonl (written by run_gate.py): how much time the gates took and where it came
-    from - per stage (`stage` of the record), with the ones the per-tree cache avoided, the timeouts, the runs of the
-    mutation sensor and the files with normalized line endings. None without a log."""
+def gate_log_records(project_dir, task):
+    """Records of the feature's gate-log.jsonl, in the order they were written ([] without a log)."""
     if not task or not project_dir:
-        return None
+        return []
     path = os.path.join(project_dir, jarvis_paths.PLAN, jarvis_paths._sanitize(task), "gate-log.jsonl")
     records = []
     try:
@@ -2071,7 +2069,49 @@ def gate_log_summary(project_dir, task):
                 if isinstance(rec, dict):
                     records.append(rec)
     except OSError:
-        return None
+        return []
+    return records
+
+
+TESTS_NONE_RE = re.compile(r"^\*{0,2}Tests\*{0,2}\s*:\s*[\[`*]*(?:none|nenhum|n/a)\b", re.IGNORECASE | re.MULTILINE)
+GREEN_LEVELS = ("quick", "full", "build")
+
+
+def task_tdd(project_dir, task):
+    """Test first, per task, from the gate-log: {T[N]: {"state", "red_runs", "red_kind", "red_failed", "green", "reason"}}.
+
+    state: `red_green` (the tests were seen failing and the task's gate passed afterwards), `red` (seen failing, no
+    green gate yet), `red_not_seen` (the red ran and the tests passed: it proved nothing), `no_red` (the gate ran
+    with --no-red; `reason`) and `green_only` (a green gate and no red at all - a tasks.md older than the cycle).
+    All the runs of the feature count, as in validate_state.py: a task resumed in a later run keeps its red."""
+    out = {}
+    for r in gate_log_records(project_dir, task):
+        tid = str(r.get("task") or "").upper()
+        if not re.match(r"^T\d+$", tid):
+            continue
+        t = out.setdefault(tid, {"red_runs": 0, "red_seen": False, "red_kind": None, "red_failed": None, "green": None, "reason": None})
+        if r.get("level") == "red":
+            t["red_runs"] += 1
+            if r.get("result") == "PASS":
+                t.update(red_seen=True, red_kind=r.get("red"), red_failed=r.get("tests_failed"))
+        elif r.get("level") in GREEN_LEVELS:
+            if r.get("no_red"):
+                t["reason"] = str(r["no_red"])
+            if r.get("result") == "PASS" or (r.get("result") is None and r.get("exit") == 0):
+                t["green"] = r.get("level")
+    for t in out.values():
+        seen = t.pop("red_seen")
+        t["state"] = (("red_green" if t["green"] else "red") if seen else "no_red" if t["reason"]
+                      else "red_not_seen" if t["red_runs"] else "green_only" if t["green"] else None)
+    return {tid: t for tid, t in out.items() if t["state"]}
+
+
+def gate_log_summary(project_dir, task):
+    """Summary of the feature's gate-log.jsonl (written by run_gate.py): how much time the gates took and where it came
+    from - per stage (`stage` of the record), with the ones the per-tree cache avoided, the timeouts, the runs of the
+    mutation sensor, the red runs of the tasks (tests seen failing before the implementation; the tasks that ran
+    without one, with the reason) and the files with normalized line endings. None without a log."""
+    records = gate_log_records(project_dir, task)
     if not records:
         return None
 
@@ -2082,8 +2122,19 @@ def gate_log_summary(project_dir, task):
         st = r.get("stage") if r.get("stage") in GATE_STAGE_LABEL else None
         return st or ("execute" if r.get("task") else None)
 
-    gates = [r for r in records if r.get("level") != "sensor"]
+    # sensor and red: runs whose command is expected to fail - recorded in the log, but not gates
+    gates = [r for r in records if r.get("level") not in ("sensor", "red")]
     sensor = [r for r in records if r.get("level") == "sensor"]
+    red = [r for r in records if r.get("level") == "red"]
+    no_red = {}
+    for r in gates:
+        if r.get("no_red"):
+            no_red[str(r.get("task") or "?").upper()] = str(r["no_red"])
+
+    def failed(r):  # a red fails when the tests passed (result FAIL); its exit != 0 is the expected one
+        if r.get("level") == "red":
+            return r.get("result") == "FAIL"
+        return r.get("level") != "sensor" and bool(r.get("exit") or r.get("result") == "FAIL")
     cached = [r for r in gates if r.get("cached")]
     saved = 0.0
     by_ts = {r.get("ts"): r for r in gates if not r.get("cached")}
@@ -2094,13 +2145,17 @@ def gate_log_summary(project_dir, task):
         rs = [r for r in records if stage_of(r) == key]
         if rs:
             stages.append({"stage": key, "name": GATE_STAGE_LABEL[key], "runs": len(rs), "time_s": secs(rs),
-                           "failed": sum(1 for r in rs if r.get("level") != "sensor" and (r.get("exit") or r.get("result") == "FAIL"))})
+                           "failed": sum(1 for r in rs if failed(r))})
     return {
         "runs": len(gates), "time_s": secs(gates),
         "failed": sum(1 for r in gates if r.get("exit") or r.get("result") == "FAIL"),
         "cached": len(cached), "cache_saved_s": round(saved, 1),
         "timeouts": sum(1 for r in gates if r.get("timeout")),
         "sensor_runs": len(sensor), "sensor_time_s": secs(sensor),
+        "red_runs": len(red), "red_time_s": secs(red),
+        "red_tasks": len({str(r.get("task") or "").upper() for r in red if r.get("result") == "PASS" and r.get("task")}),
+        "red_not_seen": sum(1 for r in red if r.get("result") == "FAIL"),
+        "no_red": [{"task": t, "reason": no_red[t]} for t in sorted(no_red)],
         "eol_fixed": sum(int(r.get("eol_fixed") or 0) for r in gates),
         "by_stage": stages,
     }
@@ -2117,6 +2172,11 @@ def gate_log_line(g, language="pt-BR"):
         parts.append(f"{g['timeouts']} timeout(s)")
     if g.get("sensor_runs"):
         parts.append(_t("sensor: {runs} run(s), {time}", language, runs=g["sensor_runs"], time=fmt_dur(g["sensor_time_s"])))
+    if g.get("red_runs"):
+        parts.append(_t("red: {runs} run(s), {time}, {tasks} task(s) with the tests seen failing", language,
+                        runs=g["red_runs"], time=fmt_dur(g["red_time_s"]), tasks=g.get("red_tasks") or 0))
+    if g.get("no_red"):
+        parts.append(_t("without a red: {tasks}", language, tasks=", ".join(f"{x['task']} ({x['reason']})" for x in g["no_red"])))
     if g.get("eol_fixed"):
         parts.append(_t("{n} file(s) with normalized line endings", language, n=g["eol_fixed"]))
     stages = " · ".join(f"{_tv(s['name'], language)} {fmt_dur(s['time_s'])} ({s['runs']})" for s in g.get("by_stage") or [])
@@ -3140,6 +3200,11 @@ def consolidate(target, t_now=None, aggregate=True):
     exec_status = tl.status("execute") if tl.status("verifier") != "running" else "running"
     exec_tasks = (task_list(target.project_dir, target.task, gate_tasks, committed_tasks(signals), exec_status, profile)
                   if target.task else [])
+    if exec_tasks and profile != "docs":  # test first: the red -> green of each task, read from the gate-log
+        tdd = task_tdd(target.project_dir, target.task)
+        for x in exec_tasks:
+            if x["id"] in tdd and not TESTS_NONE_RE.search(x.get("spec") or ""):
+                x["tdd"] = tdd[x["id"]]
     execute = {
         "tasks": exec_tasks,
         "tasks_total": tasks_total,
@@ -3841,6 +3906,8 @@ MD_PT = {
     "{n} avoided by the cache (~{time})": "{n} evitado(s) pelo cache (~{time})",
     "sensor: {runs} run(s), {time}": "sensor: {runs} execução(ões), {time}",
     "{n} file(s) with normalized line endings": "{n} arquivo(s) com fim de linha normalizado",
+    "red: {runs} run(s), {time}, {tasks} task(s) with the tests seen failing": "red: {runs} execução(ões), {time}, {tasks} tarefa(s) com os testes vistos falhando",
+    "without a red: {tasks}": "sem red: {tasks}",
     " - per stage: {stages}": " - por etapa: {stages}",
     " - {start} → {end} · {active} active · {tokens} tokens": " - {start} → {end} · {active} ativo · {tokens} tokens",
     "- Verifier (closing step of Execute): {status}{detail}{segments}":

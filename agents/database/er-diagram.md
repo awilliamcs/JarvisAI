@@ -200,7 +200,7 @@ Only your last message reaches whoever triggered you; it has to be self-sufficie
 
 ## Conventions for jarvis-dev tasks
 
-*Section injected into the jarvis-dev worker when a task defines `Agent: er-diagram`. Only what changes the way code and tests are written; the per-task cycle (spec tests, gate, code review, atomic commit) is the skill's and wins in case of conflict.*
+*Section injected into the jarvis-dev worker when a task defines `Agent: er-diagram`. Only what changes the way code and tests are written; the per-task cycle (spec tests written first and seen failing, gate, atomic commit) is the skill's and wins in case of conflict.*
 
 **Find out before generating:**
 - The schema source: the file pointed to (`schema.sql`, `migrations/`, `prisma/schema.prisma`) or a Glob for `*.sql` / `schema.prisma`; a live database only with `SELECT` on `pg_catalog` / `information_schema`.

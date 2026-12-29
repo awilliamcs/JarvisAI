@@ -46,6 +46,6 @@ For each issue found in the UAT or gap ranked by the Verifier:
    - Done when: Acceptance criteria of the fix
 3. **Follow the transition rule of SKILL.md** - in confirmed mode, show the fix tasks to the user for approval before executing them; in automatic mode, announce them in one line and proceed with the fix→re-verify loop (max. 3 iterations)
 
-Fix tasks follow the same format as normal tasks and can be executed with the implementation phase.
+Fix tasks follow the same format as normal tasks and are executed through the cycle of the implementation phase, test first: a fix that changes behavior starts with the test that reproduces the issue, seen failing (`run_gate.py --level red`); a fix that only adds a missing test for behavior that already exists has no red and gives the reason to its gate (`--no-red "<reason>"`).
 
 **Guard:** At most 3 diagnosis iterations per issue. If the root cause is not found after 3 attempts, flag it for human investigation. The same 3-iteration limit applies to the Verifier's fix→re-verify cycle: if the gaps persist after 3 rounds, escalate to the user instead of continuing in a loop. <!-- stop:diagnosis-limit -->
