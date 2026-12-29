@@ -9,7 +9,9 @@ request). Standard library only.
 
 What it does, in this order:
 
-  1. Chains the Validation gate (validate_validation -> validate_state). Red = does not publish.
+  1. Chains the Validation gate (validate_validation -> validate_state) and then the gate of the acceptance tests
+     (validate_acceptance: the scenarios of the feature passed on HEAD, or the stage does not apply to this
+     repository). Red = does not publish.
   2. Checks the repository: HEAD on a branch (not detached) and clean working tree.
   3. No remote configured: warns, `result=NO_REMOTE`, exits with 0 (nothing to publish).
   4. Protected branch (main, master, develop, development, release/*, hotfix/* or the remote's
@@ -24,13 +26,14 @@ What it does, in this order:
 Usage:
   python3 <jarvis-root>/scripts/push_feature.py <ID_Task | directory Plan/<ID_Task>>
                                               [--remote NAME] [--allow-protected] [--dry-run]
-                                              [--no-chain] [--timeout S]
+                                              [--no-chain] [--unattended] [--timeout S]
                                               [--root DIR] [--project NAME] [--company ID] [--base DIR]
 
   --remote           Target remote (default: the one of the branch's upstream; else `origin`; else the only remote).
   --allow-protected  Publishes even to a protected branch - only after the user authorises that branch.
   --dry-run          Shows what would be published and does not publish.
-  --no-chain         Does not run the Validation gate first (for tests; in the flow, never).
+  --no-chain         Does not run the Validation gate nor the acceptance tests gate first (for tests; in the flow, never).
+  --unattended       No person at the keyboard: passed on to the acceptance tests gate.
 
 The last line is always `result=<PUSHED|UP_TO_DATE|NO_REMOTE|DRY_RUN|PROTECTED|REJECTED|BLOCKED> ...`.
 Exit codes: 0 published / nothing to publish, 1 precondition not met, 2 usage error,
@@ -131,7 +134,8 @@ def main(argv=None):
     p.add_argument("--remote", default=None, help="Target remote (default: the upstream's, else origin)")
     p.add_argument("--allow-protected", action="store_true", help="Publishes to a protected branch (only with the user's authorisation for that branch)")
     p.add_argument("--dry-run", action="store_true", help="Shows what would be published and does not publish")
-    p.add_argument("--no-chain", action="store_true", help="Does not chain the Validation gate")
+    p.add_argument("--no-chain", action="store_true", help="Does not chain the Validation gate nor the acceptance tests gate")
+    p.add_argument("--unattended", action="store_true", help="No person at the keyboard (passed on to the acceptance tests gate)")
     p.add_argument("--timeout", type=int, default=DEFAULT_TIMEOUT, help=f"Timeout of the git push in seconds (default: {DEFAULT_TIMEOUT})")
     jp.add_arguments(p)
     args = p.parse_args(argv)
@@ -144,6 +148,16 @@ def main(argv=None):
         if validate_validation.main([plan_dir, "--root", root]) != 0:
             print("  ERROR the Validation gate failed - the push only happens with the Validation approved")
             return finish(1, "BLOCKED", motivo="validation")
+        print(f"--- chained gate: validate_acceptance ({plan_dir}) ---")
+        import validate_acceptance
+        chained = [plan_dir, "--root", root] + (["--unattended"] if args.unattended else [])
+        for flag in ("company", "project", "base", "group"):
+            if getattr(args, flag, None):
+                chained += [f"--{flag}", getattr(args, flag)]
+        if validate_acceptance.main(chained) != 0:
+            print("  ERROR the acceptance tests gate failed - the push only happens with the scenarios passing on HEAD "
+                  "(or with the user's decision recorded: validate_acceptance.py --waive)")
+            return finish(1, "BLOCKED", motivo="acceptance")
 
     rc, branch, err = git(root, "rev-parse", "--abbrev-ref", "HEAD")
     if rc != 0:

@@ -209,6 +209,7 @@ AGENT_STAGE = [
     ("jira-history", "constitution"),
     ("business-validator", "validation"),
     ("feature-code-reviewer", "validation"),
+    ("acceptance-tester", "validation"),  # the acceptance tests run at the closing of the Validation
     ("phase-batch-worker", "execute"),
     ("code-reviewer", "execute"),
     ("verifier", "verifier"),

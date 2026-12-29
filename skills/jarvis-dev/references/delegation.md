@@ -6,6 +6,7 @@ Orchestrator-side mechanics for the subagents used during the Execute and the Va
 - [agents/tools/verifier.md](../../../agents/tools/verifier.md) - independent Verifier
 - [agents/tools/business-validator.md](../../../agents/tools/business-validator.md) - business verifier (Validation stage)
 - [agents/tools/feature-code-reviewer.md](../../../agents/tools/feature-code-reviewer.md) - code verifier for the whole feature (Validation stage)
+- [agents/tools/acceptance-tester.md](../../../agents/tools/acceptance-tester.md) - executor of the acceptance scenarios against the running system (closing of the Validation, [acceptance.md](acceptance.md))
 - [agents/tools/pull-request-writer.md](../../../agents/tools/pull-request-writer.md) - PR text (Resume stage)
 - [agents/tools/decisions-writer.md](../../../agents/tools/decisions-writer.md) - Decisions document: the questions of the flow and the decisions taken for lack of information in the story (Resume stage)
 - [agents/tools/manual-test-writer.md](../../../agents/tools/manual-test-writer.md) - Testes QA document: business rules, endpoints with examples, script and scenarios (**outside the flow** - only on explicit request)
@@ -276,6 +277,7 @@ Judge the tier by the work in front of the role, not by the name of the role:
 | Verifier | Adversarial reasoning: designs mutations, rederives the coverage, judges the precision of the results | Medium to high |
 | Validation - `feature-code-reviewer` | Hunts bugs, security flaws and inconsistencies in the whole diff of the feature | High reasoning (the file pins `opus`) |
 | Validation - `business-validator` | Cross-checks request, card and spec against the code, item by item, with evidence | Medium (the file pins `sonnet`) |
+| Acceptance tests - `acceptance-tester` | Writes a disposable suite from the scenarios and the plan of the run, runs it and reports faithfully | Medium (the file pins `sonnet`) |
 | Resume (`pull-request-writer`, `decisions-writer`) | Synthesis over already validated artifacts and the question log | Medium |
 | Specify / Tasks authoring | Structured, but dependent on judgment | Medium to high |
 

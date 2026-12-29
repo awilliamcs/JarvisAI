@@ -25,6 +25,7 @@ from unittest import mock
 SCRIPTS_DIR = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 sys.path.insert(0, SCRIPTS_DIR)
 import run_acceptance as ra  # noqa: E402
+import validate_acceptance as va  # noqa: E402
 
 SECRET = "s3cr3t-value-9f2c"
 PY = f'"{sys.executable}"'
@@ -397,6 +398,119 @@ class ReportTest(Base):
         self.assertEqual(code, 0, out)
         self.assertIn("the evidence is not published to the tracker", out)
         self.assertFalse(ra.read_json(os.path.join(self.dir, "results.json"))["publish"]["evidence_allowed"])
+
+
+class GateTest(Base):
+    def gate(self, *extra, target="T-1", company="acme"):
+        argv = [target, "--root", self.web] + (["--company", company] if company else []) + list(extra)
+        out = io.StringIO()
+        with redirect_stdout(out), redirect_stderr(out):
+            code = va.main(argv)
+        return code, out.getvalue()
+
+    def report(self, status="passed"):
+        self.run_cmd("prepare")
+        run_dir = self.run_dir()
+        with open(os.path.join(run_dir, "evidence", "CT-01.http"), "w", encoding="utf-8") as f:
+            f.write("HTTP/1.1 201")
+        with open(os.path.join(run_dir, "evidence", "CT-02.png"), "wb") as f:
+            f.write(PNG)
+        with open(os.path.join(run_dir, "results.json"), "w", encoding="utf-8") as f:
+            json.dump({"scenarios": [
+                {"id": "CT-01", "status": "passed", "obtained": "201", "evidence": ["evidence/CT-01.http"]},
+                {"id": "CT-02", "status": status, "obtained": "row", "evidence": ["evidence/CT-02.png"]}]}, f)
+        return self.run_cmd("report")
+
+    def commit(self):
+        with open(os.path.join(self.web, "change.txt"), "a", encoding="utf-8") as f:
+            f.write("x")
+        for argv in (["add", "."], ["-c", "user.name=t", "-c", "user.email=t@t", "-c", "commit.gpgsign=false", "commit", "-q", "-m", "fix"]):
+            subprocess.run(["git", "-C", self.web] + argv, check=True, capture_output=True)
+
+    def test_skip_when_the_stage_does_not_apply(self):
+        code, out = self.gate(company=None)
+        self.assertEqual((code, out.splitlines()[-1]), (0, "result=SKIP"))
+        self.write_tasks("# Tasks\n\n## Phases\n")
+        code, out = self.gate()
+        self.assertEqual((code, out.splitlines()[-1]), (0, "result=SKIP"))
+        self.assertIn("has no `## Acceptance Scenarios` section", out)
+        self.write_tasks(TASKS.replace("| api |", "| manual - no API yet |").replace("| ui |", "| manual - no screen yet |"))
+        code, out = self.gate()
+        self.assertEqual(code, 0)
+        self.assertIn("every scenario is manual", out)
+        self.write_tasks(TASKS)
+        self.tests["environments"][0]["protected"] = True
+        self.save_tests()
+        code, out = self.gate()
+        self.assertEqual((code, out.splitlines()[-1]), (0, "result=SKIP"))
+        self.assertIn("is protected", out)
+
+    def test_interactive_authentication_skips_only_when_unattended(self):
+        self.tests["projects"][0]["auth"] = {"mode": "manual"}
+        self.save_tests()
+        self.assertEqual(self.gate()[0], 1)
+        code, out = self.gate("--unattended")
+        self.assertEqual((code, out.splitlines()[-1]), (0, "result=SKIP"))
+
+    def test_scenarios_without_a_run_block(self):
+        code, out = self.gate()
+        self.assertEqual((code, out.splitlines()[-1]), (1, "result=MISSING"))
+        self.run_cmd("prepare")
+        code, out = self.gate(target=self.plan_dir)          # the Plan/<ID_Task> directory, as push_feature passes it
+        self.assertEqual((code, out.splitlines()[-1]), (1, "result=MISSING"))
+
+    def test_pass_only_on_the_commit_that_is_going_out(self):
+        self.assertEqual(self.report()[0], 0)
+        code, out = self.gate()
+        self.assertEqual((code, out.splitlines()[-1].split()[0]), (0, "result=PASS"))
+        self.assertIn("2 passed", out)
+        self.commit()
+        code, out = self.gate()
+        self.assertEqual((code, out.splitlines()[-1].split()[0]), (1, "result=STALE"))
+
+    def test_a_failed_scenario_blocks_until_a_person_decides(self):
+        self.assertEqual(self.report("failed")[0], 1)
+        code, out = self.gate()
+        self.assertEqual((code, out.splitlines()[-1].split()[0]), (1, "result=FAIL"))
+        self.assertIn("CT-02 failed: row", out)
+        self.assertEqual(self.gate("--waive", "short")[0], 2)
+        code, out = self.gate("--waive", "environment down; decided by the user on 2026-12-29")
+        self.assertEqual((code, out.splitlines()[-1].split()[0]), (0, "result=WAIVED"))
+        self.assertEqual(self.gate()[0], 0)                  # the decision holds for this HEAD
+        self.commit()
+        self.assertEqual(self.gate()[0], 1)                  # ...and not for the next one
+
+    def test_nothing_of_the_run_stays_up(self):
+        self.report()
+        run_dir = self.run_dir()
+        ra.write_json(os.path.join(run_dir, "run.json"), dict(ra.load_run(run_dir), status="up"))
+        code, out = self.gate()
+        self.assertEqual((code, out.splitlines()[-1].split()[0]), (1, "result=STACK_UP"))
+
+    def test_push_is_blocked_by_the_gate(self):
+        import push_feature
+        import validate_validation
+        out = io.StringIO()
+        with mock.patch.object(validate_validation, "main", return_value=0), redirect_stdout(out), redirect_stderr(out):
+            code = push_feature.main([self.plan_dir, "--root", self.web, "--company", "acme", "--dry-run"])
+        self.assertEqual(code, 1)
+        self.assertIn("result=BLOCKED motivo=acceptance", out.getvalue())
+        self.report()
+        out = io.StringIO()
+        with mock.patch.object(validate_validation, "main", return_value=0), redirect_stdout(out), redirect_stderr(out):
+            code = push_feature.main([self.plan_dir, "--root", self.web, "--company", "acme", "--dry-run"])
+        self.assertIn("acceptance tests PASS", out.getvalue())
+        self.assertNotIn("motivo=acceptance", out.getvalue())
+
+    def test_compact_profile_never_requires_the_section(self):
+        import argparse
+        import validate_tasks as vt
+        args = argparse.Namespace(company="acme", root=self.web, require_scenarios=False)
+        self.write_tasks("# Tasks\n\n**Status**: Draft\n")
+        path = os.path.join(self.plan_dir, "tasks.md")
+        self.assertEqual(vt.scenarios_mode(vt.read_tasks(path), args), "required")
+        self.write_tasks("# Tasks\n\n**Status**: Draft\n**Profile**: quick\n")
+        self.assertEqual(vt.scenarios_mode(vt.read_tasks(path), args), "optional")
 
 
 class HelpersTest(unittest.TestCase):

@@ -134,6 +134,7 @@ SCENARIOS_SECTION = "Acceptance Scenarios"
 SCENARIO_COLUMNS = ("id", "scenario", "requirement", "task", "kind", "expected result")
 SCENARIO_ID_RE = re.compile(r"^CT-\d+$", re.IGNORECASE)
 SCENARIO_KINDS = ("api", "ui", "manual")
+QUICK_PROFILES = ("quick", "compact", "compacto")   # same values as validate_state.QUICK_PROFILE_VALUES
 SCENARIOS_NA_RE = re.compile(r"^N/A\s*[-:]\s*\S.{5,}", re.IGNORECASE)
 NOT_COVERED_RE = re.compile(r"^\*{0,2}Not covered\*{0,2}\s*:\s*(.*)$", re.IGNORECASE)
 COMMITS_MAX = 500
@@ -773,8 +774,9 @@ def scenarios_mode(lines, args):
     """'required' | 'expected' | 'optional' for check_scenarios (see there)."""
     if getattr(args, "require_scenarios", False):
         return "required"
-    if not acceptance_applies(args):
-        return "optional"
+    profile = (header_field(lines, "Perfil") or "").strip().lower().split(" ")[0].strip("*`")
+    if profile in QUICK_PROFILES or not acceptance_applies(args):
+        return "optional"   # the compact flow only runs the scenarios it chose to write
     status = (header_field(lines, "Status") or "").strip("` ").lower()
     return "expected" if status in APPROVED_STATUS else "required"
 

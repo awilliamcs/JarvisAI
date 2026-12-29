@@ -238,8 +238,9 @@ def company_of(args):
         raise Stop("INVALID", 4, str(e))
 
 
-def resolve_profile(args, company, top):
-    """(profile, warnings) of the repository of --root. Raises Stop when the stage does not run or cannot run."""
+def resolve_profile(args, company, top, machine=True):
+    """(profile, warnings, tests file) of the repository of --root. Raises Stop when the stage does not run or cannot
+    run. machine=False leaves out what depends on this machine (repositories, env files, variables of the secrets)."""
     t = company["tests"]
     if not t or not t["enabled"]:
         raise Stop("SKIP", 1, "no tests file configured (`tests.file`)" if not t else "turned off (`tests.enabled: false`)")
@@ -262,7 +263,7 @@ def resolve_profile(args, company, top):
         raise Stop("INVALID", 4, "\n".join(f"ERROR     {e}" for e in errors))
     if profile is None:
         raise Stop("SKIP", 1, f"the repository '{os.path.basename(top)}' has no entry in `projects` of {t['path']}")
-    more_errors, more_warnings = ac.check_machine(profile)
+    more_errors, more_warnings = ac.check_machine(profile) if machine else ([], [])
     if more_errors:
         raise Stop("INVALID", 4, "\n".join(f"ERROR     {e}" for e in more_errors))
     return profile, warnings + more_warnings, t["path"]
