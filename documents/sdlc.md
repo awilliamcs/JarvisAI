@@ -14,7 +14,7 @@ configured, nothing of it runs.
 <!-- toc -->
 
 - [How it works](#how-it-works)
-- [LLM tools](#llm-tools)
+- [LLM tools and providers](#llm-tools-and-providers)
 - [Configuration](#configuration)
 - [Commands](#commands)
 - [Installing the pieces](#installing-the-pieces)
@@ -82,14 +82,26 @@ Rules that do not bend:
   Only comments of the repository's owners, members and collaborators are read, and no label or comment approves a
   card. See [github-issues.md](github-issues.md).
 
-## LLM tools
+## LLM tools and providers
 
-| Tool | State | Credential |
-| --- | --- | --- |
-| Claude Code | Reference; exercised against the real tool | list of subscription tokens (`CLAUDE_CODE_OAUTH_TOKEN`), API key as the last option |
-| Codex | Written from the documentation; not yet run against the real tool | API key (`CODEX_API_KEY`); its subscription login is a file, so there is no token list |
-| GitHub Copilot CLI | Written from the documentation; not yet run against the real tool | list of fine-grained tokens with "Copilot Requests" (`COPILOT_GITHUB_TOKEN`); no API key exists |
-| Google Antigravity CLI (`agy`) | Written from the documentation; not yet run against the real tool ([antigravity.md](antigravity.md)) | API key (`GEMINI_API_KEY`, with `"modelProvider": "gemini"` in its `settings.json`); its subscription login lives in the keyring, so there is no token list |
+A **tool** is the program that runs a stage (Claude Code, Codex, Copilot, Antigravity). A **provider** is an entry of
+`agents.tools` with its own credentials, run by one tool (`driver`; `null` = the provider's id). Gemini runs on the
+Antigravity CLI, and DeepSeek on Claude Code pointed at DeepSeek's Anthropic-compatible API.
+
+| Tool | State | Subscription on a runner | API key |
+| --- | --- | --- | --- |
+| Claude Code | Reference; exercised against the real tool | token of `claude setup-token` (`CLAUDE_CODE_OAUTH_TOKEN`) | `ANTHROPIC_API_KEY` |
+| Codex | Written from the documentation; not yet run against the real tool | no: the ChatGPT login is a file the tool refreshes, used only as the machine's own login | `CODEX_API_KEY` |
+| GitHub Copilot CLI | Written from the documentation; not yet run against the real tool | fine-grained token with "Copilot Requests" (`COPILOT_GITHUB_TOKEN`) | none exists |
+| Google Antigravity CLI (`agy`) | Written from the documentation; not yet run against the real tool ([antigravity.md](antigravity.md)) | no: the login lives in the keyring, used only as the machine's own login | `GEMINI_API_KEY`, with `"modelProvider": "gemini"` in its `settings.json` |
+
+| Provider | Tool (`driver`) | Subscription | API key |
+| --- | --- | --- | --- |
+| `claude` | claude | yes | yes |
+| `codex` (ChatGPT / OpenAI) | codex | only the machine's own login | yes |
+| `copilot` | copilot | yes | no |
+| `gemini` | antigravity | only the machine's own login | yes |
+| `deepseek` | claude, with `env.ANTHROPIC_BASE_URL = https://api.deepseek.com/anthropic` and `api_key_env = ANTHROPIC_AUTH_TOKEN` | no | yes |
 
 What a tool does not do natively runs through a neutral path, and the result of the card says so in `reduced`:
 
@@ -106,11 +118,25 @@ What a tool does not do natively runs through a neutral path, and the result of 
 are replaced in `agents.tools.<tool>.command` / `.args` without touching the code - for example, to narrow Copilot from
 `--allow-all-tools` to `--allow-tool=...`.
 
-**Credential pool** (`scripts/agent_pool.py`). The tokens are the company's development accounts. Each run takes one
-token that is free; a token that hits its limit cools down (`agents.cooldown_s`) and the next one is used. The API key
-is used **only** when every token is at its limit - never because the tokens are merely busy - and only if one exists.
-`agents.order` lists the tools to fall back to. With nothing left, the card stops with `limit=true` (exit code 12) and the retry workflow
-resumes it later.
+**Fallback between providers** (`scripts/agent_pool.py`). Each provider has at most **one** subscription and **one** API
+key: accounts of the same provider are never switched, only providers are. `agents.order` gives the priority:
+
+1. The subscriptions, in the order of the providers. A provider with nothing configured runs with the login the machine
+   already has, as its subscription - except a provider that sends its tool to another API (an `env` with a
+   `*_BASE_URL`, such as DeepSeek), which needs its API key.
+2. When every subscription reached its limit, the API keys, in the same order.
+3. With nothing left, the card stops with `limit=true` (exit code 12) and the retry workflow resumes it later.
+
+With `"order": ["claude", "codex", "gemini", "deepseek"]` on a runner: Claude subscription → Claude API key → Codex API
+key → Gemini API key → DeepSeek API key. A stage that hits a limit starts again from its files with the next
+credential; that does not count as an attempt. A credential at its limit stays aside for `agents.cooldown_s` (default
+one hour) inside the run - after that the subscription is tried again before any API key. A new run tries it once more.
+
+Every stage that ran on an API key is listed in the end message in Slack ("Ran on an API key"): it is billed per use.
+The cost reported for a provider that sends its tool to another API is dropped (Claude Code prices tokens as Anthropic
+does); the tokens stay. The environment of a stage carries only the chosen credential: every `JARVIS_AGENT_*` variable
+and the credential variables of the other tools are removed, so the code of the repository the stage runs does not
+read them. `python scripts/agent_pool.py status` shows the order of use, never a secret.
 
 ## Configuration
 
@@ -121,11 +147,23 @@ Root:
 
 ```json
 "agents": {
-  "default": "claude", "order": ["claude", "codex"], "wait_s": 600, "cooldown_s": 3600,
-  "tools": { "claude": { "credentials": null, "api_key": null, "timeout_s": 3600, "models": { "default": null } } }
+  "default": null, "order": ["claude", "codex", "gemini", "deepseek"], "cooldown_s": 3600,
+  "tools": {
+    "claude":   { "subscription": null, "api_key": null, "timeout_s": 3600, "models": { "default": null } },
+    "codex":    { "api_key": null },
+    "gemini":   { "driver": "antigravity", "api_key": null },
+    "deepseek": { "driver": "claude", "api_key": null, "api_key_env": "ANTHROPIC_AUTH_TOKEN",
+                  "env": { "ANTHROPIC_BASE_URL": "https://api.deepseek.com/anthropic" },
+                  "models": { "default": "<a model name of DeepSeek's documentation>" } }
+  }
 },
 "dashboard": { "url": null, "token": null }
 ```
+
+`agents.default` (or `--tool`) puts one provider first; `null` = the first of `order`, else `claude`. The template
+already has the `gemini` and `deepseek` entries; they are used only when named in `order`. The old `credentials` list
+and `wait_s` are no longer read: a `credentials` left in the file stops the card with a message that points to
+`subscription`.
 
 Per company:
 
@@ -156,11 +194,11 @@ upper case):
 | Jira token | `JIRA_API_TOKEN_<ID>` |
 | Slack bot token / webhook | `JARVIS_SLACK_TOKEN_<ID>` / `JARVIS_SLACK_WEBHOOK_<ID>` |
 | GitHub token of the pull request (and of the issues, with `tracker = "github"`) | `JARVIS_GITHUB_TOKEN_<ID>` |
-| LLM tokens (one per line) / API key | `JARVIS_AGENT_<TOOL>_CREDENTIALS` / `JARVIS_AGENT_<TOOL>_API_KEY` |
+| Subscription / API key of a provider | `JARVIS_AGENT_<PROVIDER>_SUBSCRIPTION` / `JARVIS_AGENT_<PROVIDER>_API_KEY` |
 | Central dashboard | `JARVIS_DASHBOARD_TOKEN` |
 
 `artifacts_repo` is a git repository that carries the artifacts and the state of each card from one runner to the
-next; the credential locks live in it too (`refs/jarvis-sdlc/*`). Use one per company.
+next. Use one per company.
 
 ## Commands
 
@@ -173,10 +211,10 @@ python scripts/sdlc_run.py review  ABC-123 --company acme        # agent review 
 python scripts/sdlc_run.py resume  ABC-123 --company acme        # continues from where it stopped
 python scripts/sdlc_run.py close   ABC-123 --company acme        # after the merge
 python scripts/sdlc_run.py status  ABC-123 --company acme [--json]
-python scripts/sdlc_run.py pending --company acme                # cards stopped for lack of credential
+python scripts/sdlc_run.py pending --company acme                # cards stopped at the usage limit
 ```
 
-Options: `--tool claude|codex|copilot|antigravity`, `--from <stage>` (run again from a stage), `--offline` (no Jira, Slack,
+Options: `--tool <provider>` (goes first in the order), `--from <stage>` (run again from a stage), `--offline` (no Jira, Slack,
 GitHub or central dashboard: a local test).
 
 The last line of the output is always `status=<STATUS> key=<KEY> ...`.
@@ -191,7 +229,7 @@ The last line of the output is always `status=<STATUS> key=<KEY> ...`.
 | `DONE` | 0 | the segment finished |
 | `NEEDS_INPUT` | 10 | a question waits for a person |
 | `AWAITING_APPROVAL` | 11 | the planning waits for the OK |
-| `FAILED` with `limit=true` | 12 | no credential left for now (shown as `LIMIT` in Slack and in the job summary) |
+| `FAILED` with `limit=true` | 12 | every subscription and every API key reached its usage limit (shown as `LIMIT` in Slack and in the job summary) |
 | `FAILED` | 1 | a stage failed after its attempts, or a gate stayed red |
 | configuration error | 2 | missing or invalid configuration, wrong usage |
 

@@ -143,9 +143,11 @@ agy --output-format json --mode accept-edits [--model <m>] [--add-dir <artifacts
 - **Permissions.** The driver never adds `--dangerously-skip-permissions`. Allow what the stages need in the
   `permissions` of the settings file, or replace the arguments in `agents.tools.antigravity.args`. Skip the permission
   checks only inside a disposable container.
-- **Login.** On a runner, the API key: `JARVIS_AGENT_API_KEY` becomes `GEMINI_API_KEY`, which `agy` reads only with
-  `"modelProvider": "gemini"` in its `settings.json`. The workflow writes that file when the runner has none. The
-  subscription login lives in the system keyring, so the token list (`credentials`) does not apply.
+- **Login.** On a runner, the API key of the `gemini` provider (driver `antigravity`): `{"gemini": {"api_key": "..."}}`
+  in `JARVIS_AGENT_KEYS` becomes `GEMINI_API_KEY`, which `agy` reads only with `"modelProvider": "gemini"` in its
+  `settings.json`. The workflow writes that file when the runner has none. The subscription login lives in the system
+  keyring, so it counts only as the machine's own login; on a runner Gemini enters the second round of
+  [the order of use](sdlc.md#llm-tools-and-providers), with the API keys.
 - **Capabilities.** Only `usage` is native. Structured output, subagents, resume and skills run through the neutral path
   until the driver is validated against the real tool (`validated: false`).
 

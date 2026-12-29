@@ -15,7 +15,7 @@
 
 <p><b>English</b> · <a href="README.pt-BR.md">Português</a></p>
 
-**Version:** 2.11 · [CHANGELOG](CHANGELOG.md) · `/jarvis version` shows the installed version
+**Version:** 2.12 · [CHANGELOG](CHANGELOG.md) · `/jarvis version` shows the installed version
 
 </div>
 
@@ -572,10 +572,10 @@ The publication is a repository for the documents, never part of them: **Local**
 | --- | --- |
 | Orchestrator (`scripts/sdlc_run.py`) | A state machine in Python, not the LLM, conducts the flow. It calls the LLM tool once per stage in a fresh session, runs the same deterministic gates of `jarvis-dev` between the stages and keeps the state in files |
 | Tool adapter (`scripts/agent_driver.py`) | Runs Claude Code (reference), Codex, GitHub Copilot CLI or Google Antigravity CLI (`agy`) behind one contract. What a tool lacks runs through a neutral path and is reported as `reduced` in the result |
-| Credential pool (`scripts/agent_pool.py`) | Rotates the company's subscription tokens (one per run, cooldown on limit); the API key is used only when every token is at its limit |
+| Providers and credentials (`scripts/agent_pool.py`) | One subscription and one API key per provider (Claude, Codex, Gemini, DeepSeek...). The subscriptions are used by the priority of `agents.order`; only when all are at their limit, the API keys in the same order. Accounts of the same provider are never switched |
 | Approval (`scripts/card_ready.py`, `scripts/approval.py`) | Development starts only with the OK of a person listed in `sdlc.approvers`, recorded in the checkpoints as `sdlc (OK by <approver>, <link>)` |
 | Integrations | Jira (`jira_client.py`: read, comment, move) or, for a company that plans in GitHub, the issue (`github_issues_client.py`: read, comment, labels, close - [documents/github-issues.md](documents/github-issues.md)), GitHub (`open_pr.py`: branch and pull request, never merged), Slack (`slack_notify.py`: start and end message of every execution, in the card's thread), artifacts carried between runners in a git repository (`artifacts_sync.py`) |
-| Runner (`setups/github/`) | Four GitHub Actions workflows: the flow, the retry of cards that stopped for lack of credential, the closing after the publication and the placeholder of the future automated tests |
+| Runner (`setups/github/`) | Four GitHub Actions workflows: the flow, the retry of cards that stopped at the usage limit, the closing after the publication and the placeholder of the future automated tests |
 | Slack bridge (`setups/slack/`) | Turns mentions to the bot into `plan`, `answer` and `approve`; accepts the OK only from the Slack user ids listed as approvers |
 | Central dashboard (`setups/dashboard/`, optional) | One page with every card and its stage, fed by what the runs send |
 

@@ -75,7 +75,7 @@ own Slack app, its own repositories and its own secrets.
 | 5 | The code repository, with permission to add workflows, variables and secrets | Repository admin |
 | 6 | An empty **private** repository for the artifacts | Repository admin |
 | 7 | A GitHub token (GitHub App or fine-grained) for the pull request and the artifacts repository | Repository admin |
-| 8 | Credentials of the LLM tool: subscription tokens of the company's development accounts and, optionally, an API key | Whoever manages the accounts |
+| 8 | Credentials of the LLM providers, by priority: at most one subscription and one API key per provider (Claude, Codex, Gemini, DeepSeek...) | Whoever manages the accounts |
 | 9 | A host with HTTPS for the Slack bridge (and for the dashboard, if used) | Infrastructure |
 | 10 | The Jarvis IA repository reachable by the runner | Repository admin |
 
@@ -129,8 +129,7 @@ Create an empty private repository (for example `acme-org/acme-jarvis-artifacts`
 ```
 
 Each job clones it at the start and pushes at the end. Without it a card planned in one job cannot be developed in the
-next, because runners keep nothing. The credential locks of the LLM tokens also live there, as git refs
-(`refs/jarvis-sdlc/*`). The specifications of the company are in this repository: keep it private and give write
+next, because runners keep nothing. The specifications of the company are in this repository: keep it private and give write
 access only to the token of step 5.
 
 <p align="right"><a href="#top">↑ top</a></p>
@@ -219,8 +218,8 @@ Commit the four files it writes under `.github/workflows/` to the default branch
 | --- | --- |
 | `JARVIS_COMPANY` | `acme` |
 | `JARVIS_REPO` | `owner/name` of the Jarvis IA repository |
-| `JARVIS_CONFIG_JSON` | The usage file as text, **without any secret**: keep `token`, `api_key`, `credentials` as `null` |
-| `JARVIS_TOOL` | `claude` (default), `codex`, `copilot` or `antigravity` |
+| `JARVIS_CONFIG_JSON` | The usage file as text, **without any secret**: keep `token`, `api_key`, `subscription` as `null`. `agents.order` gives the priority of the providers ([sdlc.md](sdlc.md#llm-tools-and-providers)) |
+| `JARVIS_TOOL` | Optional: provider placed first in the order (default: `agents.default`, else the first of `agents.order`, else `claude`) |
 | `JARVIS_REF`, `JARVIS_RUNNER`, `JARVIS_TOOL_INSTALL`, `JARVIS_BRANCH_PREFIX`, `JARVIS_CLOSE_ON_MERGE` | Optional - see [setups/github/README.md](../setups/github/README.md) |
 
 `JARVIS_CONFIG_JSON` needs, for the company: `jira.base_url`, `jira.email`, and the `sdlc` block of step 4. The
@@ -237,15 +236,16 @@ issue of the same repository; an issue in another repository needs `JARVIS_PR_TO
 | `JARVIS_JIRA_TOKEN` | API token of the Jira service account (step 1); not needed when the cards are GitHub issues |
 | `JARVIS_SLACK_TOKEN` | Bot token of the Slack app (step 3) |
 | `JARVIS_PR_TOKEN` | Token of the pull request and of the artifacts repository |
-| `JARVIS_AGENT_CREDENTIALS` | Subscription tokens of the LLM tool, one per line or a JSON list |
-| `JARVIS_AGENT_API_KEY` | API key of the LLM tool - optional, used only when every token is at its limit |
+| `JARVIS_AGENT_KEYS` | Credentials of the LLM providers, a JSON object: `{"claude": {"subscription": "...", "api_key": "..."}, "codex": {"api_key": "..."}, "deepseek": {"api_key": "..."}}`. One subscription and one API key per provider at most; the API keys are used only when every subscription is at its limit |
 | `JARVIS_REPO_TOKEN` | Only when the Jarvis IA repository is private |
 | `JARVIS_DASHBOARD_TOKEN` | Only with the central dashboard (step 8) |
 | `JARVIS_TEST_SECRETS` | Only with acceptance tests: a JSON object `{"<NAME>": "<value>"}` with the secrets the company's tests file names. The tests file itself travels in the artifacts repository (a relative `tests.file` is looked up there on the runner) |
 
-For Claude Code, each subscription token is created with `claude setup-token`, signed in as one of the company's
-development accounts. For Copilot the tokens are fine-grained personal access tokens with the "Copilot Requests"
-permission; for Codex only the API key is supported. Details per tool: [setups/github/README.md](../setups/github/README.md).
+For Claude Code, the subscription token is created with `claude setup-token`, signed in as the company's account. For
+Copilot it is a fine-grained personal access token with the "Copilot Requests" permission. Codex (ChatGPT), Gemini and
+DeepSeek run on a runner only with an API key: the subscriptions of Codex and Gemini are a login stored on the machine,
+and DeepSeek has none. For unattended runs the providers recommend API keys or service accounts - check the terms of
+each subscription before using it on a runner. Details per tool: [setups/github/README.md](../setups/github/README.md).
 
 **Branch protection.** Protect the default branch (pull request required, at least one human review). The flow
 never merges, and this makes sure nobody else's automation does either.
@@ -313,7 +313,7 @@ One page with every card and its stage, for the cards that ran on runners. Guide
 | 7 | Person | Reviews and merges the pull request | - |
 | 8 | Pipeline or person | Runs `jarvis-sdlc-close` after the publication | Card → done; closing message in the thread |
 
-A stop in the middle (a question after the approval, a blocking finding, no credential left) is always reported in
+A stop in the middle (a question after the approval, a blocking finding, every subscription and API key at its limit) is always reported in
 the thread, and the card goes to the `blocked` status when the flow needs a person.
 
 <p align="right"><a href="#top">↑ top</a></p>
@@ -327,8 +327,8 @@ the thread, and the card goes to the `blocked` status when the flow needs a pers
 | Slack signing secret | - | - | `SLACK_SIGNING_SECRET` |
 | GitHub token of the pull request / artifacts | `JARVIS_GITHUB_TOKEN_<ID>` | `JARVIS_PR_TOKEN` | - |
 | GitHub dispatch token | - | - | `GITHUB_DISPATCH_TOKEN` |
-| LLM subscription tokens | the tool's own login | `JARVIS_AGENT_CREDENTIALS` | - |
-| LLM API key | `JARVIS_AGENT_<TOOL>_API_KEY` | `JARVIS_AGENT_API_KEY` | - |
+| LLM subscription of a provider | the tool's own login, or `JARVIS_AGENT_<PROVIDER>_SUBSCRIPTION` | `JARVIS_AGENT_KEYS` | - |
+| LLM API key of a provider | `JARVIS_AGENT_<PROVIDER>_API_KEY` | `JARVIS_AGENT_KEYS` | - |
 | Dashboard token | `JARVIS_DASHBOARD_TOKEN` | `JARVIS_DASHBOARD_TOKEN` | - |
 
 <p align="right"><a href="#top">↑ top</a></p>
@@ -343,7 +343,8 @@ the thread, and the card goes to the `blocked` status when the flow needs a pers
 | Bridge answers "only an approver can give the OK" | The Slack user id is not in `approvers` of `bridge.json` | Add the id |
 | Slack shows "Your URL didn't respond" | The bridge is not reachable, or the signing secret is wrong | `GET /healthz`; check `SLACK_SIGNING_SECRET` |
 | Job ends with `stop=artifacts-sync` | The token cannot read or write the artifacts repository | `JARVIS_PR_TOKEN` with Contents read/write on it |
-| `limit=true`, exit code 12 | Every LLM credential is in use or at its limit | Nothing: `jarvis-sdlc-retry` resumes the card (twice an hour). Add tokens if it is frequent |
+| `limit=true`, exit code 12 | Every subscription and every API key of `agents.order` reached its usage limit | Nothing: `jarvis-sdlc-retry` resumes the card (twice an hour). If it is frequent, add an API key or another provider to the order |
+| The card stops with `agents.tools.<id>.credentials ... is no longer read` | A configuration of before 2.12 with a list of tokens | Move one token to `agents.tools.<id>.subscription` and remove `credentials` (one account per provider) |
 | Pull request opened but its checks do not run | It was opened with the job's own token | Set `JARVIS_PR_TOKEN` |
 | The card does not change status | Status name different from the board's, or transition not allowed from the current status | `jira_client.py ... transitions <KEY>` |
 | The GitHub issue keeps its label or is not closed | The token has no Issues write on the repository of the issues (403), or the issues are in another repository than the workflow's | `JARVIS_PR_TOKEN` with Issues read/write on it; `github_issues_client.py --company <id> get <KEY>` shows the error |
