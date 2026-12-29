@@ -7,6 +7,7 @@ Rodar: python3 scripts/tests/test_reading.py -v   (só biblioteca padrão; preci
 """
 
 import io
+import json
 import os
 import shutil
 import subprocess
@@ -18,6 +19,7 @@ from contextlib import redirect_stderr, redirect_stdout
 SCRIPTS_DIR = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 sys.path.insert(0, SCRIPTS_DIR)
 import diff_blocks  # noqa: E402
+import stats  # noqa: E402
 import validate_state  # noqa: E402
 
 HAS_GIT = shutil.which("git") is not None
@@ -306,6 +308,67 @@ class ReuseDigestTest(unittest.TestCase):
         code, _, err = run(validate_state.main, ["--reuse-digest", os.path.join(self.dir, "nao.md")])
         self.assertEqual(code, 2)
         self.assertIn("report not found", err)
+
+
+class GraphUsageStatsTest(unittest.TestCase):
+    """stats.py records which code_graph.py command each graph query ran, by whom and in which stage."""
+
+    def test_command_of_the_query(self):
+        nav = stats.nav_class
+        self.assertEqual(nav("Bash", {"command": 'python3 "$J/scripts/code_graph.py" outline a.go --root . --company x'}), ["q", "outline"])
+        self.assertEqual(nav("Bash", {"command": "rtk python3 scripts/code_graph.py simbolo Foo --root ."}), ["q", "symbol"])
+        self.assertEqual(nav("PowerShell", {"command": "python C:\\j\\scripts\\code_graph.py tests-for a.go --root ."}), ["q", "tests-for"])
+        self.assertEqual(nav("Bash", {"command": "python3 scripts/code_graph.py structure --hash --root . | head -1"}), ["q", "structure"])
+        self.assertEqual(nav("Bash", {"command": "python3 scripts/code_graph.py --help"}), ["q", "?"])
+        self.assertEqual(nav("Bash", {"command": "python3 scripts/code_graph.py <query> --root ."}), ["q", "?"])
+        # the script kept in a variable: the first subcommand after it
+        self.assertEqual(nav("Bash", {"command": 'G="python $S/code_graph.py"; C="--root $R"; $G buscar limite $C; $G outline a.go $C'}),
+                         ["q", "search"])
+        self.assertEqual(nav("Bash", {"command": 'G="python $S/code_graph.py"; for t in T1 T2; do ${G} recorte FK-1 --task $t; done'}),
+                         ["q", "slice"])
+
+    def test_split_by_command_agent_and_stage(self):
+        rows = [(1, "q", 360, "structure", "main"),
+                (2, "r", 3600, "src/a.go", "main"),
+                (3, "q", 720, "search", "main"),
+                (4, "q", 360, "outline", "a1"),
+                (5, "q", 360, "outline", "a1"),
+                (6, "q", 36, "", "a1")]          # row cached before the command was recorded
+        got = stats.summarize_reading(rows, lambda ts: "constitution" if ts < 3 else "execute",
+                                      lambda o: "main" if o == "main" else "phase-batch-worker")
+        gu = got["graph_usage"]
+        self.assertEqual(gu["by_command"], [{"command": "outline", "calls": 2, "tokens": 200},
+                                            {"command": "search", "calls": 1, "tokens": 200},
+                                            {"command": "structure", "calls": 1, "tokens": 100},
+                                            {"command": "?", "calls": 1, "tokens": 10}])
+        self.assertEqual(gu["by_agent"], [{"agent": "phase-batch-worker", "calls": 3, "tokens": 210},
+                                          {"agent": "main", "calls": 2, "tokens": 300}])
+        self.assertEqual(gu["by_stage"], [{"stage": "execute", "calls": 4, "tokens": 410},
+                                          {"stage": "constitution", "calls": 1, "tokens": 100}])
+        self.assertEqual(got["graph"], {"calls": 5, "tokens": 510})
+        self.assertEqual(got["navigation"], {"calls": 6, "tokens": 1510})   # the graph still counts in the navigation
+
+    def test_merge_adds_up_and_accepts_a_run_without_the_counter(self):
+        one = stats.summarize_reading([(1, "q", 360, "outline", "main")], lambda ts: "execute", lambda o: o)
+        old = stats.summarize_reading([(1, "q", 360, "", "main")])
+        del old["graph_usage"]
+        merged = stats._merge_reading([one, one, old])
+        self.assertEqual(merged["graph_usage"]["by_command"], [{"command": "outline", "calls": 2, "tokens": 200}])
+        self.assertEqual(merged["graph"]["calls"], 3)
+
+    def test_statistics_md_and_summary_row(self):
+        lei = stats.summarize_reading([(1, "q", 360, "outline", "main"), (2, "q", 720, "search", "a1")],
+                                      lambda ts: "execute", lambda o: "main" if o == "main" else "verifier")
+        fixture = os.path.join(os.path.dirname(os.path.abspath(__file__)), "fixtures", "single_flow_before_multi_system.json")
+        with open(fixture, encoding="utf-8") as f:
+            s = json.load(f)["statistics.json"]
+        s["leitura"] = lei
+        md = stats.render_md(s, "en")
+        self.assertIn("- Code graph by command: search 1 (~200) · outline 1 (~100)", md)
+        self.assertIn("  - By agent: verifier 1 (~200) · main 1 (~100)", md)
+        self.assertIn("- Grafo de código por comando: search 1", stats.render_md(s, "pt-BR"))
+        row = stats._summary_task(s, "x")
+        self.assertEqual(row["leitura"]["graph_usage"]["by_stage"], [{"stage": "execute", "calls": 2, "tokens": 300}])
 
 
 if __name__ == "__main__":

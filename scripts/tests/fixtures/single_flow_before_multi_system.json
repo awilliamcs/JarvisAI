@@ -237,6 +237,11 @@
     },
     "by_stage": [],
     "by_agent": []
+   },
+   "graph_usage": {
+    "by_command": [],
+    "by_agent": [],
+    "by_stage": []
    }
   },
   "live": {
@@ -1206,6 +1211,11 @@
     },
     "by_stage": [],
     "by_agent": []
+   },
+   "graph_usage": {
+    "by_command": [],
+    "by_agent": [],
+    "by_stage": []
    }
   },
   "live": {
