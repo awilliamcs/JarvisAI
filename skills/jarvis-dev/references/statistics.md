@@ -47,6 +47,7 @@ How much of the context was spent **navigating the code**, per run and in the fe
 | `navigation` | sum of `code_read` (the Read tool on a code file), `shell` (cat, sed, grep, head, tail, ls... pointed at code), `search` (Grep/Glob) and `graph` - the total cost of finding and reading code |
 | `rereads` | reads of a code file that had already been read before in the same flow, by any agent |
 | `graph` | queries to `code_graph.py`; **it is already inside `navigation`**: the graph's output also enters the context, and it only pays off when the total drops |
+| `graph_usage` | the same graph queries split `by_command` (the `code_graph.py` subcommand - `structure`, `outline`, `search`...; `?` when it cannot be read, e.g. a cache from before the field), `by_agent` (`main` = orchestrator, or the subagent type) and `by_stage`; each row `calls` and `tokens`. Tells whether the agents query the graph or only the automatic calls of the Constitution do |
 | `diff` | `git diff`, `git show`, `git log` |
 | `top_files` | the 12 most-read code files: reads, distinct agents and tokens |
 
