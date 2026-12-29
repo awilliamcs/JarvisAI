@@ -95,7 +95,7 @@ COPILOT_TOOL_ALIASES = {
     "agent": "agent",
 }
 COPILOT_DROP_KEYS = {"model", "color", "tier", "team"}
-INTERNAL_AGENTS = {"phase-batch-worker", "verifier", "pull-request-writer", "manual-test-writer", "docs-verifier"}
+INTERNAL_AGENTS = {"phase-batch-worker", "verifier", "pull-request-writer", "decisions-writer", "manual-test-writer", "docs-verifier"}
 BASE_PLACEHOLDER = "__JARVIS_BASE__"
 
 
@@ -206,11 +206,11 @@ CODEX_DESCRIPTIONS = {
         "Jarvis IA SDD flow for one feature. Asks for the company, requires the Constitution (guidelines, business, "
         "architecture + optional Jira card) and runs Specify → Plan (optional) → Tasks → Execute → Validation (business "
         "validation + code review of the whole feature, automatic fixes in up to 5 rounds) → push → Entrega (Delivery: "
-        "pull-request.md, qa-tests.md, decisions.md), with chained Python gates, one confirmation per stage, one "
+        "pull-request.md, decisions.md), with chained Python gates, one confirmation per stage, one "
         "Conventional Commit per task and an independent Verifier. Artifacts outside the repository. Use to plan, "
         "implement or validate a feature against the spec. Triggers - \"constitution\", Jira card key/URL, \"specify\", "
         "\"plan\", \"tasks\", \"implement\", \"validate\", \"validation\", \"validação final\", \"feature code review\", "
-        "\"delivery\", \"entrega\", \"PR text\", \"texto da PR\", \"QA tests\", \"testes QA\", \"decisions\", \"resume work\". "
+        "\"delivery\", \"entrega\", \"PR text\", \"texto da PR\", \"decisions\", \"resume work\". "
         "Do not use for one-off architecture analysis."),
     "jarvis-docs": (
         "Jarvis IA documentation flow - documents a whole system. Modes - `as-is` (what exists today, reverse-engineered "

@@ -41,7 +41,7 @@ Before writing any artifact, resolve the paths with `python3 <jarvis-root>/scrip
     └── Resume/                 # Entrega (Delivery) stage (after the Validation is approved) + feature statistics (from the start)
         └── [ID_Task]/
             ├── pull-request_vN.md  # PR text (pull-request-writer agent)
-            ├── qa-tests_vN.md      # QA tests: business rules, endpoints, script and scenarios (manual-test-writer agent)
+            ├── qa-tests_vN.md      # QA tests: only on explicit request, outside the Entrega (manual-test-writer agent)
             ├── decisions_vN.md       # Decisions: questions of the flow and decisions made for lack of information in the story (orchestrator)
             ├── statistics_vN.md    # Statistics of run N (scripts/stats.py - do not edit by hand) + statistics_vN.json
             ├── statistics.md       # Readable aggregate of all the runs of the feature (scripts/stats.py - do not edit by hand)
@@ -102,7 +102,7 @@ Every `scripts/*.py` shipped with this skill lives in the skill's directory. Fir
 | `validate_validation.py` | Gate of the Validation (`final-validation.md`): business with evidence, at most 5 rounds, last one without High/Medium, findings resolved, fixes inside the range; chains the completion gate; `--no-chain` during the rounds |
 | `decisions_log.py` | Record of the questions and decisions of the flow (`add`, `list --md`, `count`) in `Plan/<ID>/questions.jsonl` - a single file, not versioned, that spans sessions; source of `decisions.md`. `--kind gap\|flow`, `--by user\|assumption\|automatic`, `--language`; the Portuguese values (`lacuna`, `fluxo`, `usuario`, `premissa`, `automatico`) and `--idioma` are accepted as aliases, and older entries with them are still read |
 | `push_feature.py` | Publishes the feature's commits when the Validation closes (`git push` to the branch of the same name; never `--force`; stops on a protected branch or a rejected push); chains the Validation gate |
-| `validate_resume.py` | Gate of the Entrega: the documents selected in `--docs` (`pull-request.md`, `qa-tests.md`, `decisions.md`, more than one or `none`); fails any of them that references artifacts of the flow; chains the Validation gate (and, through it, the completion gate) |
+| `validate_resume.py` | Gate of the Entrega: the documents selected in `--docs` (`pull-request.md`, `decisions.md`, both or `none`; `qa-tests.md` only when named); fails any of them that references artifacts of the flow; chains the Validation gate (and, through it, the completion gate) |
 | `lessons.py` | `add`, `list`, `penalize` - lessons layer; `add --dedup` and `list --for "<resumo>"` use the JEV |
 | `agent_conventions.py <agente>` | Prints the conventions section of a specialist agent for the worker's payload |
 | `jev.py` | JEV (TypeSafe) client: `status`, `test`, `ask`; cache, retry, shadow mode, recording in the statistics; exit 3 = unavailable ([jev.md](jev.md)) |

@@ -309,8 +309,8 @@ def dev_flow():
                          "validação de negócio + code review da feature; correção em até 5 rodadas"), AMBER),
         ("Push", T("the commits go to the remote after the Validation",
                    "os commits vão para o remoto depois da Validation"), PURPLE),
-        (T("Delivery", "Entrega"), T("pull-request.md, qa-tests.md, decisions.md: you select",
-                                     "pull-request.md, qa-tests.md, decisions.md: você seleciona"), PURPLE),
+        (T("Delivery", "Entrega"), T("pull-request.md, decisions.md: you select",
+                                     "pull-request.md, decisions.md: você seleciona"), PURPLE),
     )
     for i, (title, sub, color) in enumerate(second):
         x = 40 + i * 208

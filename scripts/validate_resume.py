@@ -1,6 +1,8 @@
 #!/usr/bin/env python3
 """
-validate_resume.py - deterministic gate of the Entrega/Resume stage (pull-request.md, qa-tests.md, decisions.md).
+validate_resume.py - deterministic gate of the Entrega/Resume stage (pull-request.md, decisions.md).
+qa-tests.md left the stage: it is only validated when it is asked for by name (--docs tests / --only tests), for the
+QA Tests document generated on an explicit request, outside the flow.
 A feature that started with the former testes-qa.md / decisoes.md keeps them; they are still read.
 
 The Entrega (delivery) stage closes the feature with the documents the user selected (all, some
@@ -74,14 +76,15 @@ What it checks (heuristic markdown inspection, not a full parser):
 
 Usage:
   python3 <jarvis-root>/scripts/validate_resume.py <ID_Task | directory Resume/<ID_Task>>
-                                                [--docs pr,tests,decisions|...|all|none]
+                                                [--docs pr,decisions|pr|decisions|tests|all|none]
                                                 [--only pr|tests|decisions] [--range A..B]
                                                 [--root DIR] [--project NAME] [--base DIR] [--strict]
 
   Invoke it from the directory of the skill that ships this script (not from the project root).
-  --docs    The documents the user selected in the Entrega: `pr`, `tests` (also `qa`, `qa-tests`), `decisions`,
-            more than one separated by commas, `all` (default) or `none` (Portuguese aliases: `testes`,
-            `testes-qa`, `decisoes`, `decisões`, `todos`, `nenhum`). Only
+  --docs    The documents the user selected in the Entrega: `pr`, `decisions`, both separated by a comma, `all`
+            (default: the two documents of the stage) or `none` (Portuguese aliases: `decisoes`, `decisões`,
+            `todos`, `nenhum`). `tests` (also `qa`, `qa-tests`, `testes`, `testes-qa`) is not part of `all`: it
+            validates the QA Tests document generated on an explicit request, outside the stage. Only
             the selected ones are required and validated; the chaining with the Validation remains.
             `none` = Entrega closed without documents: it checks only the chain and exits with 0.
   --only    Validates only one of the files, without chaining (used by each agent of the stage).
@@ -187,7 +190,7 @@ DOC_ALIASES = {"pr": "pr", "pull-request": "pr", "pull-request.md": "pr",
                "testes": "tests", "testes-qa": "tests", "testes-qa.md": "tests",
                "decisions": "decisions", "decisions.md": "decisions",
                "decisoes": "decisions", "decisões": "decisions", "decisoes.md": "decisions"}
-ALL_DOCS = {"pr", "tests", "decisions"}
+ALL_DOCS = {"pr", "decisions"}   # the documents of the stage; `tests` only when named (QA Tests on request)
 ALL_WORDS = ("all", "todos")
 NONE_WORDS = ("none", "nenhum")
 
@@ -597,7 +600,8 @@ def check_decisions(lines, logged=None, spec_req_ids=(), name=DECISIONS_FILE):
 
 
 def parse_docs(value):
-    """Set of {'pr', 'tests', 'decisions'} selected in --docs; None = invalid value. Without --docs = all.
+    """Set of {'pr', 'decisions', 'tests'} selected in --docs; None = invalid value. Without --docs, or with `all` =
+    the two documents of the stage (pr, decisions); `tests` enters only when named.
     Accepts the Portuguese aliases (testes, testes-qa, decisoes, decisões, todos, nenhum)."""
     if value is None:
         return set(ALL_DOCS)
@@ -634,9 +638,9 @@ def resolve_dirs(args):
 
 
 def main(argv=None):
-    p = argparse.ArgumentParser(prog="validate_resume.py", description="Gate of the Entrega (Resume) stage: pull-request.md, qa-tests.md and decisions.md.")
+    p = argparse.ArgumentParser(prog="validate_resume.py", description="Gate of the Entrega (Resume) stage: pull-request.md and decisions.md (qa-tests.md only when named).")
     p.add_argument("target", help="Task ID (Jira key or slug) or the Resume/<ID_Task> directory")
-    p.add_argument("--docs", default=None, help="Documents selected in the Entrega: pr, tests, decisions (comma-separated), all (default) or none "
+    p.add_argument("--docs", default=None, help="Documents selected in the Entrega: pr, decisions (comma-separated), all (default) or none; tests only by name "
                                                 "(Portuguese aliases: testes, decisoes, todos, nenhum)")
     p.add_argument("--only", type=_only_value, choices=["pr", "tests", "decisions"], default=None,
                    help="Validates only one of the files, without chaining (used by the writers)")
@@ -648,7 +652,7 @@ def main(argv=None):
 
     selected = parse_docs(args.docs)
     if selected is None:
-        print(f"validate_resume: invalid --docs: '{args.docs}' (use pr, tests, decisions, a comma-separated list, all or none)", file=sys.stderr)
+        print(f"validate_resume: invalid --docs: '{args.docs}' (use pr, decisions, a comma-separated list, all or none; tests for the QA Tests document on request)", file=sys.stderr)
         return 2
     if args.only:
         selected = {args.only}

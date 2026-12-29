@@ -722,7 +722,7 @@ class TestValidateValidation(GitEnv):
         rc, out = run_capture(validate_resume.main, [resume_dir, "--root", repo])  # sem --docs: os dois são exigidos
         self.assertEqual(rc, 1)
         self.assertIn("pull-request.md: missing", out)
-        self.assertIn("qa-tests.md: missing", out)
+        self.assertNotIn("qa-tests.md", out)  # left the stage: only validated when named
         self.assertIn("decisions.md: missing", out)
 
     def test_push_so_com_a_validation_aprovada(self):

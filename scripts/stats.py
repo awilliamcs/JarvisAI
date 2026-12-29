@@ -192,7 +192,7 @@ ARTIFACTS = [
     ("Plan/{task}/validation.md", "Verifier (validation)", "Plan"),
     ("Plan/{task}/final-validation.md", "Final validation", "Plan"),
     ("Resume/{task}/pull-request.md", "Pull request", "Resume"),
-    ("Resume/{task}/qa-tests.md", "QA tests", "Resume"),
+    ("Resume/{task}/qa-tests.md", "QA tests", "Resume"),  # only on request, outside the Entrega
     ("Resume/{task}/decisions.md", "Decisions", "Resume"),
     ("Resume/{task}/testes-manuais.md", "Manual tests", "Resume"),  # former name, read only (older features)
     ("Resume/{task}/statistics.md", "Statistics", "Resume"),
@@ -213,6 +213,7 @@ AGENT_STAGE = [
     ("code-reviewer", "execute"),
     ("verifier", "verifier"),
     ("pull-request-writer", "resume"),
+    ("decisions-writer", "resume"),
     ("manual-test-writer", "resume"),
     # jarvis-docs (`docs` profile): discovery in Scope, the writers in Generation, the verifier in Verification
     ("docs-verifier", "verifier"),
@@ -3059,14 +3060,34 @@ def consolidate(target, t_now=None, aggregate=True):
             return prev[-1]["stage"]
         return ordered[0]["stage"] if ordered else tl.first
 
+    # After the end of the flow the session often goes on (opening the PR, answering the review, a fix after the PR).
+    # That consumption belongs to no stage: before, it all fell on the last one and made it look far more expensive
+    # than it is. The boundary is the first message of the user after the final gate - the closing turn of the stage
+    # (summary, Handoff) still belongs to it. A stage opened again after the end (delivery on demand) keeps its own.
+    after_since = min((e["ts"] for e in events if finished and e.get("t") == "prompt" and (e.get("ts") or 0) > finished),
+                      default=None)
+    reopened = [sg for sg in ordered if finished and sg["start"] > finished]
+
+    def after_flow(ts):
+        if after_since is None or not ts or ts < after_since:
+            return False
+        return not any(sg["start"] <= ts <= (sg["end"] or t_now) for sg in reopened)
+
     total_tokens = zero_tokens()
     prices = load_prices(store)
     per_stage_cost = {k: 0.0 for k in STAGE_KEYS}
+    after = {"tokens": zero_tokens(), "cost_usd": 0.0, "messages": 0, "since": iso(after_since), "since_ts": after_since}
     for u in usage:
+        add_tokens(total_tokens, u)
+        if after_flow(u[0]):
+            add_tokens(after["tokens"], u)
+            after["cost_usd"] += rec_cost(u, price_for(u[5], prices))
+            after["messages"] += 1
+            continue
         stage_key = stage_at(u[0] or horizon)
         add_tokens(per_stage_tokens[stage_key], u)
-        add_tokens(total_tokens, u)
         per_stage_cost[stage_key] += rec_cost(u, price_for(u[5], prices))
+    after["cost_usd"] = round(after["cost_usd"], 6)
     for a in agents.values():
         a["stage"] = a.get("custom_stage") or stage_at(a["start"] or horizon)
 
@@ -3287,6 +3308,8 @@ def consolidate(target, t_now=None, aggregate=True):
         "gates": sorted(gates.values(), key=lambda g: GATE_SCRIPTS.index(g["script"])),
         "sessions": [{"sid": s["sid"], "start": iso(s["first"]), "last": iso(s["last"])} for s in sessions.values()],
     }
+    if after["messages"]:  # only when the session went on after the end: without it, statistics.json stays as before
+        stats["after_flow"] = after
     custom_runs = custom_agent_runs(events, agents, finished)
     if custom_runs:  # only with a custom agent in the flow: without one, statistics.json stays exactly as before
         stats["custom_agents"] = custom_runs
@@ -3656,6 +3679,16 @@ def aggregate_task(store, project, project_dir, task, t_now=None):
     cost["unknown_models"] = sorted({m for c in costs for m in (c.get("unknown_models") or [])})
     cost["cache_write_1h_tokens"] = tokens["cache_write_1h"]
 
+    after_parts = [s["after_flow"] for s in sessions if s.get("after_flow")]
+    after = None
+    if after_parts:
+        after = {"tokens": zero_tokens(), "cost_usd": round(sum(float(a.get("cost_usd") or 0) for a in after_parts), 6),
+                 "messages": sum(int(a.get("messages") or 0) for a in after_parts),
+                 "since_ts": min((a["since_ts"] for a in after_parts if a.get("since_ts")), default=None)}
+        after["since"] = iso(after["since_ts"])
+        for a in after_parts:
+            _merge_tokens(after["tokens"], a.get("tokens"))
+
     started_ts = min((s["totals"].get("started_ts") for s in sessions if s["totals"].get("started_ts")), default=None)
     last_activity_ts = max((s["totals"].get("last_activity_ts") for s in sessions if s["totals"].get("last_activity_ts")), default=None)
     if finished:
@@ -3796,6 +3829,7 @@ def aggregate_task(store, project, project_dir, task, t_now=None):
                                               if profile == "docs" else min(commits, tasks_total) if tasks_total else commits),
                                      "commits": commits, "rework_commits": rework,
                                      "gate_log": gate_log_summary(project_dir, task)},
+        **({"after_flow": after} if after else {}),
         "subagents": subagents, "gates": gate_rows,
         "sessions": session_rows, "sessions_count": len(sessions),
         "execucoes_count": len({s.get("execucao") for s in sessions if s.get("execucao")}),
@@ -3890,6 +3924,10 @@ MD_PT = {
     "Over the forecast: {stages}.": "Acima do previsto: {stages}.",
     # stages
     "## Stages": "## Etapas",
+    "**After the end of the flow:** {tokens} tokens · {cost} in {n} response(s) since {since} - opening the PR, review "
+    "answers and fixes after the delivery; counted in the total, in no stage.":
+        "**Depois do fim do fluxo:** {tokens} tokens · {cost} em {n} resposta(s) desde {since} - abertura da PR, respostas "
+        "da revisão e correções depois da entrega; entram no total, em nenhuma etapa.",
     "| Stage | Status | Start | End | Active | Waiting | Tokens (input / output / cache) | Remaining forecast |":
         "| Etapa | Status | Início | Fim | Ativo | Aguardando | Tokens (entrada / saída / cache) | Previsão restante |",
     # Execute
@@ -4192,6 +4230,12 @@ def render_md(s, language=None):
             f"{fmt_dur(r['waiting_s']) if r['start'] else '-'} | {tv(_tok_cell(r['tokens'], avail)) if r['start'] else '-'} | "
             f"{('~' + fmt_dur(rem)) if rem is not None else '-'} |")
     lines.append("")
+    af = s.get("after_flow")
+    if af and af.get("messages"):
+        lines += [tr("**After the end of the flow:** {tokens} tokens · {cost} in {n} response(s) since {since} - opening "
+                     "the PR, review answers and fixes after the delivery; counted in the total, in no stage.",
+                     tokens=fmt_tok((af.get("tokens") or {}).get("total") or 0), cost=fmt_usd(af.get("cost_usd") or 0),
+                     n=af["messages"], since=(af.get("since") or "-")[:16].replace("T", " ")), ""]
 
     docs = profile_of(s) == "docs"
     lines += ["## " + (tr("Generation") if docs else "Execute"), ""]
@@ -5874,6 +5918,56 @@ def _session_for_cwd(store, root):
     return best[1] if best else None
 
 
+CONTEXT_OFFER_TOKENS = 200_000   # from here on, the transition to Execute / Entrega offers a fresh context
+CONTEXT_TAIL_BYTES = 4 * 1024 * 1024
+
+
+def main_context(path):
+    """Size of the main thread's context in its last response: the tokens the model read to answer it (input + cache
+    read + cache write), which is what every following turn pays again. (tokens, model, ts) or None."""
+    best = None
+    for line in read_tail(path, CONTEXT_TAIL_BYTES).splitlines():
+        if '"usage"' not in line:
+            continue
+        try:
+            d = json.loads(line)
+        except ValueError:
+            continue  # the first line of the tail may be cut
+        msg = d.get("message") if isinstance(d, dict) else None
+        if not isinstance(msg, dict) or d.get("type") != "assistant" or d.get("isSidechain"):
+            continue
+        usage = msg.get("usage")
+        if not isinstance(usage, dict):
+            continue
+        size = sum(int(usage.get(k) or 0) for k in ("input_tokens", "cache_read_input_tokens", "cache_creation_input_tokens"))
+        if size:
+            best = (size, str(msg.get("model") or "") or None, parse_ts(d.get("timestamp")))
+    return best
+
+
+def cmd_context(args):
+    """`stats.py context`: how large the conversation is now, and whether it is worth offering a fresh context before
+    a stage that does not need the conversation (Execute, Entrega). Always exits with 0: it informs, it never blocks."""
+    store = Store.from_env(getattr(args, "base", None))
+    path = args.transcript
+    if not path:
+        sid = jarvis_paths.session_id(args.root) or (_session_for_cwd(store, args.root) if store else None)
+        st = (read_json(store.session_state(sid)) or {}) if sid and store else {}
+        path = st.get("tp") if st.get("tp") and os.path.exists(st["tp"]) else (find_transcript(sid) if sid else None)
+    found = main_context(path) if path and os.path.exists(path) else None
+    if not found:
+        print("context: unavailable (no transcript of this session) · offer: no")
+        return 0
+    size, model, _ = found
+    offer = size >= args.threshold
+    print(f"context: {fmt_tok(size)} tokens in the main thread's last response"
+          + (f" ({model})" if model else "") + f" · threshold {fmt_tok(args.threshold)} · offer: {'yes' if offer else 'no'}")
+    if offer:
+        print("  every turn from here on reads this again; the next stage works from the files - offer a fresh context "
+              "(/compact, or a new session with `resume <ID_Task>`), after recording the Handoff")
+    return 0
+
+
 def cmd_resumo(args):
     """General summary of a company (always one company): builds the summary of all its features and prints the dashboard link."""
     import jarvis_company
@@ -6087,8 +6181,16 @@ def main(argv=None):
             sp.add_argument("--roots", action="append", required=True,
                             help="Repositories of the systems, comma-separated (or --roots repeated)")
 
+    sp = sub.add_parser("context", help="Size of the main thread's context now and whether to offer a fresh context "
+                                        "before the Execute or the Entrega (informative: always exits with 0)")
+    jarvis_paths.add_arguments(sp)
+    sp.add_argument("task", nargs="?", default=None, help="ID_Task (informative)")
+    sp.add_argument("--transcript", default=None, help="Transcript file (default: the one of the current session)")
+    sp.add_argument("--threshold", type=int, default=CONTEXT_OFFER_TOKENS,
+                    help=f"Tokens from which the offer is made (default {CONTEXT_OFFER_TOKENS})")
+
     args = p.parse_args(argv)
-    handlers = {"hook": cmd_hook, "bind": cmd_bind, "mark": cmd_mark, "scope": cmd_scope, "profile": cmd_profile,
+    handlers = {"context": cmd_context, "hook": cmd_hook, "bind": cmd_bind, "mark": cmd_mark, "scope": cmd_scope, "profile": cmd_profile,
                 "prompt": cmd_prompt, "render": cmd_render, "url": cmd_url, "start": cmd_inicio, "summary": cmd_resumo,
                 "lanes": cmd_raias, "custom-agent": cmd_custom_agent, "guardrail": cmd_custom_agent}
     return handlers[args.cmd](args)

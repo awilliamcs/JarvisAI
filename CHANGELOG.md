@@ -6,6 +6,48 @@ Versions of Jarvis IA. The single source of the version is the [`VERSION`](VERSI
 `python setups/bump_version.py <new>` (writes `VERSION`, `.claude-plugin/plugin.json`, the SKILL.md files and the READMEs
 and opens the section here and in [CHANGELOG.pt-BR.md](CHANGELOG.pt-BR.md)) and reinstall with `python setups/setup.py --non-interactive`. `/jarvis version` shows the installed version.
 
+## [2.7] - 2026-12-29
+
+**Leaner Execute and Delivery.** Measured over 83 runs, the Execute takes 28.5% of the cost and the Delivery
+(`Entrega`) 25.6% - the Delivery with only 7.8% of the active time. Nearly all of it was the main conversation reading
+itself again on every turn (~450k to ~510k tokens of context per turn), not the work of the stage. This version takes
+work out of the main conversation and stops charging the Delivery for what happens after it.
+
+- **`qa-tests.md` left the Delivery:** the stage generates `pull-request.md` and `decisions.md`. The selection is one
+  question - `All` · `Only pull-request.md` · `Only decisions.md` · `None` - and `--docs all` (or no flag) now means
+  `pr,decisions` in `validate_resume.py` and in `jarvis-sdlc`. The `manual-test-writer` agent stays, **outside the
+  flow**: it writes the QA Tests document only when you ask for it by name ("testes QA da NN-1234"), and
+  `validate_resume.py --docs tests` / `--only tests` still validate it. A feature that already has the file keeps it.
+- **One call prepares the Delivery (`delivery_prepare.py`):** entry gate, `Resume/<ID_Task>/`, the write path of each
+  selected document, the commit range, the git surface (log, name-status, stat) and the code graph's impact, written
+  to `Plan/<ID_Task>/delivery-package.md`. It replaces about a dozen turns of the orchestrator, and the surface goes
+  from the script to the writers without passing through the main conversation: the payload of a writer is the path
+  of the package.
+- **`decisions.md` is written by an agent (`decisions-writer`):** it was the orchestrator, in the most expensive
+  context of the flow. The agent starts from the question log (`decisions_log.py list`) and completes it from the
+  card, the clarify, the spec and `state.md`. It does not see the conversation, so the orchestrator records every
+  question still unrecorded **before** the selection question - nothing asked in the chat is lost.
+- **Each writer runs its own gate** and returns a short summary; the orchestrator does not read the generated
+  documents - `validate_resume.py` is what checks them.
+- **What the session spends after the end of the flow is no longer charged to the Delivery:** opening the PR,
+  answering the review and fixes after the delivery were added to the last stage. From the first message of the user
+  after the final gate, that consumption goes to its own line - "After the end of the flow" - in `statistics.md` and
+  on the dashboard (`after_flow` in `statistics.json`, only when it exists). It still counts in the total. Features
+  already consolidated keep their numbers until they are consolidated again.
+- **Fresh context, offered at the two entries that do not need the conversation:** `stats.py context` tells the size
+  of the main conversation; from 200k tokens, the approval question of `tasks.md` (entry of the Execute) and the
+  selection question of the Delivery offer `/compact` or a new session with `resume <ID_Task>`, after the Handoff is
+  recorded. It is an offer, never a rule, and never in automatic mode. The gain depends on the answer and was not
+  measured yet.
+- **Batches from 4 tasks:** the offer of subagents per batch started above ~8 tasks. A worker reads ~170k tokens of
+  context per turn against ~510k of an inline Execute, so features of 4 to ~8 tasks now get the offer too (one batch,
+  one worker). Up to 3 tasks stay inline. The start cost of a worker in a small feature was not measured: it is an
+  offer in the approval question, as before.
+- **A gate that passed prints 8 lines, not 40:** `run_gate.py` keeps the 40-line tail only when the command fails.
+  Small gain - the gate output is ~2% of what the shell returns in a run.
+
+Tests: `scripts/tests/test_lean_delivery.py`.
+
 ## [2.6.1] - 2026-12-29
 
 **The unattended flow was checked against the Constitution changes of 2.5 and the test first cycle of 2.6.** Almost

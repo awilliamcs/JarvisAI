@@ -6,6 +6,47 @@ Versões do Jarvis IA. A fonte única da versão é o arquivo [`VERSION`](VERSIO
 `python setups/bump_version.py <nova>` (grava `VERSION`, `.claude-plugin/plugin.json`, as SKILL.md e os READMEs e abre a
 seção aqui e no [CHANGELOG.md](CHANGELOG.md)) e reinstale com `python setups/setup.py --non-interactive`. `/jarvis version` mostra a versão instalada.
 
+## [2.7] - 2026-12-29
+
+**Execute e Entrega mais enxutos.** Medido em 83 execuções, o Execute leva 28,5% do custo e a Entrega 25,6% - a
+Entrega com só 7,8% do tempo ativo. Quase tudo era a conversa principal relendo a si mesma a cada turno (~450k a ~510k
+tokens de contexto por turno), e não o trabalho da etapa. Esta versão tira trabalho da conversa principal e para de
+cobrar da Entrega o que acontece depois dela.
+
+- **O `qa-tests.md` saiu da Entrega:** a etapa gera o `pull-request.md` e o `decisions.md`. A seleção é uma pergunta
+  só - `Todos` · `Só o pull-request.md` · `Só o decisions.md` · `Nenhum` - e `--docs all` (ou sem a flag) passa a
+  significar `pr,decisions` no `validate_resume.py` e no `jarvis-sdlc`. O agente `manual-test-writer` continua, **fora
+  do fluxo**: escreve o documento de Testes QA só quando você pede pelo nome ("testes QA da NN-1234"), e o
+  `validate_resume.py --docs tests` / `--only tests` segue validando. Feature que já tem o arquivo fica com ele.
+- **Uma chamada prepara a Entrega (`delivery_prepare.py`):** gate de entrada, `Resume/<ID_Task>/`, o caminho de
+  escrita de cada documento selecionado, o intervalo de commits, a superfície do git (log, name-status, stat) e o
+  impacto pelo grafo de código, gravados em `Plan/<ID_Task>/delivery-package.md`. Substitui cerca de uma dúzia de
+  turnos do orquestrador, e a superfície vai do script para os redatores sem passar pela conversa principal: o payload
+  de um redator é o caminho do pacote.
+- **O `decisions.md` é escrito por um agente (`decisions-writer`):** era o orquestrador, no contexto mais caro do
+  fluxo. O agente parte do registro de perguntas (`decisions_log.py list`) e completa com o card, o clarify, a spec e
+  o `state.md`. Ele não vê a conversa, então o orquestrador registra toda pergunta ainda sem registro **antes** da
+  pergunta de seleção - nada do que foi perguntado no chat se perde.
+- **Cada redator roda o próprio gate** e devolve um resumo curto; o orquestrador não lê os documentos gerados - quem
+  confere é o `validate_resume.py`.
+- **O que a sessão gasta depois do fim do fluxo não é mais cobrado da Entrega:** abrir a PR, responder à revisão e
+  corrigir depois da entrega eram somados à última etapa. A partir da primeira mensagem do usuário depois do gate
+  final, esse consumo vai para uma linha própria - "Depois do fim do fluxo" - no `statistics.md` e no painel
+  (`after_flow` no `statistics.json`, só quando existe). Continua entrando no total. Features já consolidadas mantêm
+  os números até serem consolidadas de novo.
+- **Contexto novo, oferecido nas duas entradas que não precisam da conversa:** o `stats.py context` diz o tamanho da
+  conversa principal; a partir de 200k tokens, a pergunta de aprovação do `tasks.md` (entrada do Execute) e a pergunta
+  de seleção da Entrega oferecem `/compact` ou uma sessão nova com `resume <ID_Task>`, depois de gravar o Handoff. É
+  oferta, nunca regra, e nunca no modo automático. O ganho depende da resposta e ainda não foi medido.
+- **Lotes a partir de 4 tarefas:** a oferta de subagentes por lote começava acima de ~8 tarefas. Um worker lê ~170k
+  tokens de contexto por turno contra ~510k de um Execute inline, então features de 4 a ~8 tarefas passam a receber a
+  oferta também (um lote, um worker). Até 3 tarefas continua inline. O custo de partida de um worker numa feature
+  pequena não foi medido: é oferta na pergunta de aprovação, como antes.
+- **Gate que passou imprime 8 linhas, não 40:** o `run_gate.py` mantém a cauda de 40 linhas só quando o comando falha.
+  Ganho pequeno - a saída dos gates é ~2% do que o shell devolve numa execução.
+
+Testes: `scripts/tests/test_lean_delivery.py`.
+
 ## [2.6.1] - 2026-12-29
 
 **O fluxo sem terminal foi conferido contra as mudanças da Constitution (2.5) e do ciclo teste primeiro (2.6).** Quase
