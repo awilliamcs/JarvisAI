@@ -2,13 +2,14 @@
 
 # Jarvis IA
 
-<p><b>Agentes especialistas e quatro skills que levam uma alteração do card do Jira até a entrega.</b></p>
+<p><b>Agentes especialistas e quatro skills que levam uma alteração do card (Jira ou issue do GitHub) até a entrega.</b></p>
 
 <p>
   <img src="https://img.shields.io/badge/license-MIT-2563eb" alt="MIT license">
   <img src="https://img.shields.io/badge/Claude%20Code-compatible-7c3aed" alt="Claude Code compatible">
   <img src="https://img.shields.io/badge/GitHub%20Copilot-compatible-16a34a" alt="GitHub Copilot compatible">
   <img src="https://img.shields.io/badge/OpenAI%20Codex-compatible-0ea5e9" alt="OpenAI Codex compatible">
+  <img src="https://img.shields.io/badge/Google%20Antigravity-compatible-ea4335" alt="Google Antigravity compatible">
   <img src="https://img.shields.io/badge/Agent%20Skills-standard-475569" alt="Agent Skills standard">
 </p>
 
@@ -44,7 +45,7 @@ Time de 59 agentes especialistas + quatro skills, compatível com **Claude Code*
 | `jarvis` | Roteador: você indica o agente no prompt ("usa o postgres-dba") ou o Jarvis escolhe um ou mais agentes para o pedido. Um pedido que altera código passa por uma triagem em três raias: direta (um agente, quando nenhum código do repositório muda), **fluxo compacto** (`/jarvis quick` - alteração pequena de até três arquivos: spec inline → `tasks.md` → Execute com gate e um commit por tarefa → Validation com validação de negócio e code review → push, com uma única pergunta e a execução no painel) ou o `jarvis-dev` completo |
 | `jarvis-dev` | Primeiro passo de toda sessão: mostra o link do painel de estatísticas e pergunta a empresa (opções lidas do arquivo de configuração - cada uma com o seu Jira e o seu diretório de artefatos). Depois, o fluxo SDD: Constitution → Specify → Plan (opcional) → Tasks (sempre gera `tasks.md`) → Execute (teste primeiro: red → green → refactor por tarefa) → Validation → testes de aceitação (para a empresa com arquivo de testes: o projeto roda, os cenários da feature são executados e a evidência vai para o card do Jira) → Entrega (push dos commits depois da Validation e dos testes de aceitação; na Entrega o usuário seleciona os documentos), com validadores determinísticos **encadeados** (um gate chama o anterior), uma única pergunta de confirmação por etapa (ou avanço automático, se pedido no prompt), gate de testes por script (`run_gate.py`, com contagem de testes), Verifier independente, validação final (negócio + code review da feature inteira, a única revisão de código do fluxo, com correção automática em até 5 rodadas) e, no fim, o texto da PR. Enquanto roda, um painel local (`http://127.0.0.1:8765`) mostra início e fim, tokens de entrada e de saída com estimativa de custo em US$ (pela tabela de preços publicada da Anthropic), modelo LLM, agentes utilizados, o fluxo por etapa (nome e status; clique para detalhes), o resumo do prompt inicial, os artefatos gerados com link e a previsão do tempo restante - tudo gravado em `Resume/<ID_Task>/statistics.json` (fonte do painel) e `statistics.md`. Com o **JEV** (TypeSafe "System One", modelo de decisão, não LLM) habilitado para a empresa, as decisões pequenas do fluxo - escopo, agente por tarefa, dimensões implícitas, lint semântico dos critérios, granularidade das tarefas, dedup de lições, relevância das regras do Constitution - vêm com confiança calibrada em ~100 ms, e a skill só segue a resposta quando a confiança passa do limiar |
 | `jarvis-docs` | Documentação de um sistema inteiro, independente de como ele é desenvolvido: **As-Is** (o que existe, por engenharia reversa do código com evidência `caminho:linha` - a base de contexto antes de uma migração, por exemplo monolito → microsserviços), **To-Be** (arquitetura alvo, domínio, decisões, contratos, plano de migração, uma especificação e um runbook por serviço, rastreabilidade As-Is → To-Be), **sync** (atualiza só o que o código alterado afeta, depois do `jarvis-dev` ou de qualquer desenvolvimento) e **publish**. Empresa → Escopo → Tasks (uma task por documento, acompanhada no painel) → Geração (agentes especialistas por pacote, diagramas em PNG) → Verificação (gate + verificador independente) → Aprovação → Publicação, onde **sempre pergunta**: Local (o diretório de documentação do arquivo de configuração) ou Confluence (e então o caminho base do tópico e das subpáginas). Documentos fora do repositório, versionados por execução, no idioma configurado (inglês por padrão); a publicação é só um repositório para eles |
-| `jarvis-sdlc` | Fluxo de um card do Jira sem ninguém no teclado: planejamento com as pessoas numa thread do Slack (toda dúvida vira pergunta), desenvolvimento só depois do OK de um aprovador nomeado, depois Tasks → Execute → Validation → testes de aceitação → push → Entrega → pull request e rodadas de revisão por agentes, num runner (GitHub Actions). Conduzido por um orquestrador em Python, com os mesmos gates do `jarvis-dev`, neutro de ferramenta (Claude Code, Codex, Copilot CLI). Mensagem de início e de fim de toda execução no Slack; painel central opcional. Veja [documents/pt-BR/sdlc.md](documents/pt-BR/sdlc.md) |
+| `jarvis-sdlc` | Fluxo de um card (Jira ou issue do GitHub) sem ninguém no teclado: planejamento com as pessoas numa thread do Slack (toda dúvida vira pergunta), desenvolvimento só depois do OK de um aprovador nomeado, depois Tasks → Execute → Validation → testes de aceitação → push → Entrega → pull request e rodadas de revisão por agentes, num runner (GitHub Actions). Conduzido por um orquestrador em Python, com os mesmos gates do `jarvis-dev`, neutro de ferramenta (Claude Code, Codex, Copilot CLI, Antigravity CLI). Mensagem de início e de fim de toda execução no Slack; painel central opcional. Veja [documents/pt-BR/sdlc.md](documents/pt-BR/sdlc.md) |
 | `jarvis-test` | Em breve |
 
 <p align="center">
@@ -191,7 +192,7 @@ Todos os documentos guardados em subdiretórios deste repositório. Os guias exi
 
 | Documento | O que cobre | English | Português |
 | --- | --- | --- | --- |
-| GitHub Actions | Os quatro workflows do repositório de código, como iniciar um comando, variáveis e segredos do repositório, Copilot e Codex | [README.md](setups/github/README.md) | [README.pt-BR.md](setups/github/README.pt-BR.md) |
+| GitHub Actions | Os quatro workflows do repositório de código, como iniciar um comando, variáveis e segredos do repositório, Copilot, Codex e Antigravity | [README.md](setups/github/README.md) | [README.pt-BR.md](setups/github/README.pt-BR.md) |
 | Ponte do Slack | O serviço que transforma menções ao bot em `plan`, `answer` e `approve`: quem é autenticado, o app do Slack, o token do GitHub, como executar e os limites | [README.md](setups/slack/README.md) | [README.pt-BR.md](setups/slack/README.pt-BR.md) |
 | Painel central | A página opcional com todos os cards: rodar o servidor, apontar as execuções para ele e o que é enviado | [README.md](setups/dashboard/README.md) | [README.pt-BR.md](setups/dashboard/README.pt-BR.md) |
 
@@ -570,7 +571,7 @@ O `jarvis-sdlc` leva um card do Jira do planejamento ao pull request sem uma pes
 | Peça | O que faz |
 | --- | --- |
 | Orquestrador (`scripts/sdlc_run.py`) | Quem conduz o fluxo é uma máquina de estados em Python, não a LLM. Ela chama a ferramenta de LLM uma vez por etapa, em sessão nova, roda entre as etapas os mesmos gates determinísticos do `jarvis-dev` e guarda o estado em arquivos |
-| Adaptador de ferramenta (`scripts/agent_driver.py`) | Roda Claude Code (referência), Codex ou GitHub Copilot CLI sob um mesmo contrato. O que falta numa ferramenta roda por um caminho neutro e aparece como `reduced` no resultado |
+| Adaptador de ferramenta (`scripts/agent_driver.py`) | Roda Claude Code (referência), Codex, GitHub Copilot CLI ou Google Antigravity CLI (`agy`) sob um mesmo contrato. O que falta numa ferramenta roda por um caminho neutro e aparece como `reduced` no resultado |
 | Pool de credenciais (`scripts/agent_pool.py`) | Reveza os tokens de assinatura da empresa (um por execução, espera ao bater no limite); a chave de API só é usada quando todos os tokens estão no limite |
 | Aprovação (`scripts/card_ready.py`, `scripts/approval.py`) | O desenvolvimento só começa com o OK de uma pessoa listada em `sdlc.approvers`, gravado nos checkpoints como `sdlc (OK by <aprovador>, <link>)` |
 | Integrações | Jira (`jira_client.py`: ler, comentar, mover) ou, para uma empresa que planeja no GitHub, a issue (`github_issues_client.py`: ler, comentar, labels, fechar - [documents/pt-BR/github-issues.md](documents/pt-BR/github-issues.md)), GitHub (`open_pr.py`: branch e pull request, nunca merge), Slack (`slack_notify.py`: mensagem de início e de fim de toda execução, na thread do card), artefatos levados de um runner a outro num repositório git (`artifacts_sync.py`) |
@@ -609,7 +610,7 @@ Num runner os mesmos comandos são iniciados pelos workflows; no Slack, menciona
 | App e ponte do Slack | [setups/slack/README.pt-BR.md](setups/slack/README.pt-BR.md) |
 | Painel central | [setups/dashboard/README.pt-BR.md](setups/dashboard/README.pt-BR.md) |
 
-**Estado na versão 2.0.** Os scripts são cobertos pelos testes automatizados, com LLM, Slack, GitHub e Jira falsos. Ainda não exercitado: um card de ponta a ponta com LLM real, os workflows num runner real, os serviços reais, e os adaptadores do Codex e do Copilot (escritos pela documentação de cada ferramenta).
+**Estado na versão 2.0.** Os scripts são cobertos pelos testes automatizados, com LLM, Slack, GitHub e Jira falsos. Ainda não exercitado: um card de ponta a ponta com LLM real, os workflows num runner real, os serviços reais, e os adaptadores do Codex, do Copilot e do Antigravity (escritos pela documentação de cada ferramenta).
 
 ## Jira
 
