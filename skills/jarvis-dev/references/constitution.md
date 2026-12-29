@@ -152,7 +152,7 @@ With the gate green, the Constitution is **immutable context** for the rest of t
 | Execute (includes workers) | `--digest execute`: code standards, errors and logs, tests, security, DoD, AI rules + dependencies | Code standards, errors and logs, security; no dependency outside the allowed ones |
 | Verifier | `--digest verifier`: security rules, DoD + dependencies | Checking Definition of Done, security rules and dependencies in the diff |
 | Resume | `--digest resume`: BR-NNN rules, glossary, API standards, versioning, DoD, stack | Business and technical details of the PR text |
-| Resume (`manual-test-writer`) | `--digest tests`: Environments and CI/CD (with Local execution), integrations, data architecture, security rules | How to bring the system up, authenticate and build the test data without rediscovering it in the code |
+| On request, outside the flow (`manual-test-writer`) | `--digest tests`: Environments and CI/CD (with Local execution), integrations, data architecture, security rules | How to bring the system up, authenticate and build the test data without rediscovering it in the code |
 
 Use the digest instead of opening the three documents: it is the same content, without the sections the phase does not use. A subagent receives the **command** in its payload and runs it once, at the start ([delegation.md](delegation.md)); the orchestrator runs it once per phase. Three cuts make it smaller - each one lists by name what it left out, and `--all` prints everything:
 

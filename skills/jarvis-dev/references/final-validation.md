@@ -140,7 +140,7 @@ The script chains `validate_validation.py`, requires a clean tree and publishes 
 
 The Entrega only starts with the push done (`PUSHED` / `UP_TO_DATE` / `NO_REMOTE`) or with the user's decision to proceed without it - record that decision in the `## Handoff` of `state.md` (`**Push**: not published - <reason>, user decision on <date>`).
 
-Then show only this in the chat (in the user's language - the wording below is the English sample) and ask the **[Entrega](resume.md) question** - the selection of the documents to generate (`All` · `Select` among `pull-request.md`, `qa-tests.md` and `decisions.md` · `None`, which ends the flow), which is the advance question of this transition and ends the turn. In automatic mode, announce it and proceed with All:
+Then show only this in the chat (in the user's language - the wording below is the English sample) and ask the **[Entrega](resume.md) question** - the selection of the documents to generate (`All` · `Only pull-request.md` · `Only decisions.md` · `None`, which ends the flow), which is the advance question of this transition and ends the turn. In automatic mode, announce it and proceed with All:
 
 ```markdown
 ## Validation: [ID_Task] - approved

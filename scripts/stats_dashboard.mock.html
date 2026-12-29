@@ -776,6 +776,7 @@
 "in another session": "em outra sessão",
 "now": "agora",
 "Tokens per stage": "Tokens por etapa",
+"After the end of the flow: {tokens} tokens · {cost} in {n} response(s) - opening the PR, review answers and fixes after the delivery; counted in the total, in no stage.": "Depois do fim do fluxo: {tokens} tokens · {cost} em {n} resposta(s) - abertura da PR, respostas da revisão e correções depois da entrega; entram no total, em nenhuma etapa.",
 "Tokens unavailable: no hook of this skill arrived in this session - stages, gates, commits and subagents do not appear either. Common cause in Claude Code: the hook command in the SKILL.md frontmatter did not find <code>stats.py</code> (the stderr is in the transcript's <code>async_hook_response</code> records). See <code>references/statistics.md › Problemas comuns</code>.": "Tokens indisponíveis: nenhum hook desta skill chegou nesta sessão - etapas, gates, commits e subagentes também não aparecem. Causa comum no Claude Code: o comando do hook no frontmatter do SKILL.md não encontrou o <code>stats.py</code> (o stderr fica nos registros <code>async_hook_response</code> do transcript). Veja <code>references/statistics.md › Problemas comuns</code>.",
 "Tokens unavailable: the harness does not expose the session transcript.": "Tokens indisponíveis: o harness não expõe o transcript da sessão.",
 "Input + output + cache, per stage. Hover to see the details.": "Entrada + saída + cache, por etapa. Passe o mouse para ver o detalhe.",
@@ -2522,6 +2523,8 @@ window.JARVIS_MOCK = {"version": 7, "generated": "2026-09-30T23:15:00", "base": 
         return `<div class="row hit" data-tip="${esc(tipTxt)}"><div class="nm">${esc(TD(s.name))}</div><div class="track">${k.total ? `<div class="seg t" style="width:${(k.total / maxK * 100).toFixed(2)}%"></div>` : ""}</div><div class="val">${k.total ? tok(k.total) : "-"}</div></div>`;
       }).join("");
       html += `</div>`;
+      const af = t.after_flow;
+      if (af && af.messages) html += `<p class="muted">${T("After the end of the flow: {tokens} tokens · {cost} in {n} response(s) - opening the PR, review answers and fixes after the delivery; counted in the total, in no stage.", { tokens: tok(af.tokens.total), cost: usd(af.cost_usd), n: af.messages })}</p>`;
     }
     html += `</div></section>`;
 

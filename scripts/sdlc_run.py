@@ -72,7 +72,7 @@ REFERENCES = os.path.join(JARVIS_ROOT, "skills", "jarvis-sdlc", "references")
 DEFAULT_ATTEMPTS = 3
 GATE_TIMEOUT = 1800
 FEEDBACK_CHARS = 6000
-DELIVERY_DOCS = "pr,tests,decisions"
+DELIVERY_DOCS = "pr,decisions"
 
 # (name, segment, runs the LLM tool, optional)
 STAGES = (

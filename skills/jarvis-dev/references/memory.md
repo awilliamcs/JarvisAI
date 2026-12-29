@@ -103,8 +103,9 @@ If the file does not exist yet, create it with the two section headings and empt
 | Pause work / end of session | `## Handoff` | **Replace** - overwrite only the Handoff section |
 | Resume work / start of session | `## Handoff` | **Read** - load the snapshot and then reconcile with git before acting |
 | Resume work / start of session | `## Decisions` | **Read** - reconfirm the active constraints before designing |
-| Closing of the Delivery (`Entrega`) stage (Resume) | `## Handoff` | **Replace** - feature completed + the push (`**Push**`) + the Delivery selection (`**Entrega**`: documents generated among `pull-request.md`, `qa-tests.md` and `decisions.md`, or `no document`) with the paths |
+| Closing of the Delivery (`Entrega`) stage (Resume) | `## Handoff` | **Replace** - feature completed + the push (`**Push**`) + the Delivery selection (`**Entrega**`: documents generated between `pull-request.md` and `decisions.md`, or `no document`) with the paths |
 | User postpones the advance to the next stage | `## Handoff` | **Replace** - stage completed and the next one pending confirmation |
+| User accepts the offer of a fresh context (entry of the Execute or of the Entrega) | `## Handoff` | **Replace** - stage approved, `Next step` (the first task of the Execute, or `delivery_prepare.py --docs <seleção>`) and what was answered in the question; after `/compact` or in the new session, the Handoff is the source |
 
 ---
 

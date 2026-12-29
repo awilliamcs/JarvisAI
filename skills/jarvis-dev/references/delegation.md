@@ -7,7 +7,8 @@ Orchestrator-side mechanics for the subagents used during the Execute and the Va
 - [agents/tools/business-validator.md](../../../agents/tools/business-validator.md) - business verifier (Validation stage)
 - [agents/tools/feature-code-reviewer.md](../../../agents/tools/feature-code-reviewer.md) - code verifier for the whole feature (Validation stage)
 - [agents/tools/pull-request-writer.md](../../../agents/tools/pull-request-writer.md) - PR text (Resume stage)
-- [agents/tools/manual-test-writer.md](../../../agents/tools/manual-test-writer.md) - Testes QA document: business rules, endpoints with examples, script and scenarios (Resume stage)
+- [agents/tools/decisions-writer.md](../../../agents/tools/decisions-writer.md) - Decisions document: the questions of the flow and the decisions taken for lack of information in the story (Resume stage)
+- [agents/tools/manual-test-writer.md](../../../agents/tools/manual-test-writer.md) - Testes QA document: business rules, endpoints with examples, script and scenarios (**outside the flow** - only on explicit request)
 
 ## Phase-Batch Workers
 
@@ -18,14 +19,16 @@ Orchestrator-side mechanics for the subagents used during the Execute and the Va
 
 Confusing the two (one worker per phase) is what fragments the execution: the number of dependency layers of a feature has nothing to do with the ideal workload per worker. Building batches by task budget separates the two concerns without breaking phases.
 
-**Trigger:** count the total tasks across all the phases when closing the Tasks. If the feature takes up **more than one batch** (> ~8 tasks), the offer of subagents per batch goes into the **same approval question as `tasks.md`** ([tasks.md](tasks.md) steps 6-7) and the answer is stored in the header (`**Execution**`; `**Execução**` in a Portuguese `tasks.md`). If it fits in a single batch (≤ ~8 tasks), execute inline in the main window - no subagent is created.
+**Trigger:** count the total tasks across all the phases when closing the Tasks. With **4 tasks or more**, the offer of subagents per batch goes into the **same approval question as `tasks.md`** ([tasks.md](tasks.md) steps 6-7) and the answer is stored in the header (`**Execution**`; `**Execução**` in a Portuguese `tasks.md`) - a feature of 4 to ~8 tasks is one batch, in one worker. With up to 3 tasks, execute inline in the main window - no subagent is created.
+
+**Why from 4 tasks.** When the Execute starts, the main window already carries the Constitution, the spec, the plan and the tasks, and every step of an inline task reads all of it again. In the measured runs a turn of the orchestrator in the Execute carried ~512 thousand tokens of context and a turn of a batch worker ~170 thousand: the same step costs about a third in a worker. The former threshold (more than ~8 tasks) left the features of 4 to 8 tasks paying the full window in every step.
 
 **Batch-building algorithm (budget ≈ 7 tasks/worker, aligned to phases):**
 
 The sweet spot measured in benchmark is ~7 tasks of context per worker (~20 tasks → 3 workers). Pack whole phases within that budget:
 
 1. Count the total tasks `T`.
-2. If `T ≤ ~8` → inline, no subagents.
+2. If `T ≤ 3` → inline, no subagents. If `4 ≤ T ≤ ~8` → one batch with all the phases, one worker.
 3. Otherwise, walk through the phases **in order**, accumulating whole phases in the current batch. When the accumulated task count of the batch reaches ~7 **and** there are still phases left, close the batch and start the next one.
 4. **Never split a phase** between workers - the cut only happens at a phase boundary. This preserves the dependency order and keeps the tasks of a phase + the shared context in a single worker.
 5. If the last batch is an isolated leftover (1-2 tasks), merge it into the previous batch.
@@ -38,7 +41,7 @@ Result ≈ `ceil(T / 7)` workers, scaling linearly. Unevenness is absorbed by th
 
 **Caveat about coarse phases:** since the cut only falls on phase boundaries, very coarse phases limit how finely it is possible to pack. If a single phase alone exceeds ~1.5× the budget (~10+ tasks), that is an authoring smell in the Tasks - split it into real subphases during the Tasks (at a genuine dependency/cohesion boundary), never at dispatch time.
 
-**Offer and then confirm (never create automatically):** the recommended option of the task approval question says: "This feature has [T] tasks in [N] phases; I propose [K] subagents (~7 tasks each, whole phases per worker), in sequence, each one reporting a compact summary - this keeps the main window lean without fragmenting too much". The user must accept explicitly (by choosing the option). If they decline, execute inline. In automatic mode, the proposal is announced and followed.
+**Offer and then confirm (never create automatically):** the recommended option of the task approval question says: "This feature has [T] tasks in [N] phases; I propose [K] subagent(s) (up to ~7 tasks each, whole phases per worker), in sequence, each one reporting a compact summary - each step runs in a window about a third of the size of this one". The user must accept explicitly (by choosing the option). If they decline, execute inline. In automatic mode, the proposal is announced and followed.
 
 **Execution model - one worker per batch with a task budget, sequential:**
 
@@ -114,12 +117,12 @@ Both are read-only and receive the git surface computed once per round. The `bus
 
 ## Delivery (`Entrega`, Resume)
 
-**The stage is mandatory; the documents are the ones the user selects.** With the Validation approved (`validate_validation.py` = 0) and the commits published (`push_feature.py`), the Delivery opens with the selection question ([resume.md](resume.md) step 2: `All` · `Select` among `pull-request.md`, `qa-tests.md` and `decisions.md` · `None`; automatic mode = All). `decisions.md` has no writer: the orchestrator writes it from the record of questions (`decisions_log.py list <ID_Task> --md`). Dispatch only the writers of the selected documents - in parallel when it is both -, without depending on the batch offer:
+**The stage is mandatory; the documents are the ones the user selects.** With the Validation approved (`validate_validation.py` = 0) and the commits published (`push_feature.py`), the Delivery opens with the selection question ([resume.md](resume.md) step 2: `All` · `Only pull-request.md` · `Only decisions.md` · `None`; automatic mode = All). Before the question, the orchestrator records in the log every question of the conversation that is still unrecorded; then one call of `delivery_prepare.py` writes `delivery-package.md` (entry gate, write paths, range, git surface, code graph impact). Dispatch only the writers of the selected documents - in parallel when it is both -, without depending on the batch offer:
 
 - `pull-request-writer` → `<artefatos>/Resume/[ID_Task]/pull-request.md`
-- `manual-test-writer` → `<artefatos>/Resume/[ID_Task]/qa-tests.md`
+- `decisions-writer` → `<artefatos>/Resume/[ID_Task]/decisions.md`
 
-Both receive the same package (paths of `Plan/[ID_Task]/`, of the Constitution, of `state.md`, the language of the artifacts, the base branch, the feature branch, the commit range and the output directory) and are read-only in the repository. The documents are self-contained (they do not cite documents, tools or IDs of the flow - the information is copied, in full); `qa-tests.md` carries the business rules and the changed endpoints with example request and response and has to be enough to test. With `None`, no writer is dispatched. Details in [resume.md](resume.md).
+Both receive the **path of the same package** - `<artefatos>/Plan/[ID_Task]/delivery-package.md`, with the paths of `Plan/[ID_Task]/`, of the Constitution and of `state.md`, the language of the artifacts, the base branch, the feature branch, the commit range, the git surface and the write path of each document - and are read-only in the repository. The orchestrator does not read the package and pastes nothing in the payload. The documents are self-contained (they do not cite documents, tools or IDs of the flow - the information is copied, in full); each writer runs its own gate before returning. `qa-tests.md` is not generated by the stage (`manual-test-writer`, only on explicit request). With `None`, no writer is dispatched. Details in [resume.md](resume.md).
 
 **Failure handling:** run `validate_resume.py <ID_Task> --docs <seleção>`; return the errors of each file to the agent that generated it and run again, at most **3 iterations**. Pending items (something the agent did not find in the code) are not a gate failure: present them to the user in the final summary.
 
@@ -220,7 +223,7 @@ And the contract, verbatim: *"You are the company's guardrails check at the end 
 
 ## Code graph in the subagents' payload
 
-Add this line to the payload of **every** subagent that reads code (workers, Verifier, `business-validator`, `feature-code-reviewer`, `pull-request-writer`, `manual-test-writer`, `jira-history`), with the `<skill-dir>`, the repository and the company already resolved:
+Add this line to the payload of **every** subagent that reads code (workers, Verifier, `business-validator`, `feature-code-reviewer`, `pull-request-writer`, `jira-history`), with the `<skill-dir>`, the repository and the company already resolved:
 
 ```
 Code graph: locate before reading - `python3 <jarvis-root>/scripts/code_graph.py <outline <arquivo> | symbol <Nome> | usages <Nome> | impact <arquivo> | tests-for <arquivo> | search <termos>> --root <repositório> --company <id>`. Read only the located excerpt; no whole file just to find a function. The graph LOCATES, it is never evidence: read the real code before editing, before citing file:line and when the answer is `by name`, `stale` or empty. Do not reread: an excerpt already read stays in your context; after Edit/Write do not reopen the file to confirm; to go back to a point, `grep -n` + Read with offset/limit.
@@ -234,7 +237,7 @@ Besides the line, each role receives what the orchestrator has already queried, 
 | `verifier` | `tests-for --range <primeiro>^..HEAD` (the tests that the range reaches) and, in the re-verification, `impact --range <HEAD verificado>..HEAD` |
 | `feature-code-reviewer` | `callers --range <primeiro>^..HEAD` (in round 2+, of the delta of the corrections) |
 | `business-validator` | nothing besides the line: it starts from the requirements, not from the diff |
-| `manual-test-writer` | the routes of `structure` and the `impact --range <primeiro>^..HEAD` |
+| `manual-test-writer` (on request) | the routes of `structure` and the `impact --range <primeiro>^..HEAD` |
 | `jira-history` | `search <termos do card>` |
 
 A query that fails or a language outside the index: do not add the role's block and carry on - no gate depends on the graph.
@@ -246,7 +249,7 @@ A query that fails or a language outside the index: do not add the role's block 
 The skill's hooks do not reach the subagents' commands. In Claude Code, the installer puts the same RTK hook in the frontmatter of every Jarvis agent, so the RTK line of `stats.py start` (or of `rtk_bridge.py status`) says how the subagents get RTK:
 
 - `RTK active (...) - agents: hook` → the agents' own hook rewrites their commands: **add nothing** to the payload.
-- `RTK active (...) - agents: payload line` (installation as a plugin, where Claude Code ignores hooks in the agents' frontmatter) **or a harness without hooks (Copilot)** → add the line below to the payload of **every** subagent (workers, Verifier, `business-validator`, `feature-code-reviewer`, `pull-request-writer`, `manual-test-writer`).
+- `RTK active (...) - agents: payload line` (installation as a plugin, where Claude Code ignores hooks in the agents' frontmatter) **or a harness without hooks (Copilot)** → add the line below to the payload of **every** subagent (workers, Verifier, `business-validator`, `feature-code-reviewer`, `pull-request-writer`, `decisions-writer`).
 - `RTK disabled ...` or `RTK enabled, but not installed ...` → add nothing.
 
 The line:
@@ -273,7 +276,7 @@ Judge the tier by the work in front of the role, not by the name of the role:
 | Verifier | Adversarial reasoning: designs mutations, rederives the coverage, judges the precision of the results | Medium to high |
 | Validation - `feature-code-reviewer` | Hunts bugs, security flaws and inconsistencies in the whole diff of the feature | High reasoning (the file pins `opus`) |
 | Validation - `business-validator` | Cross-checks request, card and spec against the code, item by item, with evidence | Medium (the file pins `sonnet`) |
-| Resume (`pull-request-writer`, `manual-test-writer`) | Synthesis over already validated artifacts + reading the code for routes, payloads and data | Medium |
+| Resume (`pull-request-writer`, `decisions-writer`) | Synthesis over already validated artifacts and the question log | Medium |
 | Specify / Tasks authoring | Structured, but dependent on judgment | Medium to high |
 
 **Rules of thumb:**

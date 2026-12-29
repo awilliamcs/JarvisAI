@@ -353,9 +353,9 @@ class TestDecisoes(unittest.TestCase):
 
 class TestSelecaoDeDocumentos(unittest.TestCase):
     def test_parse_docs(self):
-        self.assertEqual(parse_docs(None), {"pr", "tests", "decisions"})
-        self.assertEqual(parse_docs("all"), {"pr", "tests", "decisions"})
-        self.assertEqual(parse_docs("todos"), {"pr", "tests", "decisions"})
+        self.assertEqual(parse_docs(None), {"pr", "decisions"})  # qa-tests.md left the stage: only when named
+        self.assertEqual(parse_docs("all"), {"pr", "decisions"})
+        self.assertEqual(parse_docs("todos"), {"pr", "decisions"})
         self.assertEqual(parse_docs("pr,decisions"), {"pr", "decisions"})
         self.assertEqual(parse_docs("pr,decisoes"), {"pr", "decisions"})
         self.assertEqual(parse_docs("decisões"), {"decisions"})
@@ -380,14 +380,15 @@ class TestSelecaoDeDocumentos(unittest.TestCase):
             self.assertIn("selected documents: pull-request.md", out)
             rc, out = run()  # sem --docs: todos
             self.assertEqual(rc, 1)
-            self.assertIn("qa-tests.md: missing", out)
+            self.assertNotIn("qa-tests.md", out)  # not part of the stage any more
             self.assertIn("decisions.md: missing", out)
             write(os.path.join(resume, "decisions_v1.md"), DEC_OK)
             rc, out = run("--docs", "pr,decisions")
             self.assertEqual(rc, 0, out)
             self.assertIn("selected documents: pull-request.md, decisions.md", out)
-            rc, out = run("--docs", "tests")
+            rc, out = run("--docs", "tests")  # on request, by name: still validated
             self.assertEqual(rc, 1)
+            self.assertIn("qa-tests.md: missing", out)
             rc, out = run("--docs", "none")
             self.assertEqual(rc, 0, out)
             self.assertIn("none - Entrega closed without documents", out)

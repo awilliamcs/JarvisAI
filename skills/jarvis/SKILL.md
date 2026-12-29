@@ -3,7 +3,7 @@ name: jarvis
 description: Jarvis IA - router for the team of specialist agents (development, infrastructure, database, business, design and tools). The user names the agent ("use postgres-dba", "usa o postgres-dba", "@python-engineer", "design team", "time de design") or Jarvis picks one, dispatches, coordinates and consolidates the delivery. Use when someone calls "jarvis", asks "which agent solves this", "call agent X", "put a team together for this" ("qual agente resolve isso", "chama o agente X", "monta um time pra isso"), or on a technical/product request that benefits from a specialist. `general-summary [company]` (or `resumo_geral`) opens the overall summary (time, tokens, cost) of the jarvis-dev features of one company. Triage of a code change - a small adjustment (up to three files, one sentence) goes through the compact flow (`quick` - Specify, Tasks, Execute, Validation, one question); a feature with spec, tasks and verification belongs to the jarvis-dev skill.
 argument-hint: "[agent | quick | dev | docs | agents | general-summary [company] | version] <request>"
 metadata:
-  version: "2.6.1"
+  version: "2.7"
 # Hooks, active only while the skill is in use: RTK (rtk_bridge.py, in <jarvis-root>/scripts = this skill's ../../scripts, with
 # `rtk.enabled: true` in the configuration file) and the statistics dashboard (stats.py, in the background) of the compact
 # flow (`/jarvis quick`), which this skill runs without activating jarvis-dev - the same hooks as the flow's; without an
@@ -64,7 +64,7 @@ hooks:
 
 # Jarvis IA - Agent Router
 
-**Version:** 2.6.1
+**Version:** 2.7
 
 Take the request, pick the right specialist, deliver the result. The user picks the agent whenever they want; when they do not, you pick for them. A request that changes code goes through the [Triage](#triage---three-lanes): direct lane (an agent), compact flow (`quick`) or full flow (`jarvis-dev`).
 
@@ -275,13 +275,14 @@ Summary for routing, **generated from the agents' frontmatter** by `python setup
 | ----- | ----------- |
 | `business-validator` | *Internal to `jarvis-dev` (Validation stage - business validation) - not routable* |
 | `code-reviewer-precommit` | *Internal to `jarvis-dev`, optional and outside the standard cycle; to review the stage or local changes use `code-reviewer` - not routable* |
+| `decisions-writer` | *Internal to `jarvis-dev` (Entrega stage) - not routable* |
 | `docs-verifier` | *Internal to `jarvis-docs` (Verification stage); to document a system use the `jarvis-docs` skill - not routable* |
 | `feature-code-reviewer` | *Internal to `jarvis-dev` (Validation stage - code review of the feature); to review code or a PR use `code-reviewer` - not routable* |
 | `git-expert` | Git: conflicts, history rewriting, commit recovery, branching strategy, bisect; before a destructive operation |
 | `github-pr` | *Internal to `code-reviewer` (PR mode) - not routable* |
 | `jira-history` | *Internal to `jarvis-dev` (Constitution stage); to document a story in Jira use `jira-story` - not routable* |
 | `jira-story` | Document or refine a story in Jira, with technical refinement and test scenarios |
-| `manual-test-writer` | *Internal to `jarvis-dev` (Entrega stage); for test automation use `cypress-qa-analyst` / `go-sdet-backend` - not routable* |
+| `manual-test-writer` | *Internal to `jarvis-dev` (QA Tests document, only on explicit request - outside the Entrega); for test automation use `cypress-qa-analyst` / `go-sdet-backend` - not routable* |
 | `memory-query` | Answer questions about the project from `.claude/memory/`, quoting it literally |
 | `phase-batch-worker` | *Internal to `jarvis-dev` (Execute batches) - not routable* |
 | `project-memory-keeper` | Create/update the project memory, READMEs, CONTEXT.md and ADRs after changes |

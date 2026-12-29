@@ -180,7 +180,7 @@ Em todos os destinos, `documents/*.md` vai para `<base>/documents/` (as traduç�
 O que o script faz e não faz:
 
 - No Copilot, os agentes ficam sem subpastas, com extensão `.agent.md`, `tools` convertido para os aliases do Copilot (`execute`, `read`, `search`, `edit`, `web`, `agent`) e sem `model` e `color`. Sem `model`, o agente usa o modelo selecionado no chat.
-- Os agentes internos do `jarvis-dev` (`phase-batch-worker`, `verifier`, `pull-request-writer`, `manual-test-writer`) recebem `user-invocable: false` no Copilot: continuam despacháveis como sub-agente, mas saem do menu.
+- Os agentes internos do `jarvis-dev` (`phase-batch-worker`, `verifier`, `pull-request-writer`, `decisions-writer`, `manual-test-writer`) recebem `user-invocable: false` no Copilot: continuam despacháveis como sub-agente, mas saem do menu.
 - Sobrescreve só os arquivos do Jarvis IA; nunca apaga outros arquivos. Rode de novo para atualizar.
 - Recusa `--scope project` apontando para o próprio repositório do Jarvis (sai com código 2).
 
@@ -225,7 +225,7 @@ Estrutura gerada pela skill:
 | `<artifacts.dir da empresa>/` | Ou JARVIS\_ARTIFACTS\_DIR (padrão) para empresa sem dir próprio |
 | `Constitution/` | guidelines.md, business.md, architecture.md, jira/&lt;chave&gt;.md |
 | `Plan/<ID_Task>/` | spec.md, clarify.md, context.md, plan.md, tasks.md, validation.md |
-| `Resume/<ID_Task>/` | pull-request.md, qa-tests.md, decisions.md, statistics.\* |
+| `Resume/<ID_Task>/` | pull-request.md, decisions.md, statistics.\* (qa-tests.md só a pedido) |
 | `<stats>/` | Diretório ÚNICO das estatísticas e do painel, por sessão (JARVIS\_STATS\_DIR, `stats.dir` do arquivo ou &lt;JARVIS\_ARTIFACTS\_DIR&gt;/.stats) |
 
 <p align="right"><a href="#top">↑ topo</a></p>
@@ -441,7 +441,7 @@ Depois do setup, você não roda estes scripts à mão: a skill os chama como ga
 | Retomada | `validate_tasks.py <feature> --commits` | Tabela tarefa ↔ commit pelo `**Hash**` da tarefa, mais commits sem registro com a tarefa provável (pelo `Where`); sai 1 quando há divergência a reconciliar. |
 | Depois da Validation aprovada | `push_feature.py <feature>` | Publica os commits da feature (`git push` para a branch de mesmo nome, sem `--force`); encadeia o `validate_validation`; para em branch protegida (saída 3) ou push rejeitado (saída 4). |
 | Cada pergunta respondida | `decisions_log.py add <feature> --stage ... --kind gap\|flow ...` | Registra contexto, pergunta, opções, recomendação e decisão em `Plan/<ID_Task>/questions.jsonl`; `list --md` imprime as tabelas do `decisions.md`. |
-| Fim da Entrega (Resume) | `validate_resume.py <feature> --docs <pr,tests,decisions\|...\|none>` | Encadeia o `validate_validation` e valida só os documentos selecionados, todos sem referência a artefatos do fluxo: `pull-request.md` (intervalo de commits obrigatório, arquivos batendo com o `git diff`), `qa-tests.md` (regras de negócio, endpoints com request/response de exemplo, roteiro, cenários e cobertura) e `decisions.md` (as duas tabelas, com todas as perguntas registradas). |
+| Fim da Entrega (Resume) | `validate_resume.py <feature> --docs <pr,decisions\|pr\|decisions\|none>` | Encadeia o `validate_validation` e valida só os documentos selecionados, todos sem referência a artefatos do fluxo: `pull-request.md` (intervalo de commits obrigatório, arquivos batendo com o `git diff`), `qa-tests.md` (regras de negócio, endpoints com request/response de exemplo, roteiro, cenários e cobertura) e `decisions.md` (as duas tabelas, com todas as perguntas registradas). |
 
 Códigos de saída comuns: 0 aprovado, 1 violação (ou erro da API no `jira.ps1`), 2 erro de uso ou de configuração.
 

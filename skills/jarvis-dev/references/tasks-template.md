@@ -28,7 +28,7 @@ Implement these tasks with the `jarvis-dev` skill: **activate it by name and fol
 **Profile**: full | quick (quick = compact flow run by the `jarvis` skill, `references/quick.md`: no Verifier, no Entrega; the gates read it)
 **Cycle**: tdd (test first: the tests of each task are written and seen failing - `run_gate.py --level red` - before the implementation; the gates read it and require the red run of every task with tests)
 **Security**: none | <surfaces: auth, secrets, pii, upload, payments> (the sensitive surface decided in the Specify - `jev_decide.py spec` or your sweep - and confirmed in the Plan; with any surface, the `security-specialist` is consulted)
-**Execution**: inline | batches (N workers, ~7 tasks each) - decided at approval
+**Execution**: inline | batches (N workers, up to ~7 tasks each) - decided at approval
 
 ---
 

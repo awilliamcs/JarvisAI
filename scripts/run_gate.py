@@ -14,7 +14,7 @@ How it works:
      the task ID, or a path to the tasks.md / feature directory).
   2. Takes the `Command` of the row whose `Gate Level` matches --level (case-insensitive;
      backticks around the command are removed; `\\|` becomes `|`).
-  3. Runs the command with shell=True, cwd=--root, timing it; shows the last ~40 lines
+  3. Runs the command with shell=True, cwd=--root, timing it; shows the last ~40 lines when the command fails and the last 8 when it passes
      of the combined output (stdout + stderr) and the exit code.
   4. Counts the tests from the OUTPUT (not from the command): pytest, jest, vitest, go test,
      dotnet test and cargo test; unknown runner -> null counts.
@@ -155,7 +155,8 @@ PLACEHOLDER_RE = re.compile(r"\{(changed|changed_dirs|affected_tests|affected_te
 AFFECTED_RE = re.compile(r"\{affected_test")
 MAX_INLINE_TESTS = 60  # above this {affected_tests} becomes the tests' directories (short command line)
 LOG_NAME = "gate-log.jsonl"
-TAIL_LINES = 40
+TAIL_LINES = 40       # output shown when the command fails: the failures are what the next step reads
+TAIL_LINES_PASS = 8   # command passed: the summary of the runner is enough - the rest would only fill the context
 RUNNERS = ("pytest", "jest", "vitest", "go", "dotnet", "cargo", "unknown")
 
 ANSI_RE = re.compile(r"\x1b\[[0-9;?]*[A-Za-z]")
@@ -852,7 +853,7 @@ def main(argv=None):
 
     timeout = resolve_timeout(args.timeout, level)
     code, output, duration, timed_out = run(command, root, timeout)
-    tail = output.splitlines()[-TAIL_LINES:]
+    tail = output.splitlines()[-(TAIL_LINES if code != 0 else TAIL_LINES_PASS):]
     if tail:
         print(f"--- output ({'last line' if len(tail) == 1 else f'last {len(tail)} lines'}) ---")
         for ln in tail:

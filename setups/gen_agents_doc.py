@@ -68,7 +68,8 @@ INTERNAL_HINTS = {
     "business-validator": "to `jarvis-dev` (Validation stage - business validation)",
     "feature-code-reviewer": "to `jarvis-dev` (Validation stage - code review of the feature); to review code or a PR use `code-reviewer`",
     "pull-request-writer": "to `jarvis-dev` (Entrega stage)",
-    "manual-test-writer": "to `jarvis-dev` (Entrega stage); for test automation use `cypress-qa-analyst` / `go-sdet-backend`",
+    "decisions-writer": "to `jarvis-dev` (Entrega stage)",
+    "manual-test-writer": "to `jarvis-dev` (QA Tests document, only on explicit request - outside the Entrega); for test automation use `cypress-qa-analyst` / `go-sdet-backend`",
     "docs-verifier": "to `jarvis-docs` (Verification stage); to document a system use the `jarvis-docs` skill",
 }
 # Curated text of the "When to use" column of the router's catalog (a single place, like FASES).
@@ -166,7 +167,8 @@ FASES = {
     "business-validator": "*Internal* - Validation",
     "feature-code-reviewer": "*Internal* - Validation",
     "pull-request-writer": "*Internal* - Resume",
-    "manual-test-writer": "*Internal* - Resume",
+    "decisions-writer": "*Internal* - Resume",
+    "manual-test-writer": "*Internal* - on request",
     "adr": "Plan",
     "architecture-diagram": "Plan",
     "sequence-diagram": "Plan",

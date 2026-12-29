@@ -117,7 +117,7 @@ With `**Profile**: quick` in the header the gate does not require `validation.md
 - Guardrails: specify PASS | WARN | FAIL · tasks ... · execute ... · validation ...   (only when the company has them)
 - Custom agents: execute `<agent>` PASS | WARN | FAIL · validation `<agent>` ...   (only when the company has them)
 - Report: `<artefatos>/Plan/[ID_Task]/final-validation.md` · Dashboard: <url>
-- PR text or QA tests, if needed: `/jarvis dev delivery [ID_Task]`
+- PR text or decisions document, if needed: `/jarvis dev delivery [ID_Task]`
 ```
 
 `/jarvis dev delivery <ID_Task>` generates the Entrega documents of a compact feature on demand (its entry gate, `validate_validation.py`, accepts the quick profile); the company's custom agent of `delivery` runs there, after `validate_resume.py` ([resume.md](resume.md) step 6b).
