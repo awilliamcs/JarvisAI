@@ -144,9 +144,11 @@ agy --output-format json --mode accept-edits [--model <m>] [--add-dir <artefatos
 - **Permissões.** O driver nunca acrescenta `--dangerously-skip-permissions`. Libere o que as etapas precisam em
   `permissions` do arquivo de configuração, ou troque os argumentos em `agents.tools.antigravity.args`. Pule as
   verificações de permissão só dentro de um contêiner descartável.
-- **Login.** No runner, a chave de API: o `JARVIS_AGENT_API_KEY` vira `GEMINI_API_KEY`, que o `agy` só lê com
-  `"modelProvider": "gemini"` no `settings.json`. O workflow grava esse arquivo quando o runner não tem um. O login de
-  assinatura fica no cofre de credenciais do sistema, então a lista de tokens (`credentials`) não se aplica.
+- **Login.** No runner, a chave de API do provedor `gemini` (driver `antigravity`): `{"gemini": {"api_key": "..."}}` no
+  `JARVIS_AGENT_KEYS` vira `GEMINI_API_KEY`, que o `agy` só lê com `"modelProvider": "gemini"` no `settings.json`. O
+  workflow grava esse arquivo quando o runner não tem um. O login de assinatura fica no cofre de credenciais do sistema,
+  então só conta como login da própria máquina; num runner o Gemini entra na segunda rodada da
+  [ordem de uso](sdlc.md#ferramentas-e-provedores-de-llm), com as chaves de API.
 - **Capacidades.** Só `usage` é nativa. Saída estruturada, subagentes, retomada e skills seguem pelo caminho neutro até
   o driver ser validado contra a ferramenta real (`validated: false`).
 

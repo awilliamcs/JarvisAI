@@ -55,9 +55,10 @@ TEXTS = {
         "AWAITING_APPROVAL": ":raised_hand: *{key}* - planning finished, waiting for the OK of an approver",
         "NEEDS_INPUT": ":question: *{key}* - stopped at {stage} and needs an answer",
         "FAILED": ":x: *{key}* - failed at {stage}",
-        "LIMIT": ":hourglass: *{key}* - stopped at {stage}: no credential left (usage limit)",
+        "LIMIT": ":hourglass: *{key}* - stopped at {stage}: usage limit reached on every subscription and API key",
         "pr": "Pull request", "question": "Question", "options": "Options", "reason": "Reason", "stages": "Stages",
         "reduced": "Ran in reduced mode", "not_ready": "The card is not ready for development",
+        "api_key": ":money_with_wings: Ran on an API key (billed per use)",
     },
     "pt": {
         "start": ":arrow_forward: *{key}*{summary} - iniciando {what} ({tool})",
@@ -67,9 +68,10 @@ TEXTS = {
         "AWAITING_APPROVAL": ":raised_hand: *{key}* - planejamento concluído, aguardando o OK de um aprovador",
         "NEEDS_INPUT": ":question: *{key}* - parou em {stage} e precisa de uma resposta",
         "FAILED": ":x: *{key}* - falhou em {stage}",
-        "LIMIT": ":hourglass: *{key}* - parou em {stage}: nenhuma credencial disponível (limite de uso)",
+        "LIMIT": ":hourglass: *{key}* - parou em {stage}: limite de uso atingido em todas as assinaturas e API keys",
         "pr": "Pull request", "question": "Pergunta", "options": "Opções", "reason": "Motivo", "stages": "Etapas",
         "reduced": "Rodou em modo reduzido", "not_ready": "O card não está pronto para o desenvolvimento",
+        "api_key": ":money_with_wings: Rodou em API key (cobrança por uso)",
     },
 }
 
@@ -212,6 +214,9 @@ def end_text(result, language="en"):
     reduced = sorted({f for s in result.get("stages") or [] for f in (s.get("reduced") or [])})
     if reduced:
         lines.append(f"{t['reduced']}: " + ", ".join(reduced))
+    billed = [s for s in result.get("stages") or [] if s.get("credential_kind") == "api_key"]
+    if billed:  # the subscriptions were at their limit: these stages cost money
+        lines.append(f"{t['api_key']}: " + " · ".join(f"{s['name']} ({s.get('provider') or s.get('tool')})" for s in billed))
     checked = [s for s in result.get("stages") or [] if (s.get("guardrail") or {}).get("result")]
     if checked:  # only for a company with guardrails
         lines.append("Guardrails: " + " · ".join(

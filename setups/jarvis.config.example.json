@@ -45,46 +45,79 @@
   "agents": {
     "default": null,
     "order": null,
-    "wait_s": null,
     "cooldown_s": null,
     "tools": {
       "claude": {
+        "driver": null,
         "command": null,
         "args": null,
-        "credentials": null,
+        "subscription": null,
         "api_key": null,
         "credential_env": null,
         "api_key_env": null,
+        "env": null,
         "timeout_s": null,
         "models": {}
       },
       "codex": {
+        "driver": null,
         "command": null,
         "args": null,
-        "credentials": null,
+        "subscription": null,
         "api_key": null,
         "credential_env": null,
         "api_key_env": null,
+        "env": null,
         "timeout_s": null,
         "models": {}
       },
       "copilot": {
+        "driver": null,
         "command": null,
         "args": null,
-        "credentials": null,
+        "subscription": null,
         "api_key": null,
         "credential_env": null,
         "api_key_env": null,
+        "env": null,
         "timeout_s": null,
         "models": {}
       },
       "antigravity": {
+        "driver": null,
         "command": null,
         "args": null,
-        "credentials": null,
+        "subscription": null,
         "api_key": null,
         "credential_env": null,
         "api_key_env": null,
+        "env": null,
+        "timeout_s": null,
+        "models": {}
+      },
+      "gemini": {
+        "driver": "antigravity",
+        "command": null,
+        "args": null,
+        "subscription": null,
+        "api_key": null,
+        "credential_env": null,
+        "api_key_env": null,
+        "env": null,
+        "timeout_s": null,
+        "models": {}
+      },
+      "deepseek": {
+        "driver": "claude",
+        "command": null,
+        "args": null,
+        "subscription": null,
+        "api_key": null,
+        "credential_env": null,
+        "api_key_env": "ANTHROPIC_AUTH_TOKEN",
+        "env": {
+          "ANTHROPIC_BASE_URL": "https://api.deepseek.com/anthropic"
+        },
         "timeout_s": null,
         "models": {}
       }

@@ -302,14 +302,23 @@ class CiTest(unittest.TestCase):
         self.assertEqual(sdlc_ci.main(self.env(SDLC_KEY="x"), run=calls.append), 1)
         self.assertEqual(calls, [])
 
-    def test_segredos_com_o_nome_da_empresa_e_da_ferramenta(self):
-        env = {"JIRA_TOKEN": "j", "SLACK_TOKEN": "s", "PR_TOKEN": "p", "AGENT_CREDENTIALS": '["a"]', "AGENT_API_KEY": "k",
+    def test_segredos_com_o_nome_da_empresa_e_do_provedor(self):
+        keys = {"claude": {"subscription": "s1", "api_key": "k1"}, "codex": {"api_key": "k2"}, "deepseek": {"api_key": "k3"}}
+        env = {"JIRA_TOKEN": "j", "SLACK_TOKEN": "s", "PR_TOKEN": "p", "AGENT_KEYS": json.dumps(keys),
                "JARVIS_SLACK_TOKEN_GRUPO_ACME": "ja-existia"}
         sdlc_ci.map_secrets(env, "grupo-acme", "claude")
         self.assertEqual(env["JIRA_API_TOKEN_GRUPO_ACME"], "j")
         self.assertEqual(env["JARVIS_SLACK_TOKEN_GRUPO_ACME"], "ja-existia")  # o que já estava definido não é trocado
         self.assertEqual(env["JARVIS_GITHUB_TOKEN_GRUPO_ACME"], "p")
-        self.assertEqual((env["JARVIS_AGENT_CLAUDE_CREDENTIALS"], env["JARVIS_AGENT_CLAUDE_API_KEY"]), ('["a"]', "k"))
+        self.assertEqual((env["JARVIS_AGENT_CLAUDE_SUBSCRIPTION"], env["JARVIS_AGENT_CLAUDE_API_KEY"]), ("s1", "k1"))
+        self.assertEqual((env["JARVIS_AGENT_CODEX_API_KEY"], env["JARVIS_AGENT_DEEPSEEK_API_KEY"]), ("k2", "k3"))
+        self.assertNotIn("JARVIS_AGENT_CODEX_SUBSCRIPTION", env)
+
+    def test_chaves_dos_provedores_recusam_lista_e_campo_desconhecido(self):
+        for bad in ('{"claude": {"subscription": ["a", "b"]}}', '{"claude": {"credentials": "a"}}', "[1]", "{x"):
+            with self.assertRaises(sdlc_ci.CiError, msg=bad):
+                sdlc_ci.map_agent_keys({"AGENT_KEYS": bad})
+        self.assertEqual(sdlc_ci.map_agent_keys({}), [])
 
     def test_configuracao_do_job_fora_do_repositorio_com_artefatos_do_runner(self):
         with tempfile.TemporaryDirectory() as d:

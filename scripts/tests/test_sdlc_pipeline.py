@@ -1,4 +1,4 @@
-"""jarvis-sdlc, peças da esteira: pool de credenciais (troca por ocupado e por limite, chave de API por último),
+"""jarvis-sdlc, peças da esteira: credenciais por provedor (assinaturas por prioridade, depois as chaves de API),
 sincronização dos artefatos por git, branch e pull request do card, mensagens de início e fim no Slack e a ligação
 de tudo isso no orquestrador. Git de verdade em repositórios temporários; Slack, GitHub e a LLM são falsos."""
 
@@ -38,8 +38,18 @@ def write(path, text):
         f.write(text)
 
 
-def pool_config(tokens=("t1", "t2"), api_key=None, order=None, **agents):
-    block = {"default": None, "order": order, "tools": {"claude": {"credentials": list(tokens), "api_key": api_key}}}
+DEEPSEEK = {"driver": "claude", "api_key_env": "ANTHROPIC_AUTH_TOKEN",
+            "env": {"ANTHROPIC_BASE_URL": "https://api.deepseek.com/anthropic"}}
+
+
+def pool_config(order=("claude", "codex", "gemini", "deepseek"), **agents):
+    """claude (assinatura + chave), codex (só chave), gemini pelo antigravity (só chave), deepseek pelo claude (só chave)."""
+    block = {"default": None, "order": list(order), "tools": {
+        "claude": {"subscription": "sub-claude", "api_key": "key-claude"},
+        "codex": {"api_key": "key-codex"},
+        "gemini": {"driver": "antigravity", "api_key": "key-gemini"},
+        "deepseek": dict(DEEPSEEK, api_key="key-deepseek"),
+    }}
     block.update(agents)
     return {"agents": block}
 
@@ -51,176 +61,152 @@ class Clock:
     def __call__(self):
         return self.now
 
-    def sleep(self, seconds):
-        self.now += seconds
-
 
 class PoolTest(unittest.TestCase):
     def pool(self, cfg, env=None):
         self.clock = Clock()
-        self.locks = agent_pool.MemoryLocks(self.clock)
-        return agent_pool.Pool(cfg, self.locks, env=env if env is not None else {}, sleep=self.clock.sleep, clock=self.clock)
+        return agent_pool.Pool(cfg, env=env if env is not None else {}, clock=self.clock)
 
-    def test_token_ocupado_passa_para_o_proximo(self):
-        pool = self.pool(pool_config())
-        first, _ = pool.acquire()
-        second, _ = pool.acquire()
-        self.assertEqual((first.id, second.id), ("claude-1", "claude-2"))
-        self.assertEqual((first.env["CLAUDE_CODE_OAUTH_TOKEN"], second.env["CLAUDE_CODE_OAUTH_TOKEN"]), ("t1", "t2"))
-        self.assertEqual(pool.acquire(), (None, "busy"))
-        pool.release(first)
-        self.assertEqual(pool.acquire()[0].id, "claude-1")
-
-    def test_ocupado_nunca_cai_na_chave_de_api(self):
-        pool = self.pool(pool_config(api_key="sk-x"))
-        pool.acquire()
-        pool.acquire()
-        self.assertEqual(pool.acquire(), (None, "busy"))
-
-    def test_limite_em_todos_os_tokens_usa_a_chave_por_ultimo(self):
-        pool = self.pool(pool_config(api_key="sk-x"), env={"CLAUDE_CODE_OAUTH_TOKEN": "antigo", "PATH": "x"})
-        for expected in ("claude-1", "claude-2"):
-            lease, _ = pool.acquire()
-            self.assertEqual(lease.id, expected)
+    def drain(self, pool):
+        """Ids na ordem de uso, marcando cada credencial como no limite."""
+        seen = []
+        while True:
+            lease = pool.acquire()
+            if lease is None:
+                return seen
+            seen.append(lease.id)
             pool.mark_limited(lease)
-            pool.release(lease)
-        lease, _ = pool.acquire()
-        self.assertEqual((lease.id, lease.kind), ("claude-api", "api_key"))
-        self.assertEqual(lease.env["ANTHROPIC_API_KEY"], "sk-x")
-        self.assertNotIn("CLAUDE_CODE_OAUTH_TOKEN", lease.env)  # só uma credencial no ambiente
+
+    def test_assinaturas_por_prioridade_depois_as_chaves_na_mesma_ordem(self):
+        cfg = pool_config()
+        cfg["agents"]["tools"]["copilot"] = {"subscription": "sub-copilot"}
+        cfg["agents"]["order"].insert(2, "copilot")
+        self.assertEqual(self.drain(self.pool(cfg)), [
+            "claude-subscription", "copilot-subscription",
+            "claude-api_key", "codex-api_key", "gemini-api_key", "deepseek-api_key"])
+
+    def test_nunca_troca_contas_do_mesmo_provedor(self):
+        ids = [c[0] + "-" + c[2] for c in self.pool(pool_config()).candidates()]
+        self.assertEqual(len(ids), len(set(ids)))
+        self.assertEqual([i for i in ids if i.startswith("claude-")], ["claude-subscription", "claude-api_key"])
+
+    def test_cada_credencial_na_variavel_da_sua_ferramenta_e_so_ela(self):
+        env = {"PATH": "x", "ANTHROPIC_API_KEY": "herdada", "CLAUDE_CODE_OAUTH_TOKEN": "herdado", "CODEX_API_KEY": "herdada",
+               "JARVIS_AGENT_CLAUDE_SUBSCRIPTION": "s", "JARVIS_AGENT_DEEPSEEK_API_KEY": "d", "AGENT_KEYS": "{}"}
+        pool = self.pool(pool_config(), env=env)
+        lease = pool.acquire()
+        self.assertEqual(lease.env["CLAUDE_CODE_OAUTH_TOKEN"], "sub-claude")
+        for gone in ("ANTHROPIC_API_KEY", "CODEX_API_KEY", "JARVIS_AGENT_CLAUDE_SUBSCRIPTION", "JARVIS_AGENT_DEEPSEEK_API_KEY",
+                     "AGENT_KEYS"):
+            self.assertNotIn(gone, lease.env)  # o código do repositório que a etapa roda não lê nenhuma outra chave
         self.assertEqual(lease.env["PATH"], "x")
-
-    def test_token_no_ambiente_remove_a_chave_de_api_herdada(self):
-        lease, _ = self.pool(pool_config(), env={"ANTHROPIC_API_KEY": "herdada"}).acquire()
-        self.assertNotIn("ANTHROPIC_API_KEY", lease.env)  # ela teria precedência sobre o token
-
-    def test_sem_chave_e_tudo_no_limite_esgota(self):
-        pool = self.pool(pool_config())
-        for _ in range(2):
-            lease, _ = pool.acquire()
-            pool.mark_limited(lease)
-            pool.release(lease)
-        self.assertEqual(pool.acquire(), (None, "limit"))
-
-    def test_limite_expira_depois_da_carencia(self):
-        pool = self.pool(pool_config(tokens=("t1",), cooldown_s=600))
-        lease, _ = pool.acquire()
         pool.mark_limited(lease)
-        pool.release(lease)
-        self.assertEqual(pool.acquire(), (None, "limit"))
+        lease = pool.acquire()
+        self.assertEqual((lease.id, lease.env["ANTHROPIC_API_KEY"]), ("claude-api_key", "key-claude"))
+        self.assertNotIn("CLAUDE_CODE_OAUTH_TOKEN", lease.env)  # o token teria outra precedência
+
+    def test_deepseek_pelo_claude_com_a_url_dele_e_sem_o_token_do_claude(self):
+        pool = self.pool(pool_config(order=["deepseek"]), env={"CLAUDE_CODE_OAUTH_TOKEN": "herdado"})
+        lease = pool.acquire()
+        self.assertEqual((lease.id, lease.driver), ("deepseek-api_key", "claude"))
+        self.assertEqual(lease.env["ANTHROPIC_AUTH_TOKEN"], "key-deepseek")
+        self.assertEqual(lease.env["ANTHROPIC_BASE_URL"], "https://api.deepseek.com/anthropic")
+        self.assertNotIn("CLAUDE_CODE_OAUTH_TOKEN", lease.env)
+
+    def test_gemini_pelo_antigravity_na_variavel_do_gemini(self):
+        lease = self.pool(pool_config(order=["gemini"])).acquire()
+        self.assertEqual((lease.id, lease.driver, lease.env["GEMINI_API_KEY"]), ("gemini-api_key", "antigravity", "key-gemini"))
+
+    def test_sem_nada_configurado_usa_o_login_da_maquina_como_assinatura(self):
+        cfg = {"agents": {"order": ["claude", "codex", "deepseek"], "tools": {"deepseek": dict(DEEPSEEK)}}}
+        pool = self.pool(cfg, env={"X": "1", "ANTHROPIC_API_KEY": "da-maquina", "CODEX_API_KEY": "da-maquina"})
+        self.assertEqual([c[0] + "-" + c[2] for c in pool.candidates()], ["claude-ambient", "codex-ambient"])  # deepseek: só chave
+        lease = pool.acquire()
+        self.assertEqual(lease.env.get("ANTHROPIC_API_KEY"), "da-maquina")  # o login da máquina é da própria ferramenta
+        self.assertNotIn("CODEX_API_KEY", lease.env)                        # e só dela
+
+    def test_limite_expira_e_a_assinatura_volta_antes_das_chaves(self):
+        pool = self.pool(pool_config(cooldown_s=600))
+        lease = pool.acquire()
+        pool.mark_limited(lease)
+        self.assertEqual(pool.acquire().id, "claude-api_key")
         self.clock.now += 601
-        self.assertEqual(pool.acquire()[0].id, "claude-1")
+        self.assertEqual(pool.acquire().id, "claude-subscription")
 
-    def test_espera_por_token_ocupado_ate_o_prazo(self):
-        pool = self.pool(pool_config(tokens=("t1",), wait_s=60))
-        held, _ = pool.acquire()
-        self.assertEqual(pool.acquire(), (None, "busy"))
-        self.assertGreaterEqual(self.clock.now, 1060)
-        original = self.clock.sleep
+    def test_lista_antiga_de_tokens_e_recusada_com_o_caminho_novo(self):
+        cfg = {"agents": {"tools": {"claude": {"credentials": ["t1", "t2"]}}}}
+        with self.assertRaises(agent_driver.DriverError) as e:
+            self.pool(cfg).acquire()
+        self.assertIn("agents.tools.claude.subscription", str(e.exception))
 
-        def free_then_sleep(seconds):
-            pool.release(held)
-            original(seconds)
-        pool.sleep = free_then_sleep
-        self.assertEqual(pool.acquire()[0].id, "claude-1")
-
-    def test_trava_abandonada_e_retomada(self):
-        pool = self.pool(pool_config(tokens=("t1",)))
-        pool.acquire()
-        self.clock.now += agent_pool.DEFAULT_LOCK_TTL + 1
-        self.assertEqual(pool.acquire()[0].id, "claude-1")
-
-    def test_troca_de_ferramenta_pela_ordem(self):
-        cfg = pool_config(tokens=("t1",), order=["claude", "codex"])
-        cfg["agents"]["tools"]["codex"] = {"credentials": ["c1"], "credential_env": "CODEX_TOKEN"}
-        pool = self.pool(cfg)
-        lease, _ = pool.acquire()
-        pool.mark_limited(lease)
-        pool.release(lease)
-        lease, _ = pool.acquire()
-        self.assertEqual((lease.tool, lease.id, lease.env["CODEX_TOKEN"]), ("codex", "codex-1", "c1"))
-
-    def test_ferramenta_sem_variavel_declarada_nao_recebe_segredo(self):
-        cfg = pool_config(tokens=())
-        cfg["agents"]["default"] = "codex"
-        cfg["agents"]["tools"]["codex"] = {"credentials": ["c1"]}
+    def test_ferramenta_sem_variavel_de_assinatura_nao_recebe_segredo(self):
+        cfg = {"agents": {"default": "codex", "tools": {"codex": {"subscription": "c1"}}}}
         with self.assertRaises(agent_driver.DriverError):
             self.pool(cfg).acquire()
 
-    def test_sem_credencial_configurada_usa_o_login_da_maquina(self):
-        pool = self.pool({}, env={"X": "1"})
-        lease, _ = pool.acquire()
-        self.assertEqual((lease.kind, lease.env), ("ambient", {"X": "1"}))
-        self.assertEqual(pool.acquire()[0].kind, "ambient")  # sem trava
-        pool.mark_limited(lease)
-        self.assertEqual(pool.acquire(), (None, "limit"))
-
     def test_credenciais_pelas_variaveis_do_runner(self):
-        env = {"JARVIS_AGENT_CLAUDE_CREDENTIALS": '["a", "b"]', "JARVIS_AGENT_CLAUDE_API_KEY": "sk"}
-        self.assertEqual(agent_pool.tokens_of({}, "claude", env), ["a", "b"])
-        self.assertEqual(agent_pool.tokens_of({}, "claude", {"JARVIS_AGENT_CLAUDE_CREDENTIALS": "a, b\nc"}), ["a", "b", "c"])
-        self.assertEqual(agent_pool.api_key_of({}, "claude", env), "sk")
-        self.assertEqual(agent_pool.tokens_of(pool_config(tokens=("arquivo",)), "claude", env), ["arquivo"])
+        env = {"JARVIS_AGENT_CLAUDE_SUBSCRIPTION": "s", "JARVIS_AGENT_CLAUDE_API_KEY": "k"}
+        self.assertEqual(agent_pool.secret_of({}, "claude", "subscription", env), "s")
+        self.assertEqual(agent_pool.secret_of({}, "claude", "api_key", env), "k")
+        cfg = {"agents": {"tools": {"claude": {"subscription": "arquivo"}}}}
+        self.assertEqual(agent_pool.secret_of(cfg, "claude", "subscription", env), "arquivo")  # o arquivo vence
 
     def test_segredo_nunca_aparece_no_estado_nem_na_representacao(self):
-        pool = self.pool(pool_config(tokens=("segredo-1",), api_key="segredo-api"))
-        lease, _ = pool.acquire()
+        pool = self.pool(pool_config())
+        lease = pool.acquire()
         dump = json.dumps(pool.status()) + repr(lease)
-        self.assertNotIn("segredo", dump)
-        self.assertEqual([r["state"] for r in pool.status()], ["busy", "last option"])
+        for secret in ("sub-claude", "key-claude", "key-codex", "key-gemini", "key-deepseek"):
+            self.assertNotIn(secret, dump)
+        self.assertEqual([r["id"] for r in pool.status()][:2], ["claude-subscription", "claude-api_key"])
 
-    def test_run_with_pool_troca_no_limite_e_devolve_a_credencial(self):
-        pool = self.pool(pool_config(api_key="sk"))
+    def test_ferramentas_a_instalar_no_runner(self):
+        self.assertEqual(agent_pool.drivers(pool_config()), ["claude", "codex", "antigravity"])
+        self.assertEqual(agent_pool.drivers(pool_config(), first="codex"), ["codex", "claude", "antigravity"])
+        self.assertEqual(agent_pool.drivers({}), ["claude"])
+
+    def test_run_with_pool_troca_no_limite_e_registra_provedor_e_tipo(self):
+        pool = self.pool(pool_config(order=["claude", "codex"]))
         seen = []
 
-        def runner(tool, prompt, env=None, **kw):
-            seen.append(env.get("CLAUDE_CODE_OAUTH_TOKEN") or env.get("ANTHROPIC_API_KEY"))
-            return {"ok": len(seen) == 3, "limit": len(seen) < 3, "tool": tool}
+        def runner(provider, prompt, env=None, **kw):
+            seen.append(env.get("CLAUDE_CODE_OAUTH_TOKEN") or env.get("ANTHROPIC_API_KEY") or env.get("CODEX_API_KEY"))
+            return {"ok": len(seen) == 3, "limit": len(seen) < 3, "tool": provider}
         run = agent_pool.run_with_pool(pool, "p", runner=runner)
-        self.assertEqual(seen, ["t1", "t2", "sk"])
-        self.assertEqual((run["ok"], run["credential"], run["tried"]), (True, "claude-api", ["claude-1", "claude-2", "claude-api"]))
-        self.assertIsNone(self.locks.age("lock-claude-1"))  # nada fica travado depois da execução
+        self.assertEqual(seen, ["sub-claude", "key-claude", "key-codex"])
+        self.assertEqual((run["ok"], run["provider"], run["credential"], run["credential_kind"]),
+                         (True, "codex", "codex-api_key", "api_key"))
+        self.assertEqual(run["tried"], ["claude-subscription", "claude-api_key", "codex-api_key"])
 
     def test_run_with_pool_esgotado(self):
-        pool = self.pool(pool_config(tokens=("t1",)))
-        run = agent_pool.run_with_pool(pool, "p", runner=lambda tool, prompt, env=None, **kw: {"ok": False, "limit": True})
-        self.assertEqual((run["ok"], run["limit"], run["exhausted"], run["tried"]), (False, True, "limit", ["claude-1"]))
-
-    def test_trava_e_liberada_mesmo_quando_a_ferramenta_quebra(self):
-        pool = self.pool(pool_config(tokens=("t1",)))
-
-        def runner(tool, prompt, env=None, **kw):
-            raise agent_driver.DriverError("executable not found")
-        with self.assertRaises(agent_driver.DriverError):
-            agent_pool.run_with_pool(pool, "p", runner=runner)
-        self.assertEqual(pool.acquire()[0].id, "claude-1")
+        pool = self.pool(pool_config(order=["claude"]))
+        run = agent_pool.run_with_pool(pool, "p", runner=lambda p, prompt, env=None, **kw: {"ok": False, "limit": True})
+        self.assertEqual((run["ok"], run["limit"], run["credential"], run["tried"]),
+                         (False, True, None, ["claude-subscription", "claude-api_key"]))
 
 
-class LockBackendsTest(unittest.TestCase):
-    def check(self, a, b):
-        self.assertTrue(a.acquire("lock-claude-1"))
-        self.assertFalse(b.acquire("lock-claude-1"))  # outro runner não pega a mesma credencial
-        self.assertTrue(b.acquire("lock-claude-2"))
-        self.assertIsNotNone(b.age("lock-claude-1"))
-        self.assertLess(b.age("lock-claude-1"), 120)
-        a.release("lock-claude-1")
-        self.assertIsNone(b.age("lock-claude-1"))
-        self.assertTrue(b.acquire("lock-claude-1"))
+class DriverProviderTest(unittest.TestCase):
+    def test_provedor_roda_pela_ferramenta_e_custo_de_outra_api_nao_vale(self):
+        cfg = pool_config()
+        out = json.dumps({"result": "ok", "total_cost_usd": 1.5, "usage": {"input_tokens": 10, "output_tokens": 2}})
+        calls = []
 
-    def test_travas_em_diretorio(self):
-        with tempfile.TemporaryDirectory() as d:
-            self.check(agent_pool.DirLocks(os.path.join(d, "locks")), agent_pool.DirLocks(os.path.join(d, "locks")))
+        def popen(argv, **kw):
+            calls.append((argv, kw["env"]))
+            return type("P", (), {"returncode": 0, "stdout": out, "stderr": ""})()
+        run = agent_driver.run("deepseek", "p", cfg=cfg, popen=popen, env={"PATH": "x"})
+        self.assertEqual((run["tool"], run["provider"], calls[0][0][0]), ("claude", "deepseek", "claude"))
+        self.assertIsNone(run["usage"]["cost_usd"])           # o Claude Code mede pelo preço da Anthropic
+        self.assertEqual(run["usage"]["input_tokens"], 10)     # os tokens continuam
+        run = agent_driver.run("claude", "p", cfg=cfg, popen=popen, env={"PATH": "x"})
+        self.assertEqual(run["usage"]["cost_usd"], 1.5)
 
-    def test_travas_em_refs_git_entre_dois_runners(self):
-        with tempfile.TemporaryDirectory() as d:
-            remote = os.path.join(d, "remote.git")
-            subprocess.run(["git", "init", "--bare", "--quiet", remote], check=True)
-            clones = []
-            for name in ("a", "b"):
-                path = os.path.join(d, name)
-                subprocess.run(["git", "clone", "--quiet", remote, path], check=True, capture_output=True)
-                clones.append(agent_pool.GitRefLocks(path))
-            self.check(*clones)
+    def test_provedores_aceitos_e_padrao_pela_ordem(self):
+        cfg = pool_config(order=["codex", "claude"])
+        self.assertIn("deepseek", agent_driver.providers(cfg))
+        self.assertIn("gemini", agent_driver.providers(cfg))
+        self.assertNotIn("gemini", agent_driver.providers({}))
+        self.assertEqual(agent_driver.default_tool(cfg), "codex")
+        self.assertEqual(agent_driver.default_tool({"agents": {"default": "claude", "order": ["codex"]}}), "claude")
 
 
 class ArtifactsSyncTest(unittest.TestCase):
@@ -510,7 +496,13 @@ class SlackTest(unittest.TestCase):
         self.assertIn("failed at execute", fail)
         self.assertIn("*Reason:* gate red", fail)
         self.assertNotIn("more", fail)
-        self.assertIn("no credential left", slack_notify.end_text(dict(base, status="FAILED", limit=True, error="x")))
+        self.assertIn("usage limit reached on every subscription and API key",
+                      slack_notify.end_text(dict(base, status="FAILED", limit=True, error="x")))
+        billed = dict(base, status="DONE", stages=[
+            {"name": "tasks", "status": "done", "seconds": 60, "provider": "claude", "credential_kind": "subscription"},
+            {"name": "execute", "status": "done", "seconds": 30, "provider": "deepseek", "credential_kind": "api_key"}])
+        self.assertIn("Rodou em API key (cobrança por uso): execute (deepseek)", slack_notify.end_text(billed, "pt"))
+        self.assertNotIn("API key", slack_notify.end_text(dict(base, status="DONE")))
         self.assertIn("waiting for the OK", slack_notify.end_text({"key": "NN-1", "status": "AWAITING_APPROVAL"}))
 
 
@@ -605,16 +597,18 @@ class WiringTest(unittest.TestCase):
         fake = FakeTool()
 
         def tool(prompt, stage, ctx):
-            return dict(fake(prompt, stage, ctx), tool="claude", credential="claude-2")
+            return dict(fake(prompt, stage, ctx), tool="claude", provider="deepseek", credential="deepseek-api_key",
+                        credential_kind="api_key")
         orch = self.make(tool=tool)
         orch.plan()
         entry = sr.stage_entry(sr.load(self.dir), "specify")
-        self.assertEqual((entry["tool"], entry["credential"]), ("claude", "claude-2"))
+        self.assertEqual((entry["tool"], entry["provider"], entry["credential"], entry["credential_kind"]),
+                         ("claude", "deepseek", "deepseek-api_key", "api_key"))
 
-    def test_pool_esgotado_distingue_ocupado_de_limite(self):
-        orch = self.make(tool=lambda p, s, c: {"ok": False, "limit": True, "exhausted": "busy"})
+    def test_sem_assinatura_nem_chave_para_com_limite(self):
+        orch = self.make(tool=lambda p, s, c: {"ok": False, "limit": True, "credential": None})
         self.assertEqual(orch.plan(), 12)
-        self.assertIn("in use by another run", sr.load(self.dir)["error"])
+        self.assertIn("every subscription and every API key", sr.load(self.dir)["error"])
 
 
 if __name__ == "__main__":

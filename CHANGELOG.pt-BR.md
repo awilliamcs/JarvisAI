@@ -6,6 +6,39 @@ Versões do Jarvis IA. A fonte única da versão é o arquivo [`VERSION`](VERSIO
 `python setups/bump_version.py <nova>` (grava `VERSION`, `.claude-plugin/plugin.json`, as SKILL.md e os READMEs e abre a
 seção aqui e no [CHANGELOG.md](CHANGELOG.md)) e reinstale com `python setups/setup.py --non-interactive`. `/jarvis version` mostra a versão instalada.
 
+## [2.12] - 2026-12-29
+
+**jarvis-sdlc: reserva entre provedores no lugar de um pool de contas.** Cada provedor de LLM tem no máximo uma
+assinatura e uma chave de API; contas do mesmo provedor nunca são trocadas, só provedores. Saem o revezamento de vários
+tokens de assinatura de uma ferramenta, os locks de credencial ocupada e a espera por uma livre. Guia:
+[sdlc.md](documents/pt-BR/sdlc.md#ferramentas-e-provedores-de-llm).
+
+- **Ordem de uso** (`agent_pool.py`). A `agents.order` é a prioridade dos provedores. Primeiro as assinaturas, nessa
+  ordem; quando todas atingiram o limite, as chaves de API, na mesma ordem; sem nada disponível, `limit=true` (código 12)
+  e o workflow de retry retoma o card. Um provedor sem nada configurado usa o login da própria máquina como assinatura.
+  Uma credencial no limite fica de lado por `agents.cooldown_s` dentro da execução; depois a assinatura volta a ser
+  tentada antes de qualquer chave. Um limite atingido no meio de uma etapa a recomeça com a próxima credencial, sem
+  contar como tentativa.
+- **Provedores que rodam em outra ferramenta.** `agents.tools.<id>.driver` (null = o id) e `agents.tools.<id>.env`
+  (variáveis que não são segredo). O modelo traz `gemini` (no Antigravity CLI) e `deepseek` (no Claude Code apontado para
+  `https://api.deepseek.com/anthropic`, chave em `ANTHROPIC_AUTH_TOKEN`); só são usados quando aparecem na
+  `agents.order`. O custo informado por um provedor que manda a ferramenta para outra API é descartado; os tokens ficam.
+- **Codex (ChatGPT / OpenAI).** Num runner, só a chave de API: o login do ChatGPT é um arquivo que a ferramenta renova e
+  que só um job por vez pode usar. Numa máquina em que alguém entrou, conta como a assinatura.
+- **Configuração.** `agents.tools.<id>.credentials` (lista) virou `subscription` (um token); `agents.wait_s` saiu. Um
+  `credentials` que ficou no arquivo para o card com uma mensagem que aponta para `subscription`. `agents.default` null
+  agora significa o primeiro da `agents.order`, senão `claude`; `--tool` aceita qualquer provedor e o coloca em primeiro.
+- **Runner.** Um segredo, `JARVIS_AGENT_KEYS` (`{"<provedor>": {"subscription": "...", "api_key": "..."}}`), substitui
+  `JARVIS_AGENT_CREDENTIALS` e `JARVIS_AGENT_API_KEY`. Os workflows instalam a ferramenta de cada provedor da ordem
+  (`agent_pool.py drivers`) e não forçam mais `claude` quando `JARVIS_TOOL` está vazio. Reinstale os workflows
+  (`setups/github/install.py`). As refs `refs/jarvis-sdlc/*` que ficaram no repositório de artefatos não são mais usadas
+  e podem ser apagadas.
+- **Segredos fora das etapas.** O ambiente de uma etapa leva só a credencial escolhida: toda variável `JARVIS_AGENT_*`, o
+  `AGENT_KEYS` do job e as variáveis de credencial das outras ferramentas são removidas, para o código do repositório que
+  a etapa roda (testes, build) não conseguir lê-las. Antes, uma etapa recebia todos os tokens do pool.
+- **Custo visível.** Cada etapa registra `provider` e `credential_kind`; a mensagem final no Slack lista as etapas que
+  rodaram em chave de API ("Rodou em API key").
+
 ## [2.11] - 2026-12-29
 
 **Google Antigravity como alvo de instalação e ferramenta do jarvis-sdlc.** As skills e os agentes agora são instalados
