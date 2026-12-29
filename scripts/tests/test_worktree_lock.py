@@ -30,7 +30,8 @@ def cli(*argv):
 
 class SettingsTest(unittest.TestCase):
     def test_ligado_por_padrao(self):
-        self.assertEqual(worktree.settings(None), {"enabled": True, "dir": None, "branch": "feature/{key}"})
+        self.assertEqual(worktree.settings(None), {"enabled": True, "dir": None, "branch": "feature/{key}",
+                                                     "copy": [], "setup": None})
         self.assertFalse(worktree.settings({"enabled": False})["enabled"])
         self.assertFalse(worktree.settings(False)["enabled"])
         self.assertTrue(worktree.settings({"enabled": None, "dir": "../wt", "branch": "jarvis/{key}"})["enabled"])

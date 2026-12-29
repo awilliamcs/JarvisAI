@@ -132,7 +132,8 @@ PLACEHOLDER_VALUE_RE = re.compile(r"^\[.*\]$")
 # Signal in validation.md that requires a recorded lesson (references/lessons.md).
 LESSON_SIGNAL_RE = re.compile(r"⚠|Lacuna de precisão|Spec[ -]precision gap|SPEC_DEVIATION|Sobreviveu|Survived|❌|\bGAP\b")
 GATE_LOG_FILE = "gate-log.jsonl"   # written by run_gate.py in Plan/<ID_Task>/
-NOT_A_GATE = ("sensor", "red")     # runs recorded in the gate-log whose command is expected to fail
+NOT_A_GATE = ("sensor", "red", "merged")  # runs recorded in the gate-log that do not close a feature: the command is
+#                                          expected to fail (sensor, red), or it ran on the merge with the base (merged)
 LESSONS_FILE = "lessons.json"      # written by lessons.py in <artifacts>/ (parent of Plan/)
 # Structural names cited in the messages, in both forms (English / Portuguese).
 VERDICT_NAME = al.both("Veredito", "validation")

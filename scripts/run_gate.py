@@ -79,6 +79,12 @@ What avoids rework (none of this changes what the gate checks):
   - Sensor level (Verifier mutations): runs the Sensor row with `{tests}` = --tests; the exit code
     is the command's (≠ 0 = the tests caught the mutation) and `result=n/d` - it is not a gate verdict.
 
+Merged level (what the pull request's CI builds). `--level merged` runs the Build row in a throwaway worktree that holds
+HEAD merged with the base of the pull request (--base-ref, default the remote's default branch, fetched first), prepared
+with the company's `worktree.copy` / `worktree.setup`. The record carries `merged_base` (the base commit) and the
+`content` of the merge; it is not a closing gate and enters no count rule. A merge that does not apply exits with 1
+(`result=FAIL`, conflict). push_feature.py runs it when `companies[].ci.merged_build` is true and the base moved.
+
 Test first (red -> green). The Red level is the proof that the tests of a task were written and seen failing
 BEFORE the implementation:
   - `--level red --task T3 --tests "<new test files>"` runs the Red row of the table - or, without one, the Sensor
@@ -146,13 +152,13 @@ for _stream in (sys.stdout, sys.stderr):
     if hasattr(_stream, "reconfigure"):
         _stream.reconfigure(encoding="utf-8", errors="replace")
 
-LEVELS = ("check", "quick", "full", "build", "sensor", "red")
-STAGES = ("execute", "verifier", "validation")
+LEVELS = ("check", "quick", "full", "build", "sensor", "red", "merged")
+STAGES = ("execute", "verifier", "validation", "push")
 DEFAULT_TIMEOUT = {"check": 900, "quick": 900, "full": 1800, "build": 2700, "sensor": 900, "red": 900}  # seconds
 ENV_TIMEOUT = "JARVIS_GATE_TIMEOUT"
 TIMEOUT_EXIT = 124
 PARALLEL_SEP = " +++ "
-UNCOUNTED_LEVELS = ("check", "sensor", "red")  # no test count, skipped or name rule
+UNCOUNTED_LEVELS = ("check", "sensor", "red", "merged")  # no test count, skipped or name rule
 TESTS_ARG_LEVELS = ("sensor", "red")  # the command takes {tests} from --tests; never cached
 RED_DEMANDED_LEVELS = ("quick", "full", "build")  # green gates of a task: they demand its red (Cycle: tdd)
 CYCLE_LABELS = ("Cycle", "Ciclo")
@@ -247,6 +253,8 @@ def gate_command(tasks_path, level):
         command = table.get("sensor", "")  # the runner only on {tests}: the same command the sensor uses
     if not command and level == "check" and table.get("build"):
         level, command = "build", table["build"]
+    if level == "merged":
+        command = table.get("build", "")  # the Build, on the merge of HEAD with the base
     if not command:
         hint = " - add the Sensor row (command with {tests}) or run the runner directly on the test" if level in TESTS_ARG_LEVELS else ""
         raise ValueError(f"Gate Check Commands has no row for level {level.capitalize()} in {tasks_path} "
@@ -783,8 +791,43 @@ def main(argv=None):
             print(f"  ERROR {busy}")
             _final(level, None, none, "FAIL", log_path, " (folder in use)")
             return 2
+    merged = level == "merged"
+    merged_base = None
+    run_root = root
+    if merged and not args.dry_run:
+        base_ref = args.base_ref or worktree.base_ref_for(root)
+        if not base_ref:
+            print("run_gate: the merged level needs a base: the repository has no remote (use --base-ref)", file=sys.stderr)
+            return 2
+        worktree.fetch_base(root, base_ref)
+        merged_base = (_git(root, "rev-parse", base_ref) or "").strip() or None
+        try:
+            cfg = worktree.company_settings(args.company) if getattr(args, "company", None) else {}
+        except Exception:  # noqa: BLE001
+            cfg = {}
+        try:
+            run_root = worktree.merged_checkout(root, base_ref, cfg)
+        except worktree.WorktreeError as e:
+            print(f"  ERROR {e}")
+            append_log(log_path, {"ts": datetime.datetime.now().isoformat(timespec="seconds"), "feature": feature,
+                                  "level": level, "command": template, "exit": 1, "result": "FAIL", "merged_base": merged_base,
+                                  "conflict": e.result == "CONFLICT"})
+            _final(level, 1, none, "FAIL", log_path, " (merge)")
+            return 1
+        print(f"run_gate: Build on HEAD merged with {base_ref} ({(merged_base or '?')[:12]}) in {run_root}")
+    try:
+        return _run_level(args, level, template, feature, log_path, tasks_path, root, run_root, none, sensor, red, no_red,
+                          stage, merged_base)
+    finally:
+        if run_root != root:
+            worktree.drop_checkout(root, run_root)
+
+
+def _run_level(args, level, template, feature, log_path, tasks_path, root, run_root, none, sensor, red, no_red, stage,
+               merged_base):
+    merged = merged_base is not None or level == "merged"
     eol_fixed = []
-    if not args.no_eol and not sensor and not args.dry_run:
+    if not args.no_eol and not sensor and not merged and not args.dry_run:
         eol_fixed, eol_pending = check_eol.scan_and_fix(root)
         if eol_fixed:
             print(f"run_gate: line ending normalized in {len(eol_fixed)} changed file(s):")
@@ -816,7 +859,7 @@ def main(argv=None):
         return 0
 
     head, tree = tree_state(root)
-    content = git_tree.content_tree(root)
+    content = git_tree.content_tree(run_root)
     records = read_log(log_path)
     base = {
         "ts": datetime.datetime.now().isoformat(timespec="seconds"),
@@ -834,8 +877,10 @@ def main(argv=None):
         "no_red": no_red,
         "base_ref": args.base_ref or None,
     }
+    if merged:
+        base["merged_base"] = merged_base
 
-    hit = None if args.no_cache else cached_pass(records, level, command, tree)
+    hit = None if (args.no_cache or merged) else cached_pass(records, level, command, tree)
     # Name rule: static, so it also applies to a slice and to a run with nothing in scope. A cache hit is the same
     # tree that already went through it.
     names = None if (hit or level in UNCOUNTED_LEVELS) else check_names(root, args.base_ref, records)
@@ -868,7 +913,7 @@ def main(argv=None):
         return 1 if names_fail else 0
 
     timeout = resolve_timeout(args.timeout, level)
-    code, output, duration, timed_out = run(command, root, timeout)
+    code, output, duration, timed_out = run(command, run_root, timeout)
     tail = output.splitlines()[-(TAIL_LINES if code != 0 else TAIL_LINES_PASS):]
     if tail:
         print(f"--- output ({'last line' if len(tail) == 1 else f'last {len(tail)} lines'}) ---")

@@ -635,6 +635,29 @@ class OrchestratorTest(unittest.TestCase):
         self.assertEqual((result["status"], result["stage"], result["stop"]), (sr.NEEDS_INPUT, "push", "push-protected"))
         self.assertNotIn("delivery", self.tool.calls)
 
+    def test_conflito_com_a_base_vira_pergunta_e_proceed_publica_mesmo_assim(self):
+        class ConflictGates(FakeGates):
+            def __call__(self, argv, ctx):
+                if argv[0] == "push_feature.py" and "--allow-conflict" not in argv:
+                    self.calls.append(argv)
+                    return 5, "  ERROR the branch conflicts with origin/main\nresult=CONFLICT base=origin/main files=1"
+                return super().__call__(argv, ctx)
+        orch = self.planned_and_approved(gates=ConflictGates())
+        self.assertEqual(orch.run(CARD), 10)
+        result = sr.load(self.dir)
+        self.assertEqual((result["status"], result["stage"], result["stop"]), (sr.NEEDS_INPUT, "push", "base-conflict"))
+        self.assertIn("proceed", result["question"]["options"])
+        self.assertNotIn("delivery", self.tool.calls)
+        orch.answer("base trazida para a branch", by="Ana Lima")  # outra resposta: confere de novo, sem a flag
+        self.assertEqual(orch.resume(), 10)
+        self.assertEqual(sr.load(self.dir)["stop"], "base-conflict")
+        orch.answer("proceed", by="Ana Lima")
+        self.assertEqual(orch.resume(), 0)
+        pushes = [g for g in self.gates.calls if g[0] == "push_feature.py"]
+        self.assertEqual(["--allow-conflict" in g for g in pushes], [False, False, True])
+        self.assertEqual(sr.stage_entry(sr.load(self.dir), "push")["conflict_accepted_by"], "Ana Lima")
+        self.assertIn("delivery", self.tool.calls)
+
     def test_run_de_novo_depois_de_iniciado_nao_exige_o_status_aprovado(self):
         orch = self.planned_and_approved(gates=FakeGates({"validate_state.py": 9}))
         self.assertEqual(orch.run(CARD), 1)

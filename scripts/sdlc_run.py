@@ -125,6 +125,7 @@ ACCEPTANCE_STOPS = ("acceptance-invalid", "acceptance-rounds")
 # CI of the published commit: a red CI goes back to a fix (ci.max_rounds); each answer to one of these stops buys one
 # more round (or one more wait); an answer that starts with "proceed" hands the pull request over as it is
 CI_STOPS = ("ci-red", "ci-pending", "ci-none")
+BASE_CONFLICT_STOP = "base-conflict"
 # an answer to a guardrail FAIL that starts with one of these accepts the result as it is; any other answer is the fix
 GUARDRAIL_ACCEPT = re.compile(r"^\W*(proceed|accept|go on|go ahead|prosseguir|prossiga|seguir|siga|aceit\w*|continuar|continue)\b", re.I)
 
@@ -561,10 +562,11 @@ class Orchestrator:
         self.out(sr.summary_line(result))
         return sr.exit_code(result)
 
-    def _run_gates(self, stage, result):
+    def _run_gates(self, stage, result, extra=None):
         """(all green, output of the red gate - or of the last one when all are green -, last command run)."""
         last, output = None, ""
         for argv in gate_commands(stage, self.ctx, result, scenarios=stage == "tasks" and self._acceptance_on()):
+            argv = argv + list(extra or [])
             last = " ".join(argv[:3])
             code, output = self.gate(argv, self.ctx)
             self._event(event="gate", stage=stage, command=argv[0], exit=code)
@@ -722,6 +724,23 @@ class Orchestrator:
             return None
         entry["asked_at"] = None
         return str(answers[-1].get("text") or ""), answers[-1].get("by") or "not informed"
+
+    def _base_conflict_flags(self, stage, entry):
+        """The push of a branch that stopped on a conflict with the base and is back: a person who said to proceed
+        publishes it as it is (--allow-conflict); any other answer checks the branch again."""
+        asked = entry.get("asked_at")
+        if not asked:
+            return []
+        answers = [a for a in sr.read_jsonl(self.ctx.sdlc_dir, sr.ANSWERS_FILE)
+                   if a.get("stop") == BASE_CONFLICT_STOP and a.get("stage") == stage and (a.get("at") or "") >= asked]
+        if not answers:
+            return []
+        entry["asked_at"] = None
+        if GUARDRAIL_ACCEPT.match(str(answers[-1].get("text") or "")):
+            entry["conflict_accepted_by"] = answers[-1].get("by") or "not informed"
+            self._event(event="base_conflict_accepted", stage=stage, by=entry["conflict_accepted_by"])
+            return ["--allow-conflict"]
+        return []
 
     def run_ci(self, result, stage="ci"):
         """The CI of the published commit, read from the forge. The pull request was opened as a draft: green (or no CI,
@@ -960,7 +979,7 @@ class Orchestrator:
 
         if not uses_agent:  # deterministic stage: the gate script is the stage itself
             entry["attempts"] += 1
-            ok, output, gate = self._run_gates(kind, result)
+            ok, output, gate = self._run_gates(kind, result, self._base_conflict_flags(stage, entry) if kind == "push" else None)
             close("done" if ok else "failed", gate=gate)
             if ok:
                 url = re.search(r"\burl=(\S+)", output or "")
@@ -968,6 +987,17 @@ class Orchestrator:
                     result["pr_url"] = url.group(1)
                 sr.save(ctx.sdlc_dir, result)
                 return None
+            if kind == "push" and re.search(r"^result=CONFLICT\b", output or "", re.M):
+                # the branch does not merge with the base of the pull request: bringing the base in (merge or rebase) is a
+                # person's decision, as is publishing it as it is
+                entry["asked_at"] = sr.now()
+                sr.save(ctx.sdlc_dir, result)
+                return self._finish(result, sr.NEEDS_INPUT, stop=BASE_CONFLICT_STOP, error=output[-FEEDBACK_CHARS:],
+                                    question={"text": "The branch of the feature conflicts with the base of the pull request, which "
+                                                      "could not be merged and whose CI would not run. Bring the base into the "
+                                                      "branch (merge or rebase) and answer to check again, or answer 'proceed' to "
+                                                      "publish it as it is.", "options": ["proceed", "base brought in"],
+                                              "stop": BASE_CONFLICT_STOP})
             if kind == "push":
                 return self._finish(result, sr.NEEDS_INPUT, stop="push-protected", error=output[-FEEDBACK_CHARS:],
                                     question={"text": "The push of the feature's commits was refused (protected branch or rejected "

@@ -32,6 +32,12 @@ Configuration (`companies[].worktree`, every field optional - also read by jarvi
   dir      folder of the worktrees, outside the repository; relative = from the repository's parent
            (null = <repository>-worktrees)
   branch   name of the feature's branch, with `{key}` (null = feature/{key})
+  copy     files that git does not carry and the project needs to run (`.env`, `.env.local`, `appsettings.Development.json`):
+           glob patterns relative to the repository, copied from the main checkout into a new worktree (never
+           overwriting); a new worktree has only what is versioned
+  setup    command that prepares a new worktree (install the dependencies: `npm ci`, `uv sync`, `dotnet restore`), run in
+           it right after it is created: a text, or {"<repository name>": "<command>", "*": "<default>"}. A setup that
+           fails is a warning - the first gate shows what is missing
 
 Usage:
   python3 <jarvis-root>/scripts/worktree.py ensure <ID_Task> --company <id> --root <repository>
@@ -44,11 +50,15 @@ Exit code: 0 ok · 3 cannot proceed (BUSY, FAILED, DIRTY) · 2 configuration. St
 
 import argparse
 import datetime
+import glob
 import json
 import os
 import re
+import shutil
 import socket
+import subprocess
 import sys
+import tempfile
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 if HERE not in sys.path:
@@ -81,7 +91,11 @@ def settings(block):
     raw = block if isinstance(block, dict) else {}
     folder = str(raw.get("dir") or "").strip() or None
     pattern = str(raw.get("branch") or "").strip() or DEFAULT_BRANCH
-    return {"enabled": raw.get("enabled") is not False, "dir": folder, "branch": pattern}
+    copy = raw.get("copy")
+    copy = [str(c).strip() for c in copy if str(c).strip()] if isinstance(copy, list) else []
+    setup = raw.get("setup")
+    setup = setup if isinstance(setup, dict) else (str(setup).strip() if isinstance(setup, str) and setup.strip() else None)
+    return {"enabled": raw.get("enabled") is not False, "dir": folder, "branch": pattern, "copy": copy, "setup": setup}
 
 
 def branch_name(pattern, key):
@@ -213,6 +227,105 @@ def remove(root, key, folder_setting=None, setting_name="worktree.dir"):
         raise WorktreeError("FAILED", f"could not remove the worktree {path}: {err}")
     git(main, "worktree", "prune")
     return "REMOVED"
+
+
+# --------------------------------------------------------------------------- preparing a new worktree
+
+SETUP_TIMEOUT = 1800
+
+
+def setup_command(setup, repo_name):
+    """The setup command for the repository: the text itself, or the dict's entry for the repository (else "*")."""
+    if isinstance(setup, dict):
+        value = setup.get(repo_name) or setup.get("*")
+        return str(value).strip() if value else None
+    return setup or None
+
+
+def prepare(path, main, cfg, log=print):
+    """A new worktree gets the files git does not carry (`copy`) and runs the `setup` command. Returns a list of
+    warnings; never raises: a missing dependency shows up in the first gate anyway."""
+    warnings = []
+    for pattern in cfg.get("copy") or []:
+        for source in glob.glob(os.path.join(main, pattern), recursive=True):
+            if not os.path.isfile(source) or not inside(source, main):
+                continue
+            target = os.path.join(path, os.path.relpath(source, main))
+            if os.path.exists(target):
+                continue
+            try:
+                os.makedirs(os.path.dirname(target), exist_ok=True)
+                shutil.copy2(source, target)
+                log(f"  copied {os.path.relpath(source, main)} into the worktree")
+            except OSError as e:
+                warnings.append(f"could not copy {source}: {e}")
+    command = setup_command(cfg.get("setup"), os.path.basename(os.path.normpath(main)))
+    if command:
+        log(f"  setup of the worktree: {command}")
+        try:
+            p = subprocess.run(command, shell=True, cwd=path, capture_output=True, text=True, encoding="utf-8",
+                               errors="replace", timeout=SETUP_TIMEOUT)
+            if p.returncode != 0:
+                tail = "\n".join((p.stdout + p.stderr).strip().splitlines()[-8:])
+                warnings.append(f"the setup of the worktree exited with {p.returncode}:\n{tail}")
+        except (OSError, subprocess.SubprocessError) as e:
+            warnings.append(f"the setup of the worktree did not run: {e}")
+    return warnings
+
+
+# --------------------------------------------------------------------------- the merge with the base, in a throwaway tree
+
+def base_ref_for(root, branch=None):
+    """`<remote>/<branch>` of the base a pull request goes to: `branch` when given, else the remote's default branch.
+    None without a remote."""
+    head = git(root, "rev-parse", "--abbrev-ref", "HEAD")[1]
+    remote, _ = pick_remote(root, head, None)
+    if not remote:
+        return None
+    name = branch or remote_default_branch(root, remote)
+    return f"{remote}/{name}" if name else None
+
+
+def fetch_base(root, base_ref, timeout=120):
+    remote, _, name = str(base_ref).partition("/")
+    if remote and name:
+        git(root, "fetch", "--quiet", remote, name, timeout=timeout)
+
+
+def conflicts_with(root, base_ref):
+    """("CLEAN" | "CONFLICT" | "UNKNOWN", [conflicted files] or the reason) of merging HEAD with base_ref, computed
+    without touching any tree (`git merge-tree --write-tree`, git 2.38+)."""
+    rc, out, err = git(root, "merge-tree", "--write-tree", "--name-only", "--no-messages", "HEAD", base_ref, timeout=120)
+    if rc == 0:
+        return "CLEAN", []
+    if rc == 1:
+        lines = [ln.strip() for ln in out.splitlines()[1:] if ln.strip()]
+        return "CONFLICT", sorted(set(lines))
+    return "UNKNOWN", [(err or out or f"exit {rc}").splitlines()[0][:200] if (err or out) else f"exit {rc}"]
+
+
+def merged_checkout(root, base_ref, cfg=None, log=print):
+    """A throwaway detached worktree with HEAD merged with base_ref - what the pull request's CI builds. Returns its
+    folder; drop_checkout removes it. Raises WorktreeError(CONFLICT) when the merge does not apply."""
+    folder = tempfile.mkdtemp(prefix="jarvis-merged-")
+    rc, _, err = git(root, "worktree", "add", "--detach", folder, "HEAD", timeout=300)
+    if rc != 0:
+        shutil.rmtree(folder, ignore_errors=True)
+        raise WorktreeError("FAILED", f"could not create the merge tree in {folder}: {err}")
+    rc, out, err = git(folder, "-c", "user.name=jarvis", "-c", "user.email=jarvis@localhost", "merge", "--no-edit",
+                       "--no-ff", "--quiet", base_ref, timeout=300)
+    if rc != 0:
+        drop_checkout(root, folder)
+        raise WorktreeError("CONFLICT", f"HEAD does not merge cleanly with {base_ref}: {(err or out)[:300]}")
+    for w in prepare(folder, main_checkout(root), cfg or {}, log):
+        log(f"  WARN  {w}")
+    return folder
+
+
+def drop_checkout(root, folder):
+    git(root, "worktree", "remove", "--force", folder, timeout=120)
+    git(root, "worktree", "prune")
+    shutil.rmtree(folder, ignore_errors=True)
 
 
 # --------------------------------------------------------------------------- the lock of a working folder
@@ -395,6 +508,9 @@ def main(argv=None):
             branch = git(root, "rev-parse", "--abbrev-ref", "HEAD")[1]
             return finish(0, "DISABLED", path=root, branch=branch)
         result, path, branch = ensure(root, args.key, branch_name(cfg["branch"], args.key), cfg["dir"], interactive_start)
+        if result == "CREATED":
+            for w in prepare(path, main_checkout(root), cfg):
+                print(f"  WARN  {w}")
         stale = take(path, args.key)
         if stale:
             print(f"  WARN  took over the stale lock of {stale.get('feature')} (last gate {stale.get('touched')})")
