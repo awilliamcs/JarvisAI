@@ -238,7 +238,8 @@ class StackTest(Base):
             level, env_file, keep = f.read().split("|")
         self.assertEqual(level, "warn")                    # `vars` of the environment reach the command
         self.assertEqual(keep, "process")                  # ...but the process environment wins
-        self.assertEqual(env_file, os.path.join(self.web, ".env.test"))
+        real = lambda p: os.path.normcase(os.path.realpath(p))  # noqa: E731 - the temp folder may come as a short (8.3) path
+        self.assertEqual(real(env_file), real(os.path.join(self.web, ".env.test")))
         state = ra.load_run(self.run_dir())
         self.assertEqual((state["status"], [u["id"] for u in state["started"]]), ("up", ["api", "web"]))
         self.assertTrue(all(u["pid"] and u["stamp"] for u in state["started"]))
