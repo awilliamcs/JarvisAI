@@ -6,6 +6,53 @@ Versions of Jarvis IA. The single source of the version is the [`VERSION`](VERSI
 `python setups/bump_version.py <new>` (writes `VERSION`, `.claude-plugin/plugin.json`, the SKILL.md files and the READMEs
 and opens the section here and in [CHANGELOG.pt-BR.md](CHANGELOG.pt-BR.md)) and reinstall with `python setups/setup.py --non-interactive`. `/jarvis version` shows the installed version.
 
+## [2.9] - 2026-12-29
+
+**Acceptance tests: the flow runs what it developed.** Until now a feature left the flow with its unit tests green
+and a code review, and nobody had seen it running. A new stage, between the Validation and the push, starts the
+project and the projects it depends on, executes the acceptance scenarios of the feature against the running system,
+keeps the evidence and publishes the result to the Jira card - the last step before the pull request. The stage
+exists only for a company that has a tests file; without one, the flow is the same as in 2.8. Procedure:
+[acceptance.md](skills/jarvis-dev/references/acceptance.md).
+
+- **One tests file per company.** `companies[].tests` carries only `{enabled, file}`; the file holds lists -
+  environments, projects (how each one starts, stops and says it is ready, and its `depends_on`), accounts, test data,
+  recipes and rules. `setup.py --enable|--disable|--remove tests --company <id>` and
+  `jarvis_company.py tests <id> [--project] [--check]`; example in `setups/tests.example.json`.
+- **Scenarios in `tasks.md`.** A `## Acceptance Scenarios` section, one row per scenario (`CT-NN`, requirement, task,
+  kind `api` / `ui` / `manual`, expected result). `validate_tasks.py` checks it and requires it when the stage applies
+  (optional in the compact flow).
+- **`run_acceptance.py`:** `prepare` (plan of the run), `up` (the project and its dependencies, each with its own env
+  file), `report` (verdict, self-contained HTML report) and `down` (stops only what the run started). A scenario only
+  passes with an evidence file. Everything stays in `Resume/<ID_Task>/acceptance_vN/`, next to the delivery.
+- **New agent `acceptance-tester`:** executes the `api` and `ui` scenarios against the system that is already up and
+  writes the results and the evidence. It never starts or stops a project, never reads an env file and never changes
+  the feature or an expected result.
+- **Gate before the push.** `push_feature.py` chains `validate_acceptance.py`: the scenarios passed on the commit that
+  is going out. A scenario that fails goes to the fix mechanism of the Validation, at most 3 rounds; publishing
+  without the tests is only a person's decision (`--waive "<reason>"`), bound to that commit.
+- **Result on the Jira card.** `publish_acceptance.py` attaches the report and keeps one comment, updated at each
+  round. `jarvis-dev` asks before publishing; `jarvis-sdlc` publishes. `jira_client.py` gains attachments and a
+  comment that is updated instead of repeated.
+- **`jarvis-sdlc`:** stage `tests` between `validation` and `push`, and again before the push of each review round
+  that changes code. After 3 rounds the card stops with a question. On the runner the test secrets come from the
+  `JARVIS_TEST_SECRETS` secret.
+- **The pull request says what ran.** The delivery package brings the state of the acceptance tests and the template
+  gains `**Acceptance tests:**`; `validate_resume.py` fails a `pull-request.md` without it when the scenarios ran or
+  were waived.
+- **Secrets and data.** The tests file carries the name of a variable, never a value
+  (`JARVIS_TEST_<COMPANY>_<NAME>` in the environment); a literal secret fails the validation and the report masks any
+  value that leaks. Each project starts with a dedicated env file (the default `.env` raises a warning; Jarvis never
+  reads its content). An environment marked `protected` blocks the stage. Evidence with personal data is not attached
+  to the card unless the company's file allows it.
+- **Removed: the QA Tests document.** `qa-tests.md`, the `manual-test-writer` agent, `--docs tests` / `--only tests`
+  and the template are gone - the scenarios now run instead of being described for someone to run by hand. A feature
+  that already has the file keeps it, and the dashboard still lists it. The team has 59 agents.
+- **Limits of this version.** The projects run on the machine (`target: local`) and the scenarios are written for the
+  run (`suite: generated`); an existing suite and a remote environment are not supported yet. Not exercised: the stage
+  with a real model, on a real runner and against the real Jira (the tests use fakes). The time of the stage counts in
+  Validation on the dashboard.
+
 ## [2.8] - 2026-12-29
 
 **The prompts of Jarvis itself are now measured: evals.** The unit tests prove the scripts; nothing proved the
