@@ -70,7 +70,7 @@ class ConfigBlocksTest(unittest.TestCase):
         self.assertEqual(cfg["rtk"]["enabled"], True)
         self.assertEqual(cfg["companies"][0]["jira"]["email"], "a@b.c")
         self.assertIsNone(cfg["agents"]["default"])
-        self.assertEqual(set(cfg["agents"]["tools"]), {"claude", "codex", "copilot"})
+        self.assertEqual(set(cfg["agents"]["tools"]), {"claude", "codex", "copilot", "antigravity"})
         self.assertIsNone(cfg["agents"]["tools"]["claude"]["credentials"])
         self.assertEqual(cfg["dashboard"], {"url": None, "token": None})
         self.assertIsNone(cfg["companies"][0]["sdlc"]["enabled"])
@@ -228,7 +228,7 @@ class DriverTest(unittest.TestCase):
         outer = {"PATH": "p", "CLAUDECODE": "1", "CLAUDE_CODE_SESSION_ID": "abc", "CLAUDE_CODE_OAUTH_TOKEN": "tok",
                  "CODEX_THREAD_ID": "t1", "CODEX_HOME": "/home/.codex"}
         copilot = agent_driver.tool_env("copilot", outer)
-        self.assertEqual(copilot, {"PATH": "p", "CLAUDE_CODE_OAUTH_TOKEN": "tok"})
+        self.assertEqual(copilot, {"PATH": "p", "CLAUDE_CODE_OAUTH_TOKEN": "tok", "JARVIS_TOOL": "copilot"})
         claude = agent_driver.tool_env("claude", outer)
         self.assertEqual((claude.get("CLAUDECODE"), claude.get("CLAUDE_CODE_SESSION_ID")), ("1", "abc"))
         self.assertFalse({"CODEX_THREAD_ID", "CODEX_HOME"} & set(claude))
@@ -703,7 +703,7 @@ class PromptTest(unittest.TestCase):
         for path in files:
             with open(path, encoding="utf-8") as f:
                 text = f.read().lower()
-            for word in ("askuserquestion", "claude", "codex", "copilot", "/jarvis", "subagent_type"):
+            for word in ("askuserquestion", "claude", "codex", "copilot", "antigravity", "agy ", "/jarvis", "subagent_type"):
                 self.assertNotIn(word, text, (os.path.basename(path), word))
 
     def test_marcadores_da_politica_existem_nas_referencias(self):

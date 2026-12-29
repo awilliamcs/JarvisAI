@@ -26,7 +26,7 @@ VARIABLES = (
     ("JARVIS_REPO", "required", "owner/name of the repository that holds Jarvis IA"),
     ("JARVIS_CONFIG_JSON", "required", "the configuration file as text, without secrets"),
     ("JARVIS_REF", "optional", "branch or tag of Jarvis IA (default: main)"),
-    ("JARVIS_TOOL", "optional", "LLM tool: claude or codex (default: claude)"),
+    ("JARVIS_TOOL", "optional", "LLM tool: claude, codex, copilot or antigravity (default: claude)"),
     ("JARVIS_TOOL_INSTALL", "optional", "command that installs the LLM tool, replacing the default one"),
     ("JARVIS_RUNNER", "optional", "runner label (default: ubuntu-latest)"),
     ("JARVIS_CLOSE_ON_MERGE", "optional", "'true' = the merge of the card's pull request closes the card"),
