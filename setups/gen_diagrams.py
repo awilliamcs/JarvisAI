@@ -115,7 +115,7 @@ def sdlc_card_flow():
     heads = (
         (people, 200, T("People", "Pessoas"), T("Slack thread of the card", "thread do card no Slack"), BLUE),
         (runner, 230, "Runner", T("GitHub Actions · sdlc_run.py", "GitHub Actions · sdlc_run.py"), GREEN),
-        (jira, 150, "Jira", T("the card", "o card"), AMBER),
+        (jira, 170, "Card", T("Jira or GitHub issue", "Jira ou issue do GitHub"), AMBER),
         (github, 170, "GitHub", T("code repository", "repositório de código"), PURPLE),
     )
     for x, w, title, sub, color in heads:
@@ -136,12 +136,12 @@ def sdlc_card_flow():
                                         "planejamento pronto (AWAITING_APPROVAL)"), dashed=True)
     c.arrow(people, 400, runner, 400, T("@jarvis ok (named approver)", "@jarvis ok (aprovador nomeado)"))
     c.arrow(runner, 435, jira, 435, T("approved → in progress", "aprovado → em andamento"))
-    note(455, 48, T("run:  tasks → execute → validation\n→ push → delivery",
-                    "run:  tasks → execute → validation\n→ push → entrega"))
+    note(455, 48, T("run:  tasks → execute → validation\n→ tests → push → delivery",
+                    "run:  tasks → execute → validation\n→ testes → push → entrega"))
     c.arrow(runner, 540, github, 540, T("opens the pull request", "abre o pull request"), at=0.3)
     c.arrow(runner, 575, jira, 575, T("in review", "em revisão"))
-    note(595, 48, T("review:  agent review → fix → push\n(rounds)",
-                    "review:  revisão por agentes → correção → push\n(rodadas)"))
+    note(595, 48, T("review:  agent review → fix → tests → push\n(rounds)",
+                    "review:  revisão por agentes → correção → testes → push\n(rodadas)"))
     c.arrow(runner, 680, people, 680, T("pull request ready for review (DONE)",
                                         "pull request pronto para revisão (DONE)"), dashed=True)
     c.arrow(people, 715, github, 715, T("a person reviews and merges", "uma pessoa revisa e faz o merge"), at=0.2)
@@ -156,8 +156,8 @@ def sdlc_card_flow():
 
 def sdlc_integrations():
     c = Canvas(1100, 620, T("jarvis-sdlc: what talks to what", "jarvis-sdlc: o que conversa com o quê"),
-               T("One set of these per company: its own Slack app, Jira, repositories and credentials.",
-                 "Um conjunto destes por empresa: o seu app do Slack, Jira, repositórios e credenciais."))
+               T("One set of these per company: its own Slack app, cards (Jira or GitHub Issues), repositories and credentials.",
+                 "Um conjunto destes por empresa: o seu app do Slack, cards (Jira ou GitHub Issues), repositórios e credenciais."))
     c.card(40, 100, 180, 70, "Slack", T("thread of the card (people)", "thread do card (pessoas)"), BLUE)
     c.card(430, 100, 210, 70, T("Slack bridge", "Ponte do Slack"), "setups/slack/bridge.py", TEAL)
     c.zone(790, 88, 280, 357, "GitHub Actions · workflow jarvis-sdlc", GREEN)
@@ -171,7 +171,7 @@ def sdlc_integrations():
     c.card(808, 354, 244, 72, T("Deterministic gates", "Gates determinísticos"),
            T("the same Python gates of jarvis-dev, between stages",
              "os mesmos gates em Python do jarvis-dev, entre as etapas"), SLATE)
-    c.card(40, 268, 180, 64, "Jira", T("the card and its status", "o card e o seu status"), AMBER)
+    c.card(40, 268, 180, 64, "Jira · GitHub Issues", T("the card and its status", "o card e o seu status"), AMBER)
     c.card(40, 386, 240, 70, T("Artifacts repository", "Repositório de artefatos"),
            T("state of each card, credential locks", "estado de cada card, locks das credenciais"), SLATE)
     c.card(470, 520, 290, 72, T("Code repository", "Repositório de código"),
@@ -204,8 +204,8 @@ def sdlc_card_states():
         (T("Running", "Executando"), T("run: tasks … pull request", "run: tasks … pull request"), GREEN),
         (T("Reviewing", "Revisando"), T("review: agent review, fix, push", "review: revisão, correção, push"), PURPLE),
         (T("Done", "Concluído"), T("DONE · exit 0 · pull request open", "DONE · código 0 · pull request aberto"), TEAL),
-        (T("Closed", "Fechado"), T("close, after the merge: Jira card done",
-                                    "close, depois do merge: card concluído no Jira"), SLATE),
+        (T("Closed", "Fechado"), T("close, after the merge: card done or issue closed",
+                                    "close, depois do merge: card concluído ou issue fechada"), SLATE),
     )
     for i, (title, sub, color) in enumerate(names):
         x = 40 + i * 176
@@ -246,8 +246,8 @@ def overview():
                          "Fluxo orientado a spec de uma feature, com uma confirmação por etapa"), GREEN),
         ("jarvis-docs", T("Documentation of a whole system: As-Is, To-Be, sync, publish",
                           "Documentação de um sistema inteiro: As-Is, To-Be, sync, publish"), PURPLE),
-        ("jarvis-sdlc", T("A Jira card from planning to pull request, with nobody at the keyboard",
-                          "Um card do Jira do planejamento ao pull request, sem ninguém no teclado"), TEAL),
+        ("jarvis-sdlc", T("A card (Jira or GitHub issue) from planning to pull request, with nobody at the keyboard",
+                          "Um card (Jira ou issue do GitHub) do planejamento ao pull request, sem ninguém no teclado"), TEAL),
     )
     for i, (title, sub, color) in enumerate(skills):
         c.card(40 + i * 260, 92, 240, 122, title, sub, color)
@@ -255,7 +255,7 @@ def overview():
     c.zone(25, 435, 1050, 135, T("Outside the code repository", "Fora do repositório de código"), AMBER)
     rows = (
         (295, SLATE, (
-            (T("57 specialist agents", "57 agentes especialistas"),
+            (T("59 specialist agents", "59 agentes especialistas"),
              T("development · infrastructure · database · business · design · tools",
                "desenvolvimento · infraestrutura · banco de dados · negócio · design · ferramentas")),
             (T("Deterministic gates", "Gates determinísticos"),
@@ -271,8 +271,8 @@ def overview():
             (T("Documentation directory", "Diretório da documentação"),
              T("As-Is and To-Be packages, versioned per run", "pacotes As-Is e To-Be, versionados por execução")),
             (T("Integrations", "Integrações"),
-             T("Jira · Confluence · Slack · GitHub, with each company's own credentials",
-               "Jira · Confluence · Slack · GitHub, com as credenciais de cada empresa")))),
+             T("Jira or GitHub Issues · Confluence · Slack · GitHub, with each company's own credentials",
+               "Jira ou GitHub Issues · Confluence · Slack · GitHub, com as credenciais de cada empresa")))),
     )
     for y, color, cards in rows:
         for i, (title, sub) in enumerate(cards):
@@ -286,8 +286,8 @@ def overview():
 def dev_flow():
     c = Canvas(1100, 520, T("jarvis-dev: the stages of a feature", "jarvis-dev: as etapas de uma feature"))
     first = (
-        ("Constitution", T("guidelines, business and architecture of the project; optional Jira card",
-                           "diretrizes, negócio e arquitetura do projeto; card do Jira opcional"), SLATE),
+        ("Constitution", T("guidelines, business and architecture of the project; optional card (Jira or GitHub issue)",
+                           "diretrizes, negócio e arquitetura do projeto; card opcional (Jira ou issue do GitHub)"), SLATE),
         ("Specify", T("spec with EARS requirements and acceptance criteria",
                       "spec com requisitos EARS e critérios de aceite"), BLUE),
         (T("Plan (optional)", "Plan (opcional)"), T("technical design and recorded decisions",
@@ -301,23 +301,26 @@ def dev_flow():
         if i:
             c.arrow(x - 25, 122, x, 122, scale=9)
     second = (
-        ("Execute", T("tests → code → run_gate.py → one commit per task",
-                      "testes → código → run_gate.py → um commit por tarefa"), GREEN),
+        ("Execute", T("test first: red → green → refactor per task, gate by run_gate.py, one commit per task",
+                      "teste primeiro: red → green → refactor por tarefa, gate pelo run_gate.py, um commit por tarefa"), GREEN),
         ("Verifier", T("independent: evidence-or-zero and discrimination sensor",
                        "independente: evidência-ou-zero e sensor de discriminação"), AMBER),
         ("Validation", T("business validation + code review of the feature; fixes in up to 5 rounds",
                          "validação de negócio + code review da feature; correção em até 5 rodadas"), AMBER),
-        ("Push", T("the commits go to the remote after the Validation",
-                   "os commits vão para o remoto depois da Validation"), PURPLE),
+        (T("Acceptance tests", "Testes de aceitação"),
+         T("with a tests file: the project runs, the scenarios are executed, the evidence goes to the card",
+           "com arquivo de testes: o projeto sobe, os cenários rodam, a evidência vai para o card"), AMBER),
+        ("Push", T("the commits go to the remote after the Validation and the acceptance tests",
+                   "os commits vão para o remoto depois da Validation e dos testes de aceitação"), PURPLE),
         (T("Delivery", "Entrega"), T("pull-request.md, decisions.md: you select",
                                      "pull-request.md, decisions.md: você seleciona"), PURPLE),
     )
     for i, (title, sub, color) in enumerate(second):
-        x = 40 + i * 208
-        c.card(x, 240, 188, 124, title, sub, color)
+        x = 40 + i * 173
+        c.card(x, 240, 160, 136, title, sub, color, title_size=9, sub_size=8)
         if i:
-            c.arrow(x - 20, 302, x, 302, scale=9)
-    c.route([(937, 174), (937, 207), (134, 207), (134, 240)])
+            c.arrow(x - 13, 308, x, 308, scale=9)
+    c.route([(937, 174), (937, 207), (119, 207), (119, 240)])
     c.zone(25, 400, 1050, 96, T("In every stage", "Em toda etapa"), SLATE)
     c.text(40, 446, T("• Chained deterministic gates (Python): a gate calls the previous one, and the stage only ends green.",
                       "• Gates determinísticos encadeados (Python): um gate chama o anterior, e a etapa só termina verde."),

@@ -2,7 +2,7 @@
 
 # Jarvis IA
 
-<p><b>Specialist agents and four skills that take a change from the Jira card to the delivery.</b></p>
+<p><b>Specialist agents and four skills that take a change from the card (Jira or GitHub issue) to the delivery.</b></p>
 
 <p>
   <img src="https://img.shields.io/badge/license-MIT-2563eb" alt="MIT license">
@@ -42,9 +42,9 @@ Skills and agents are written in English. Everything the Jarvis generates (artif
 | Skill | What it does |
 | ----- | ------------ |
 | `jarvis` | Router: you name the agent in the prompt ("use the postgres-dba") or Jarvis picks one or more agents for the request. A request that changes code is triaged into three lanes: direct (an agent, when no code of the repository changes), **compact flow** (`/jarvis quick` - a small change of up to three files: inline spec → `tasks.md` → Execute with gate and one commit per task → Validation with business validation and code review → push, with a single question and the run on the dashboard) or the full `jarvis-dev` |
-| `jarvis-dev` | First step of every session: shows the link to the statistics dashboard and asks which company (options read from the configuration file - each with its own Jira and its own artifacts directory). Then the SDD flow: Constitution → Specify → Plan (optional) → Tasks (always generates `tasks.md`) → Execute (test first: red → green → refactor per task) → Validation → acceptance tests (for a company with a tests file: the project runs, the scenarios of the feature are executed and the evidence goes to the Jira card) → Delivery (`Entrega`) (push of the commits after the Validation and the acceptance tests; in the Entrega stage the user selects the documents), with **chained** deterministic validators (each gate calls the previous one), a single confirmation question per stage (or automatic advance, if requested in the prompt), a scripted test gate (`run_gate.py`, with test counting), an independent Verifier, a final validation (business + code review of the whole feature, the only code review in the flow, with automatic fixes for up to 5 rounds) and, at the end, the PR text. While it runs, a local dashboard (`http://127.0.0.1:8765`) shows start and end, input and output tokens with a cost estimate in US$ (from Anthropic's published price table), the LLM model, the agents used, the flow per stage (name and status; click for details), the summary of the initial prompt, the generated artifacts with links and the forecast of the remaining time - all recorded in `Resume/<ID_Task>/statistics.json` (the dashboard's source) and `statistics.md`. With **JEV** (TypeSafe "System One", a decision model, not an LLM) enabled for the company, the small decisions of the flow - scope, agent per task, implicit dimensions, semantic lint of the criteria, task granularity, lesson dedup, relevance of the Constitution rules - come with calibrated confidence in ~100 ms, and the skill only follows the answer when the confidence is above the threshold |
+| `jarvis-dev` | First step of every session: shows the link to the statistics dashboard and asks which company (options read from the configuration file - each with its own Jira and its own artifacts directory). Then the SDD flow: Constitution → Specify → Plan (optional) → Tasks (always generates `tasks.md`) → Execute (test first: red → green → refactor per task) → Validation → acceptance tests (for a company with a tests file: the project runs, the scenarios of the feature are executed and the evidence goes to the card) → Delivery (`Entrega`) (push of the commits after the Validation and the acceptance tests; in the Entrega stage the user selects the documents), with **chained** deterministic validators (each gate calls the previous one), a single confirmation question per stage (or automatic advance, if requested in the prompt), a scripted test gate (`run_gate.py`, with test counting), an independent Verifier, a final validation (business + code review of the whole feature, the only code review in the flow, with automatic fixes for up to 5 rounds) and, at the end, the PR text. While it runs, a local dashboard (`http://127.0.0.1:8765`) shows start and end, input and output tokens with a cost estimate in US$ (from Anthropic's published price table), the LLM model, the agents used, the flow per stage (name and status; click for details), the summary of the initial prompt, the generated artifacts with links and the forecast of the remaining time - all recorded in `Resume/<ID_Task>/statistics.json` (the dashboard's source) and `statistics.md`. With **JEV** (TypeSafe "System One", a decision model, not an LLM) enabled for the company, the small decisions of the flow - scope, agent per task, implicit dimensions, semantic lint of the criteria, task granularity, lesson dedup, relevance of the Constitution rules - come with calibrated confidence in ~100 ms, and the skill only follows the answer when the confidence is above the threshold |
 | `jarvis-docs` | Documentation of a whole system, independent of how it is developed: **As-Is** (what exists, reverse-engineered from the code with `path:line` evidence - the context base before a migration, e.g. monolith → microservices), **To-Be** (target architecture, domain, decisions, contracts, migration plan, one specification and one runbook per service, traceability As-Is → To-Be), **sync** (updates only what the changed code affects, after `jarvis-dev` or any development) and **publish**. Company → Scope → Tasks (one task per document, followed on the dashboard) → Generation (specialist agents per package, PNG diagrams) → Verification (gate + independent verifier) → Approval → Publication, where it **always asks**: Local (the documentation directory of the configuration file) or Confluence (then the base path of the topic and its subpages). Documents outside the repository, versioned per run, in the configured language (English by default); the publication is only a repository for them |
-| `jarvis-sdlc` | Unattended flow of one Jira card: planning with people in a Slack thread (every doubt becomes a question), development only after the OK of a named approver, then Tasks → Execute → Validation → acceptance tests → push → Delivery → pull request and rounds of agent review, on a runner (GitHub Actions). Driven by a Python orchestrator, with the same gates of `jarvis-dev`, tool-neutral (Claude Code, Codex, Copilot CLI). Start and end message of every execution in Slack; optional central dashboard. See [documents/sdlc.md](documents/sdlc.md) |
+| `jarvis-sdlc` | Unattended flow of one card (Jira or GitHub issue): planning with people in a Slack thread (every doubt becomes a question), development only after the OK of a named approver, then Tasks → Execute → Validation → acceptance tests → push → Delivery → pull request and rounds of agent review, on a runner (GitHub Actions). Driven by a Python orchestrator, with the same gates of `jarvis-dev`, tool-neutral (Claude Code, Codex, Copilot CLI). Start and end message of every execution in Slack; optional central dashboard. See [documents/sdlc.md](documents/sdlc.md) |
 | `jarvis-test` | Coming soon |
 
 <p align="center">
@@ -61,7 +61,8 @@ Skills and agents are written in English. Everything the Jarvis generates (artif
 | Python 3 | Setup, gates, statistics and dashboard | Standard library only, nothing to install. The skill hooks call `python3`: on Windows, check that `python3 --version` responds |
 | Git | Per-task commits, feature diff, push | - |
 | PowerShell 7 (`pwsh`) | Jira client (`setups/jira/jira.ps1`) and `setups/jarvis/set-artifacts-dir.ps1` | On Windows, the Windows PowerShell 5.1 that is already installed also works; on Linux and macOS, [install `pwsh`](https://learn.microsoft.com/powershell/scripting/install/installing-powershell). Without Jira, it is not needed |
-| `gh` (GitHub CLI) | Pull Request review (`code-reviewer`, `github-pr`) | Optional |
+| `gh` (GitHub CLI) | Pull Request review (`code-reviewer`, `github-pr`); reading GitHub issues when the tool has no GitHub MCP | Optional |
+| What the company's projects need to start (e.g. Docker) | [Acceptance tests](#acceptance-tests-stage): the commands of the company's tests file start each project | Only for a company with a tests file |
 
 Development and testing are done on Windows; the path examples use `C:\`. On Linux and macOS, use paths from your system (`~/jarvis-artifacts`).
 
@@ -98,6 +99,7 @@ The configuration lives in a **usage file**, outside the repository: `<install.p
 /jarvis quick add the status filter to the listing        # compact flow, named
 /jarvis agents                                            # lists the available agents
 /jarvis docs document the monolith before the migration   # documentation flow (jarvis-docs)
+/jarvis evals candidates                                  # maintenance of Jarvis itself: real failures that may become eval cases
 ```
 
 <p align="center">
@@ -137,7 +139,7 @@ The configuration lives in a **usage file**, outside the repository: `<install.p
 
 </details>
 
-Every session starts with the question "which company?", with the options from the configuration file (the suggested one comes first; with only one, the skill just announces it) - the answer defines the Jira used and the artifacts directory. Each stage ends in a deterministic gate and a single question with options (approve and advance, approve and skip the next optional stage, adjust); the approvals that the gates require go into that same question. No stage is skipped silently. After the Validation is approved, the commits of the feature are published (`git push` by `push_feature.py`, never with `--force`) and the Entrega stage asks which documents to generate. Any other `git push`, opening the PR and deploying always require an explicit request, even in automatic mode.
+Every session starts with the question "which company?", with the options from the configuration file (the suggested one comes first; with only one, the skill just announces it) - the answer defines the Jira used and the artifacts directory. Each stage ends in a deterministic gate and a single question with options (approve and advance, approve and skip the next optional stage, adjust); the approvals that the gates require go into that same question. No stage is skipped silently. After the Validation is approved (and the acceptance tests, for a company that has them), the commits of the feature are published (`git push` by `push_feature.py`, never with `--force`) and the Entrega stage asks which documents to generate. Any other `git push`, opening the PR and deploying always require an explicit request, even in automatic mode.
 
 **Documentation flow (`/jarvis-docs` or `/jarvis docs`):**
 
@@ -244,7 +246,7 @@ Every document kept in a subdirectory of this repository. The guides exist in En
 | Path | What it is |
 | --- | --- |
 | `scripts/` | Scripts shared by the skills: jarvis\_company.py, validators, run\_gate.py, agent\_conventions.py, jev.py + jev\_decide.py, stats.py, dashboard, jarvis\_docs.py + docs\_catalog.json, validate\_docs.py, publish\_docs.py; tests/ |
-| `scripts/tests/` | test\_validators.py (gates), test\_run\_gate.py (test gate), test\_stats.py (statistics/dashboard), test\_guardrails.py (confirmations, per-session statistics) and test\_jev.py (JEV, with a local fake API) |
+| `scripts/tests/` | Unit tests, standard library only, with fakes for the LLM, Jira, GitHub and Slack: gates (test\_validators.py), test gate (test\_run\_gate.py), statistics and dashboard (test\_stats.py), acceptance tests (test\_run\_acceptance.py and others), GitHub Issues (test\_github\_issues.py), jarvis-sdlc (test\_sdlc\*.py) and the languages of the artifacts (test\_lang\_\*.py) |
 | `evals/` | Eval cases of Jarvis itself (agents, stages, skill triggers) and their fixtures, run by `scripts/evals_run.py`; never installed, they live only in the repository ([documents/evals.md](documents/evals.md)) |
 
 **Documentation**
@@ -261,6 +263,7 @@ Every document kept in a subdirectory of this repository. The guides exist in En
 | `documents/confluence-api.md` | Reference of the Confluence API used by publish\_docs.py (Portuguese: documents/pt-BR/confluence-api.md) |
 | `documents/sdlc.md` | jarvis-sdlc: how it works, configuration, commands, tools (Portuguese: documents/pt-BR/sdlc.md) |
 | `documents/sdlc-setup.md` | jarvis-sdlc: step-by-step setup of Jira + Slack + GitHub (Portuguese: documents/pt-BR/sdlc-setup.md) |
+| `documents/evals.md` | How the prompts of Jarvis itself are measured (Portuguese: documents/pt-BR/evals.md) |
 | `documents/examples/` | Examples to copy: a company's custom agent (custom-agent-example.md) and guardrails (guardrails-example.md) |
 | `documents/assets/` | Diagrams of the documentation (PNG, English and pt-BR; generated by setups/gen\_diagrams.py) |
 | `documents/ref-*.md` | on-demand references for the agents (templates, diagnostic queries) |
@@ -272,6 +275,7 @@ Every document kept in a subdirectory of this repository. The guides exist in En
 | `setups/setup.py` | Unified setup |
 | `setups/jarvis.config.example.json` | Template of the usage file (without credentials); the usage file lives in &lt;install.project\_dir&gt;/jarvis.config.json |
 | `setups/config_template.py` | Properties of the file (source of the example and of the update of a previous installation) |
+| `setups/tests.example.json` | Template of a company's tests file (acceptance tests), copied by `setup.py --enable tests` |
 | `setups/install.py` | Installation without the plugin (called by setup.py) |
 | `setups/gen_agents_doc.py` | Regenerates the index of documents/agents.md |
 | `setups/gen_diagrams.py` | Regenerates the diagrams of documents/assets/ (needs matplotlib) |
@@ -340,8 +344,9 @@ Do you work for more than one company? Register them in `companies` in the confi
 | `[<Company>/]<Project>/` | &lt;Company&gt; = the company's group or a subfolder given by the location of the repository under the projects root; &lt;Project&gt; = git root folder (or $JARVIS\_PROJECT) |
 | `state.md` | Decisions (AD-NNN) + handoff |
 | `lessons.md` | Lessons (lessons.json is the canonical state) |
+| `evals/` | candidates.jsonl - real failures of the flow that may become eval cases of Jarvis itself; proposals/ of `eval-writer` |
 | `Constitution/` | guidelines.md, business.md, architecture.md, jira/&lt;key&gt;.md (e.g. nn-1234.md) |
-| `Plan/<ID_Task>/` | spec.md, clarify.md, context.md, plan.md, tasks.md, gate-log.jsonl, validation.md, final-validation.md |
+| `Plan/<ID_Task>/` | spec.md, clarify.md, context.md, plan.md, tasks.md, gate-log.jsonl, validation.md, final-validation.md, executions.json (runs of the feature), questions.jsonl (questions and decisions), delivery-package.md, custom/ (reports of the company's agents), sdlc/ (state of the card in `jarvis-sdlc`) |
 | `Resume/<ID_Task>/` | pull-request.md, decisions.md, statistics.\* (Entrega stage); `acceptance_vN/` - plan, results, report and evidence of the acceptance tests |
 
 `<ID_Task>` is the key of the Jira card (e.g. `NN-1234`) or, without a card, a slug of the feature. Every generated file has a lowercase name. The content comes out in the company's language (`language` in the configuration file, per company or at the root; English by default), unless the prompt asks for another language. The structure follows it: with a `language` starting with `pt`, headings, labels and statuses are written in Portuguese; with any other language, in English. The gates accept both forms. To see the companies: `python scripts/jarvis_company.py list`; the paths of the current project: `python scripts/jarvis_paths.py --company acme [--task NN-1234]`.
@@ -412,7 +417,7 @@ Full procedure: [acceptance.md](skills/jarvis-dev/references/acceptance.md).
 
 ## Entrega stage (Resume)
 
-The last stage of `jarvis-dev`, mandatory (trigger `delivery`; aliases `entrega`, `pr`, `summary` and `resumo`; `resume`/`retomar` means resuming the work). It starts after the Validation stage is approved (`validate_validation.py` = 0) and the commits of the feature are published - `push_feature.py` does the `git push` to the branch of the same name on the remote, without asking; never with `--force`, and it stops and asks on a protected branch (`main`, `master`, `develop`, `release/*`...) or when the push is rejected. The stage opens with **the selection question** for the documents to generate, in `Resume/<ID_Task>/`: `All`, only `pull-request.md`, only `decisions.md` or `None`, which ends the flow without a document (in automatic mode, it generates both). One call of `delivery_prepare.py` runs the entry gate and writes `delivery-package.md` (write paths, commit range, git surface, code graph impact), which the writers read - the orchestrator neither reads it nor pastes it. The documents are self-contained - none of them cites the spec, ADRs, reports or IDs of the flow, which exist only on the machine of whoever ran it; the information is copied into the document:
+The last stage of `jarvis-dev`, mandatory (trigger `delivery`; aliases `entrega`, `pr`, `summary` and `resumo`; `resume`/`retomar` means resuming the work). It starts after the Validation stage is approved (`validate_validation.py` = 0), the acceptance tests pass (for a company that has them) and the commits of the feature are published - `push_feature.py` does the `git push` to the branch of the same name on the remote, without asking; never with `--force`, and it stops and asks on a protected branch (`main`, `master`, `develop`, `release/*`...) or when the push is rejected. The stage opens with **the selection question** for the documents to generate, in `Resume/<ID_Task>/`: `All`, only `pull-request.md`, only `decisions.md` or `None`, which ends the flow without a document (in automatic mode, it generates both). One call of `delivery_prepare.py` runs the entry gate and writes `delivery-package.md` (write paths, commit range, git surface, code graph impact), which the writers read - the orchestrator neither reads it nor pastes it. The documents are self-contained - none of them cites the spec, ADRs, reports or IDs of the flow, which exist only on the machine of whoever ran it; the information is copied into the document:
 
 | File | Agent | Content |
 | ---- | ----- | ------- |
@@ -553,7 +558,7 @@ The publication is a repository for the documents, never part of them: **Local**
 
 ## jarvis-sdlc (unattended flow)
 
-`jarvis-sdlc` takes one Jira card from planning to pull request without a person at the keyboard. People stay where they matter: they plan the card in a Slack thread, a named approver gives the OK, and a person reviews and merges the pull request. Everything is off until the `sdlc` block of a company is configured, and `jarvis-dev` and `jarvis-docs` behave exactly as before.
+`jarvis-sdlc` takes one card - a Jira card or, for a company that plans in GitHub, an issue - from planning to pull request without a person at the keyboard. People stay where they matter: they plan the card in a Slack thread, a named approver gives the OK, and a person reviews and merges the pull request. Everything is off until the `sdlc` block of a company is configured, and `jarvis-dev` and `jarvis-docs` behave exactly as before.
 
 <p align="center">
   <img src="documents/assets/sdlc-card-flow.png" alt="jarvis-sdlc: a card from planning to pull request" width="760">
@@ -588,7 +593,9 @@ python scripts/sdlc_run.py plan    ABC-123 --company acme   # planning, up to a 
 python scripts/sdlc_run.py answer  ABC-123 --company acme --text "..." --by "Maria"
 python scripts/sdlc_run.py approve ABC-123 --company acme --approver "Maria Silva" --reference <link of the OK>
 python scripts/sdlc_run.py run     ABC-123 --company acme   # development, up to the pull request
+python scripts/sdlc_run.py resume  ABC-123 --company acme   # continues the segment that stopped
 python scripts/sdlc_run.py review  ABC-123 --company acme   # agent review rounds
+python scripts/sdlc_run.py close   ABC-123 --company acme   # after the deploy: card to its final status
 python scripts/sdlc_run.py status  ABC-123 --company acme
 ```
 
@@ -604,7 +611,7 @@ On a runner the same commands are started by the workflows; in Slack, by mention
 | Slack app and bridge | [setups/slack/README.md](setups/slack/README.md) |
 | Central dashboard | [setups/dashboard/README.md](setups/dashboard/README.md) |
 
-**State in version 2.0.** The scripts are covered by the automated tests, with a fake LLM, Slack, GitHub and Jira. Not yet exercised: a card from end to end with a real LLM, the workflows on a real runner, the real services, and the Codex and Copilot adapters (written from each tool's documentation).
+**State in version 2.10.** The scripts are covered by the automated tests, with a fake LLM, Slack, GitHub, Jira and GitHub Issues. Not yet exercised: a card from end to end with a real LLM, the workflows on a real runner, the real services, the acceptance tests stage with a real model and the Codex and Copilot adapters (written from each tool's documentation).
 
 ## Jira
 
@@ -621,6 +628,7 @@ The version lives in the [`VERSION`](VERSION) file (single source) and appears i
 | `python setups/bump_version.py` | Shows the version and checks that all the places match |
 | `python setups/bump_version.py 1.6` | Writes 1.6 to VERSION, plugin.json, SKILL.md and the READMEs and opens the section in both CHANGELOGs |
 | `python setups/bump_version.py --check` | CI: exit 1 if any place diverges |
+| `python setups/bump_version.py 1.6 --skip-evals "<reason>"` | Writes the version even with a regression eval case without a valid pass (without the flag it refuses with exit 3; [documents/evals.md](documents/evals.md)) |
 | `python setups/setup.py --non-interactive` | Reinstall after changing the version |
 
 ## Optional integrations
@@ -683,6 +691,8 @@ python scripts/rtk_bridge.py gain     # totals of the current project (JSON)
 | `python scripts/tests/test_stats.py` | Statistics and dashboard |
 | `python scripts/tests/test_lean_delivery.py` | Delivery in one call, decisions writer, consumption after the flow, context size |
 | `python scripts/tests/test_jev.py` | JEV: client, catalog and integrations (local fake API, no network) |
+| `python -m unittest discover -s scripts/tests -p "test_*acceptance*.py"` | Acceptance tests: tests file, scenarios, run, publication and the stage in jarvis-sdlc |
+| `python scripts/tests/test_github_issues.py` | GitHub Issues as the card source (fake API, no network) |
 | `python scripts/tests/test_rtk.py` | RTK (bridge, hook, savings per run) and version |
 | `python -m unittest discover -s scripts/tests -p "test_sdlc*.py"` | jarvis-sdlc (fake LLM, Slack, GitHub and Jira) |
 | `python setups/bump_version.py --check` | Same version in VERSION, plugin.json, SKILL.md, READMEs and CHANGELOGs |
@@ -690,6 +700,7 @@ python scripts/rtk_bridge.py gain     # totals of the current project (JSON)
 | `python setups/gen_docs_toc.py --check` | Indexes of the documentation up to date |
 | `python scripts/tests/test_evals.py` | Evals runner (fake LLM): cases, graders, ledger, version gate, candidates |
 | `python scripts/evals_run.py check` | Eval cases well formed (calls no model) |
+| `python -m unittest discover -s scripts/tests -p "test_*.py"` | Every test, as the CI runs them |
 | `python scripts/evals_run.py run --stale` | Runs, against the real tool, the eval cases a prompt change reached ([documents/evals.md](documents/evals.md)) |
 
 ## Author
