@@ -9,13 +9,17 @@ that runs the flow:
   2. there is an approval record of the card (approval.json, written by `sdlc_run.py approve`) with who approved and
      the reference of the OK message;
   3. who approved is in `companies[].sdlc.approvers` (an empty list approves nobody);
-  4. the card says what "done" means: its description has acceptance criteria;
-  5. the card is in the status configured as approved (`sdlc.jira_status.approved`), when one is configured.
+  4. the card says what "done" means: its description has acceptance criteria (a task list `- [ ]` in a GitHub issue
+     counts);
+  5. the card is in the status configured as approved, when one is configured: `sdlc.jira_status.approved` for a Jira
+     card; for a GitHub issue (`companies[].tracker = "github"`), the label `sdlc.github_labels.approved` is on it.
+     A label never approves a card by itself: item 2 and 3 are always required.
 
 Usage:
   python3 <jarvis-root>/scripts/card_ready.py <KEY> --company <id> [--root <repository>] [--card-file <card.json>]
 
-`--card-file` reads the card from a JSON file (the output of `jira_client.py get --json`) instead of calling Jira.
+`--card-file` reads the card from a JSON file (the output of `jira_client.py get --json` or `github_issues_client.py
+get --json`) instead of calling the tracker of the company.
 Exit code: 0 ready · 1 not ready (reasons on stderr, `result=NOT_READY`) · 2 configuration.
 """
 
@@ -82,9 +86,23 @@ def check_card(block, issue):
     if not CRITERIA_RE.search(fold(issue.get("description")).replace("\r", "")):
         problems.append("the card has no acceptance criteria in its description (a section 'Acceptance criteria' / "
                         "'Critérios de aceite', a checklist or Given/When scenarios)")
+    if issue.get("tracker") == "github":
+        return problems + check_issue(block, issue)
     wanted = str(((block.get("jira_status") or {}) if isinstance(block.get("jira_status"), dict) else {}).get("approved") or "").strip()
     if wanted and fold(issue.get("status")) != fold(wanted):
         problems.append(f"the card is in '{issue.get('status')}', not in '{wanted}' (sdlc.jira_status.approved)")
+    return problems
+
+
+def check_issue(block, issue):
+    """Problems specific to a GitHub issue: closed, or without the approved label when the company configured one."""
+    problems = []
+    if str(issue.get("state") or "").lower() == "closed":
+        problems.append(f"the issue {issue.get('reference') or issue.get('key')} is closed")
+    labels = block.get("github_labels") if isinstance(block.get("github_labels"), dict) else {}
+    wanted = labels.get("approved")
+    if isinstance(wanted, str) and wanted.strip() and fold(wanted) not in {fold(n) for n in issue.get("labels") or []}:
+        problems.append(f"the issue does not have the label '{wanted.strip()}' (sdlc.github_labels.approved)")
     return problems
 
 
@@ -101,7 +119,8 @@ def main(argv=None):
     p = argparse.ArgumentParser(prog="card_ready.py", description="Entry gate of jarvis-sdlc: the card may go to development.")
     p.add_argument("key")
     jp.add_arguments(p)
-    p.add_argument("--card-file", default=None, help="card as JSON (jira_client.py get --json) instead of calling Jira")
+    p.add_argument("--card-file", default=None, help="card as JSON (jira_client.py / github_issues_client.py get --json) "
+                                                     "instead of calling the tracker")
     p.add_argument("--config", default=None, help=argparse.SUPPRESS)
     args = p.parse_args(argv)
     if not args.company:
@@ -126,10 +145,10 @@ def main(argv=None):
         with open(args.card_file, encoding="utf-8-sig") as f:
             issue = json.load(f)
     else:
-        import jira_client
+        import card_source
         try:
-            issue = jira_client.from_company(args.company, args.config).get_issue(args.key)
-        except jira_client.JiraError as e:
+            issue = card_source.get_issue(args.company, args.key, args.config, args.root, block)
+        except card_source.CardError as e:
             print(f"card_ready: {e}", file=sys.stderr)
             return 2 if e.code == 2 else 1
     problems = check(block, approval, issue)

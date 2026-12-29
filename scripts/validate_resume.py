@@ -42,6 +42,9 @@ What it checks (heuristic markdown inspection, not a full parser):
              jarvis-dev, Constitution, <artefatos>) and internal IDs (BR-NN, AD-NN, CT-NN, CLR-NN
              and the requirement IDs of the spec). The rule is written out in full, never referenced.
              The Changed files section is outside this check (it lists repository files).
+    ERROR  - GitHub closing keyword followed by an issue ("Closes #12", "Fixes owner/repo#12", "Resolves GH-12"):
+             merged, the pull request would close the card's issue before the deploy - the card is cited with
+             "Refs", and the flow closes it after the publication
 
   Chaining (without --no-chain and without --only): before the files, it runs the gate of the
   Validation stage, validate_validation.py <feature> (which chains the completion gate
@@ -143,6 +146,9 @@ DECISION_SECTIONS = ["Decisões por falta de informação na história", "Pergun
 DECISION_COLUMNS = ["contexto", "pergunta", "opcoes", "recomendacao", "decisao"]
 DECISION_COLUMN_NAMES = ["Contexto", "Pergunta", "Opções", "Recomendação", "Decisão tomada"]  # as cited in the messages
 KEY_RE = re.compile(r"\b[A-Z][A-Z0-9]*-\d+\b")
+# GitHub closing keywords followed by an issue reference: the merge would close the card before the deploy.
+CLOSING_RE = re.compile(r"\b(?:close[sd]?|fix(?:e[sd])?|resolve[sd]?)\b:?\s+(?:[\w.-]+/[\w.-]+#\d+|#\d+|GH-\d+"
+                        r"|https?://\S+/issues/\d+)", re.IGNORECASE)
 
 PATH_CELL_RE = re.compile(r"`([^`]+)`")
 RANGE_RE = re.compile(r"`([^`\s]+\.\.\.?[^`\s]+)`")
@@ -302,6 +308,16 @@ def local_references(lines, spec_req_ids=(), id_re=PR_FLOW_ID_RE, skip_section="
     return found
 
 
+def closing_references(lines):
+    """[(line, excerpt)] of the GitHub closing keywords in the PR text ("Closes #12", "fixes owner/repo#12", "Resolves
+    GH-12"): merged, the pull request would close the card's issue before the deploy. Code spans are ignored."""
+    found = []
+    for i, ln in enumerate(lines):
+        for m in CLOSING_RE.finditer(re.sub(r"`[^`]*`", "", ln)):
+            found.append((i + 1, m.group(0)))
+    return found
+
+
 def check_pr(lines, root, rng, spec_req_ids=()):
     name = PR_FILE
     lines = canonical(lines, "pull-request")
@@ -324,6 +340,9 @@ def check_pr(lines, root, rng, spec_req_ids=()):
             errors.append(f"{name}: section '## {_b(sec, name)}' is no longer part of the template - remove it")
     for n, token, kind in local_references(lines, spec_req_ids):
         errors.append(f"{name}: L{n}: reference to {kind} ('{token}') - whoever reviews the PR has no access to it; write the rule or the result out in full")
+    for n, token in closing_references(lines):
+        errors.append(f"{name}: L{n}: '{token}' closes the issue when the pull request is merged, before the deploy - "
+                      "reference the card with 'Refs <card>' instead (the flow closes it after the publication)")
 
     # Arquivos alterados (changed files): table with real paths.
     files_name = _b("Arquivos alterados", name)

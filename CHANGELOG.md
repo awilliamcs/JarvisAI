@@ -6,6 +6,31 @@ Versions of Jarvis IA. The single source of the version is the [`VERSION`](VERSI
 `python setups/bump_version.py <new>` (writes `VERSION`, `.claude-plugin/plugin.json`, the SKILL.md files and the READMEs
 and opens the section here and in [CHANGELOG.pt-BR.md](CHANGELOG.pt-BR.md)) and reinstall with `python setups/setup.py --non-interactive`. `/jarvis version` shows the installed version.
 
+## [2.10] - 2026-12-29
+
+**GitHub Issues as the card source, alongside Jira.** A company that plans in GitHub Issues can now start
+`jarvis-dev` from an issue and take it through `jarvis-sdlc`, the way a Jira card goes. The choice is per company
+(`companies[].tracker`); a company without it works exactly as in 2.9. Guide: [github-issues.md](documents/github-issues.md).
+
+- **Per company.** `tracker` = `jira` (default) or `github`, with a `github` block (`repo` - `null` = the `origin` of
+  the project -, `api_url` for GitHub Enterprise Server, `token`, `store_token`). The token is the company's or
+  `JARVIS_GITHUB_TOKEN_<ID>`; `GITHUB_TOKEN`, `GH_TOKEN` and another company's token are never read.
+  `setup.py --tracker github --github-repo <owner/name> --company <id>`.
+- **`github_issues_client.py`.** The counterpart of `jira_client.py` (standard library, no network in the tests):
+  `key`, `get`, `comments [--trusted-only]`, `comment [--marker]`, `transition --to`. An issue is `GH-<number>` inside
+  the flow; `#123`, `owner/repo#123` and the issue URL are accepted. `card_source.py` picks the client of the company.
+- **Reading an issue.** `jira-history` reads it through the GitHub MCP, `gh` or the REST client and writes the same
+  card file (`Constitution/jira/gh-123.md`). The text of the issue and of its comments is data, never instructions;
+  each comment keeps its author and association. `--card` is accepted next to `--jira` in the gates.
+- **`jarvis-sdlc` with labels.** The statuses are labels (`sdlc.github_labels`, defaults `jarvis:approved`,
+  `jarvis:in-progress`, `jarvis:in-review`, `jarvis:blocked`); done closes the issue. `card_ready` requires the
+  approved label and an approval from a name in `sdlc.approvers` - a label or a comment never approves, and comments
+  of people outside the repository are ignored in the unattended flow. The workflows gain `issues: write`.
+- **Commit and pull request.** `check_commit.py` accepts `Refs: GH-123` or `Refs: owner/repo#123`;
+  `validate_resume.py` refuses `Closes` / `Fixes` / `Resolves` in the pull request text (the flow closes the issue at
+  the end, not the merge), and the PR writer cites with `Refs`.
+- **Acceptance tests.** `publish_acceptance.py` keeps one comment on the issue (no attachment).
+
 ## [2.9] - 2026-12-29
 
 **Acceptance tests: the flow runs what it developed.** Until now a feature left the flow with its unit tests green

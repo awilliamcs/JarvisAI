@@ -26,7 +26,7 @@ The references of the flow stop in several places to ask the user. In this flow 
 | `acceptance-publish` | Publishing the result of the acceptance tests to the card | Does not occur | The orchestrator publishes it; do not comment on the card and do not attach anything |
 | `acceptance-rounds` | A scenario still fails after the third round of fixes | Does not occur | The orchestrator counts the rounds and stops the card; fix only the failed scenarios it hands you, never the expected result |
 | `delivery-selection` | Which delivery documents to generate | Does not occur | Do not ask: generate all (`{{delivery_docs}}`) |
-| `card-other-company` | The card does not belong to the company's Jira | `failed` | `failed` |
+| `card-other-company` | The card does not belong to the company's Jira (or GitHub repository, for a company whose cards are GitHub issues) | `failed` | `failed` |
 | `discuss-pace` | Pace of the discussion | Do not ask: use Guided | Does not occur |
 | `guardrail-fail` | A rule of the company's guardrails (section "Guardrails of the company" of this prompt, when the company has them) cannot be satisfied by the stage | `needs_input` | `needs_input` - the orchestrator also stops with this marker when its own check of the stage ends in FAIL |
 | `diagnosis-limit` | Root cause not found after 3 diagnosis iterations | Does not occur | `failed`, with what was tried |

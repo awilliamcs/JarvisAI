@@ -30,23 +30,21 @@ Exit code: 0 ok (`result=CREATED|EXISTING|OPENED|UPDATED|DISABLED`) · 3 cannot 
 """
 
 import argparse
-import json
 import os
 import re
 import sys
-import urllib.error
 import urllib.parse
-import urllib.request
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 if HERE not in sys.path:
     sys.path.insert(0, HERE)
 
+import github_api  # noqa: E402
+from github_api import REMOTE_RE, api_base, parse_remote  # noqa: E402,F401  (kept importable from here)
 from push_feature import git, is_protected, pick_remote, remote_default_branch  # noqa: E402
 
 DEFAULT_BRANCH = "feature/{key}"
-TIMEOUT = 30
-REMOTE_RE = re.compile(r"^(?:https?://(?:[^@/]+@)?|ssh://git@|git@)(?P<host>[^/:]+)[/:](?P<owner>[^/]+)/(?P<repo>[^/]+?)(?:\.git)?/?$")
+TIMEOUT = github_api.TIMEOUT
 
 
 class PrError(Exception):
@@ -91,16 +89,6 @@ def ensure_branch(root, block, key):
     return "EXISTING", name
 
 
-def parse_remote(url):
-    """(host, owner, repo) of a git remote URL; None when it is not in a known form."""
-    m = REMOTE_RE.match(str(url or "").strip())
-    return (m.group("host").lower(), m.group("owner"), m.group("repo")) if m else None
-
-
-def api_base(host):
-    return "https://api.github.com" if host == "github.com" else f"https://{host}/api/v3"
-
-
 def split_text(text):
     """(title, body) of pull-request.md: the first heading is the title, the rest the description."""
     lines = text.replace("\r\n", "\n").split("\n")
@@ -125,30 +113,13 @@ def token_for(block, company_id, env=None):
 class GitHub:
     def __init__(self, host, owner, repo, token, opener=None):
         self.base, self.owner, self.repo, self._token = api_base(host), owner, repo, token
-        self._open = opener or urllib.request.urlopen
+        self._open = opener
 
     def request(self, method, path, body=None):
-        data = json.dumps(body).encode("utf-8") if body is not None else None
-        req = urllib.request.Request(f"{self.base}/repos/{self.owner}/{self.repo}{path}", data=data, method=method)
-        req.add_header("Authorization", "Bearer " + self._token)
-        req.add_header("Accept", "application/vnd.github+json")
-        req.add_header("X-GitHub-Api-Version", "2022-11-28")
-        if data is not None:
-            req.add_header("Content-Type", "application/json")
         try:
-            with self._open(req, timeout=TIMEOUT) as resp:
-                raw = resp.read()
-        except urllib.error.HTTPError as e:
-            try:
-                detail = e.read().decode("utf-8", "replace")[:300]
-            except Exception:
-                detail = ""
-            finally:
-                e.close()
-            raise PrError("FAILED", f"the forge answered {e.code} on {method} {path}: {detail}".rstrip(": "))
-        except (urllib.error.URLError, OSError) as e:
-            raise PrError("FAILED", f"the forge did not answer on {method} {path}: {e}")
-        return json.loads(raw.decode("utf-8")) if raw else None
+            return github_api.request(self.base, self._token, method, f"/repos/{self.owner}/{self.repo}{path}", body, self._open)
+        except github_api.GitHubApiError as e:
+            raise PrError("FAILED", f"the forge {e}".replace(f"/repos/{self.owner}/{self.repo}", "", 1))
 
     def open_or_update(self, head, base, title, body, draft=False):
         """(OPENED | UPDATED, url). One pull request per branch: an open one is updated."""

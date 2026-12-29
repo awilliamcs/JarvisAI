@@ -76,6 +76,12 @@ Regras que não cedem:
   ([atlassian-access.md](atlassian-access.md)); este fluxo não: o orquestrador e os gates são scripts num runner,
   que não conseguem chamar o MCP de uma ferramenta e não têm usuário logado. O card é lido, comentado e movido com
   o e-mail e o token da empresa (`JIRA_API_TOKEN_<ID>`).
+- **Ou uma issue do GitHub.** Para uma empresa com `companies[].tracker = "github"`, o card é uma issue do repositório
+  da empresa, com a chave `GH-<número>` (`#123`, `owner/repo#123` e a URL da issue viram `GH-123`). Ela é lida e
+  comentada pela API REST com o token do GitHub da empresa (`JARVIS_GITHUB_TOKEN_<ID>`), os status viram labels
+  (`sdlc.github_labels`), o `close` fecha a issue, e o pull request a cita com `Refs`, nunca `Closes #N`. Só os
+  comentários de donos, membros e colaboradores do repositório são lidos, e nenhuma label ou comentário aprova um
+  card. Veja [github-issues.md](github-issues.md).
 
 ## Ferramentas de LLM
 
@@ -137,6 +143,11 @@ Por empresa:
 }
 ```
 
+Para uma empresa cujos cards são issues do GitHub, o `jira_status` dá lugar ao `github_labels` (a label de cada status;
+`null` = o padrão `jarvis:approved`, `jarvis:in-progress`, `jarvis:in-review`, `jarvis:blocked`, sem label para `done`;
+`false` = sem label). `done` sempre fecha a issue, e uma label de `approved` definida explicitamente também é exigida
+pelo `card_ready.py` ([github-issues.md](github-issues.md#jarvis-sdlc-com-issues-do-github)).
+
 É melhor manter os segredos fora do arquivo. Cada um tem uma variável com o nome da empresa (`<ID>` é o id da empresa
 em maiúsculas):
 
@@ -144,7 +155,7 @@ em maiúsculas):
 | --- | --- |
 | Token do Jira | `JIRA_API_TOKEN_<ID>` |
 | Token do bot / webhook do Slack | `JARVIS_SLACK_TOKEN_<ID>` / `JARVIS_SLACK_WEBHOOK_<ID>` |
-| Token do GitHub para o pull request | `JARVIS_GITHUB_TOKEN_<ID>` |
+| Token do GitHub para o pull request (e para as issues, com `tracker = "github"`) | `JARVIS_GITHUB_TOKEN_<ID>` |
 | Tokens da LLM (um por linha) / chave de API | `JARVIS_AGENT_<FERRAMENTA>_CREDENTIALS` / `JARVIS_AGENT_<FERRAMENTA>_API_KEY` |
 | Painel central | `JARVIS_DASHBOARD_TOKEN` |
 

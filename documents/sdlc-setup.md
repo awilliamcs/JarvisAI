@@ -83,6 +83,11 @@ own Slack app, its own repositories and its own secrets.
 
 ## Step 1 - Jira
 
+**Cards in GitHub Issues?** Skip this step. Configure the company with `"tracker": "github"` and its `github` block
+(`python setups/setup.py --company acme --tracker github --github-repo owner/name`); the token is the GitHub token of
+step 5, which then also needs **Issues** read/write on the repository of the issues. The statuses become labels
+(`sdlc.github_labels` instead of `sdlc.jira_status`). Details: [github-issues.md](github-issues.md).
+
 1. Create the API token of the service account at <https://id.atlassian.com/manage-profile/security/api-tokens>,
    signed in **as the service account**.
 2. Make sure the board has the five statuses and that the workflow of the project allows the transitions the flow
@@ -195,7 +200,7 @@ spends tokens of the LLM tool - use a small card.
 
 | Token | Permissions | Used as |
 | --- | --- | --- |
-| Pull request and artifacts | Fine-grained or GitHub App: **Contents** and **Pull requests** read/write on the code repository; **Contents** read/write on the artifacts repository | secret `JARVIS_PR_TOKEN` |
+| Pull request and artifacts | Fine-grained or GitHub App: **Contents** and **Pull requests** read/write on the code repository; **Contents** read/write on the artifacts repository; with cards in GitHub Issues, also **Issues** read/write on the repository of the issues | secret `JARVIS_PR_TOKEN` |
 | Dispatch (for the bridge) | Fine-grained: **Contents** read/write on the code repository only | `GITHUB_DISPATCH_TOKEN` of the bridge |
 | Jarvis IA (only if its repository is private) | **Contents** read on the Jarvis IA repository | secret `JARVIS_REPO_TOKEN` |
 
@@ -219,13 +224,17 @@ Commit the four files it writes under `.github/workflows/` to the default branch
 | `JARVIS_REF`, `JARVIS_RUNNER`, `JARVIS_TOOL_INSTALL`, `JARVIS_BRANCH_PREFIX`, `JARVIS_CLOSE_ON_MERGE` | Optional - see [setups/github/README.md](../setups/github/README.md) |
 
 `JARVIS_CONFIG_JSON` needs, for the company: `jira.base_url`, `jira.email`, and the `sdlc` block of step 4. The
-`artifacts.dir` values are replaced by a directory of the runner.
+`artifacts.dir` values are replaced by a directory of the runner. A company whose cards are GitHub issues needs
+`tracker` instead of the `jira` values and, when the issues are not in the repository of the workflow, `github.repo`.
+
+The workflows have `issues: write`, so without `JARVIS_PR_TOKEN` the job's own token can label, comment and close an
+issue of the same repository; an issue in another repository needs `JARVIS_PR_TOKEN` with Issues on it.
 
 **Repository secrets:**
 
 | Secret | Value |
 | --- | --- |
-| `JARVIS_JIRA_TOKEN` | API token of the Jira service account (step 1) |
+| `JARVIS_JIRA_TOKEN` | API token of the Jira service account (step 1); not needed when the cards are GitHub issues |
 | `JARVIS_SLACK_TOKEN` | Bot token of the Slack app (step 3) |
 | `JARVIS_PR_TOKEN` | Token of the pull request and of the artifacts repository |
 | `JARVIS_AGENT_CREDENTIALS` | Subscription tokens of the LLM tool, one per line or a JSON list |
@@ -337,6 +346,7 @@ the thread, and the card goes to the `blocked` status when the flow needs a pers
 | `limit=true`, exit code 12 | Every LLM credential is in use or at its limit | Nothing: `jarvis-sdlc-retry` resumes the card (twice an hour). Add tokens if it is frequent |
 | Pull request opened but its checks do not run | It was opened with the job's own token | Set `JARVIS_PR_TOKEN` |
 | The card does not change status | Status name different from the board's, or transition not allowed from the current status | `jira_client.py ... transitions <KEY>` |
+| The GitHub issue keeps its label or is not closed | The token has no Issues write on the repository of the issues (403), or the issues are in another repository than the workflow's | `JARVIS_PR_TOKEN` with Issues read/write on it; `github_issues_client.py --company <id> get <KEY>` shows the error |
 | An answer in the thread ends the job with a usage error | The card was not waiting for an answer | Answers are accepted only in `NEEDS_INPUT` |
 
 <p align="right"><a href="#top">↑ top</a></p>

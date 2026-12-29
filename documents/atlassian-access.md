@@ -68,4 +68,4 @@ A company with no token works with the MCP alone; a company with a token and no 
 
 - **`jarvis-sdlc`, the unattended flow.** Its orchestrator and gates are Python scripts on a runner (`sdlc_run.py`, `card_ready.py`, `jira_client.py`): a script cannot call the MCP of a tool, and a runner has no signed-in user. They use the REST API with the company's credentials. The stages the orchestrator hands to the LLM tool follow the check above and, with no MCP on the runner, end up on the API as well.
 - **The setup** (`setup.py` testing the credentials of a company) tests the REST API, since that is what it configures.
-- **Integrations that are not Atlassian** (Slack, GitHub, JEV) have their own references.
+- **Integrations that are not Atlassian** (Slack, GitHub, JEV) have their own references. A company whose cards are GitHub issues (`companies[].tracker = "github"`) does not reach Jira for its cards at all: its reading channels (GitHub MCP, `gh` CLI, REST API) are in [github-issues.md](github-issues.md).

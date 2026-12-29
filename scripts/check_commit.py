@@ -22,8 +22,9 @@ What it checks:
            the repository: footer 'Task:'/'Spec:'/'Requirement:', a task ID (T3), a
            scenario ID (CT-01), a clarify ID (CLR-01) or a decision ID (AD-001), an artifact
            name (spec.md, tasks.md, plan.md...) or the SPEC_DEVIATION marker
-  ERROR  - with --jira: footer 'Refs: <KEY>' missing or with another key (the key of the
-           Jira card is the only reference allowed)
+  ERROR  - with --card (alias --jira): footer 'Refs: <KEY>' missing or with another key (the key
+           of the card is the only reference allowed: a Jira key, GH-<number> for a GitHub issue of
+           the company's repository, or owner/repo#<number> for an issue of another repository)
   WARN   - another identifier in the card format (e.g. AUTH-01) - it may be a requirement
            ID of the spec; describe the rule instead of citing the ID
   WARN   - header longer than 72 characters
@@ -66,6 +67,8 @@ SPEC_ID_RE = re.compile(r"\b(?:CT|CLR|AD)-\d+\b")
 ARTIFACT_RE = re.compile(r"\b(?:spec|clarify|context|plan|tasks|validation|state)(?:_v\d+)?\.md\b|SPEC_DEVIATION", re.IGNORECASE)
 REFS_RE = re.compile(r"^Refs:\s*(.+?)\s*$", re.IGNORECASE | re.MULTILINE)
 KEY_LIKE_RE = re.compile(r"\b[A-Z][A-Z0-9]+-\d+\b")
+# A GitHub issue as the card: GH-12 (the company's repository) or owner/repo#12 (an issue of another repository).
+ISSUE_REF_RE = re.compile(r"^(?:GH-(?P<n1>\d+)|[\w.-]+/[\w.-]+#(?P<n2>\d+))$", re.IGNORECASE)
 # Acronyms with a number that are not IDs (UTF-8, SHA-256, ISO-8601...).
 NOT_IDS = {"UTF", "SHA", "ISO", "RFC", "CVE", "TLS", "HTTP", "AES", "RSA", "CRC", "MD", "IEEE", "PEP", "ECMA", "ES", "WCAG", "OWASP"}
 
@@ -80,6 +83,25 @@ def read_message(args):
         from stdin_text import read_stdin  # the message comes as UTF-8 (Windows decodes a piped stdin as cp1252)
         return read_stdin()
     return ""
+
+
+def issue_number(ref):
+    """Number of a GitHub issue reference (GH-12, owner/repo#12); None for any other key."""
+    m = ISSUE_REF_RE.match(str(ref or "").strip())
+    return m.group("n1") or m.group("n2") if m else None
+
+
+def cites_card(key, refs):
+    """The footer cites the card: the key itself, or - for a GitHub issue - the same issue as owner/repo#N or GH-N
+    (an issue of another repository is cited as owner/repo#N)."""
+    if key in refs:
+        return True
+    number = issue_number(key)
+    if not number:
+        return False
+    if "/" in key:  # owner/repo#N names one repository: GH-N (the company's repository) is accepted for it too
+        return f"GH-{number}" in refs
+    return any(r.endswith(f"#{number}") and "/" in r for r in refs)
 
 
 def spec_refs(message, jira=None):
@@ -103,8 +125,8 @@ def spec_refs(message, jira=None):
     if key:
         refs = REFS_RE.search(text)
         if not refs:
-            errors.append(f"footer 'Refs: {key}' missing - the commit references the Jira card of the feature")
-        elif key not in {r.strip().upper() for r in re.split(r"[,\s]+", refs.group(1)) if r.strip()}:
+            errors.append(f"footer 'Refs: {key}' missing - the commit references the card of the feature")
+        elif not cites_card(key, {r.strip().upper() for r in re.split(r"[,\s]+", refs.group(1)) if r.strip()}):
             errors.append(f"footer '{refs.group(0).strip()}' does not cite the feature card '{key}'")
     others = sorted({k for k in KEY_LIKE_RE.findall(text)
                      if k.upper() != key and k.split("-")[0] not in NOT_IDS and not SPEC_ID_RE.fullmatch(k)})
@@ -162,7 +184,8 @@ def main(argv=None):
     p.add_argument("msgfile", nargs="?", default=None, help="path to a commit message file (as git passes it to commit-msg)")
     p.add_argument("--message", default=None, help="the commit message as a string")
     p.add_argument("--task", default=None, help="task the commit belongs to (e.g. T3); it only goes to the dashboard - the message does not cite the task")
-    p.add_argument("--jira", default=None, help="key of the feature's Jira card (e.g. NN-1234); requires the footer 'Refs: <KEY>'")
+    p.add_argument("--card", "--jira", dest="jira", default=None,
+                   help="key of the feature's card: Jira (NN-1234) or GitHub issue (GH-123, owner/repo#123); requires the footer 'Refs: <KEY>'")
     p.add_argument("--root", default=".", help="repository whose staged files have the line ending checked (default: current directory)")
     p.add_argument("--no-eol", action="store_true", help="do not check the line ending (LF/CRLF) of the staged files")
     args = p.parse_args(argv)

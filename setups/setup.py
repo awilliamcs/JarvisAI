@@ -479,8 +479,96 @@ def configure_company_language(company, cfg, args, targeted):
     return True
 
 
+def test_github(api_url, repo, token):
+    """Reads the repository of the issues (or the account, without a repository). Returns (ok, message)."""
+    import github_api
+    try:
+        if repo:
+            data = github_api.request(api_url, token, "GET", f"/repos/{repo}", timeout=20) or {}
+            if data.get("has_issues") is False:
+                return False, f"the issues of {repo} are turned off"
+            return True, f"repository {data.get('full_name') or repo} reached"
+        data = github_api.request(api_url, token, "GET", "/user", timeout=20) or {}
+        return True, f"connected as {data.get('login', '?')} (repository: the origin of each project)"
+    except github_api.GitHubApiError as e:
+        hint = {401: "invalid/revoked token", 403: "no permission (Issues of the repository)", 404: "repository not found or not visible to the token"}.get(e.status, "")
+        return False, f"HTTP {e.status} {hint}".strip() if e.status else str(e)
+
+
+def configure_github(company, args, targeted):
+    """GitHub Issues of ONE company (tracker = github): repository and token. False only when the connection test fails."""
+    import github_issues_client as gic
+    cid = company["id"]
+    label = company.get("name") or cid
+    gh = company.get("github") if isinstance(company.get("github"), dict) else {}
+    company["github"] = gh
+    env_token = jc.github_token_env_name(cid)
+    repo = (args.github_repo if targeted else None) or gh.get("repo") or ""
+    api_url = (args.github_api_url if targeted else None) or gh.get("api_url") or ""
+    token = (args.github_token if targeted else None) or gh.get("token") or os.environ.get(env_token) or ""
+    if not repo and gh.get("repo") is None:
+        repo = ask(f"[{label}] Repository of the issues (owner/name; Enter = the origin remote of each project)",
+                   non_interactive=args.non_interactive) or ""
+    parsed = gic.parse_repo(repo) if repo else None
+    if repo and not parsed:
+        print(f"setup: invalid repository for {label}: {repo} (use owner/name)", file=sys.stderr)
+        return False
+    if parsed and parsed[0] and parsed[0] != "github.com" and not api_url:
+        api_url = f"https://{parsed[0]}/api/v3"
+    repo = parsed[1] if parsed else ""
+    if not token:
+        step("Create a fine-grained token with the permission Issues (read and write) of the repository; the same token "
+             "opens the pull requests of jarvis-sdlc (Contents and Pull requests)")
+        token = ask(f"[{label}] GitHub token (not shown while typing)", secret=True, non_interactive=args.non_interactive) or ""
+    gh.update({"repo": repo or "", "api_url": api_url or None})
+    if not token:
+        step(f"[{label}] no GitHub token - reading the issues through the API is unavailable (the GitHub MCP or the gh CLI "
+             f"of the tool, or the pasted content, still apply). Later: python setups/setup.py --company {cid} --tracker github")
+        return True
+    if args.skip_test:
+        ok, msg = True, "test skipped (--skip-test)"
+    else:
+        step(f"[{label}] Testing GitHub" + (f" ({repo})" if repo else "") + " ...")
+        ok, msg = test_github(api_url.rstrip("/") if api_url else "https://api.github.com", repo, token)
+    if not ok:
+        print(f"setup: the GitHub test of {label} failed ({msg}). Nothing was written for this company; fix it and run again (or use --skip-test).", file=sys.stderr)
+        return False
+    step(f"[{label}] GitHub: {msg}")
+    store = gh.get("store_token")
+    if store is None and not args.non_interactive:
+        answer = ask(f"[{label}] Also keep the token in the configuration file? (it stays in plain text) y/N", default="n")
+        store = str(answer).lower().startswith(YES_PREFIXES)
+    gh["store_token"] = bool(store)
+    if store:
+        gh["token"] = token
+        persist_env("jira", {env_token: None})
+        step(f"[{label}] GitHub token written to the configuration file ({mask(token)})")
+    else:
+        gh["token"] = None
+        persist_env("jira", {env_token: token})
+        step(f"[{label}] GitHub token written to the environment variable {env_token} ({mask(token)})")
+    return True
+
+
+def configure_tracker(company, args, targeted):
+    """Where the cards of the company come from. Asked only of a company with neither a tracker nor a Jira yet."""
+    label = company.get("name") or company["id"]
+    tracker = (getattr(args, "tracker", None) if targeted else None) or company.get("tracker")
+    j = company.get("jira") if isinstance(company.get("jira"), dict) else {}
+    if not tracker and not j.get("base_url") and j.get("enabled") is not False and not args.non_interactive:
+        answer = ask(f"[{label}] Where are the cards of this company? jira | github (GitHub Issues)", default="jira")
+        tracker = "github" if str(answer or "").strip().lower().startswith("g") else "jira"
+    if tracker:
+        company["tracker"] = jc.normalize_tracker(tracker)
+        step(f"[{label}] cards: {'GitHub Issues' if company['tracker'] == 'github' else 'Jira'}")
+    return company.get("tracker") or "jira"
+
+
 def configure_company(company, args, targeted):
-    """Completes and tests the Jira of ONE company. False only when the email is invalid or the connection test fails."""
+    """Completes and tests the card source of ONE company: its Jira or, with tracker = github, its GitHub Issues.
+    False only when the email is invalid or the connection test fails."""
+    if configure_tracker(company, args, targeted) == "github":
+        return configure_github(company, args, targeted)
     cid = company["id"]
     label = company.get("name") or cid
     j = company.setdefault("jira", {})
@@ -998,6 +1086,11 @@ def show(cfg):
         print(f"    - {c['id']:<12} name={c['name']} artifacts={jc.artifacts_label(c, CONFIG_PATH)} "
               f"projects_root={c['artifacts']['projects_root'] or '-'} group={c['group'] or '-'} language={c['language']} base_url={j['base_url'] or '-'} "
               f"email={j['email'] or '-'} token={mask(c['_token'])} ({source}){'' if j['enabled'] else ' [disabled]'}")
+        if c["tracker"] == "github":
+            gh = c["github"]
+            print(f"      {'':<12} cards=GitHub Issues repo={gh['repo'] or '(origin of the project)'} "
+                  f"token={mask(c['_github_token'])} ({gh['token_source'] or 'missing: ' + gh['token_env']})"
+                  + (f" api={gh['api_url']}" if gh['api_url'] else ""))
     gj = jc.global_jev(cfg)
     print(f"  jev       /jarvis router (root block): {jc.jev_label(gj)} key={mask(gj['_key'])}")
     for c in comps:
@@ -1098,6 +1191,11 @@ def main(argv=None):
     p.add_argument("--jira-base-url", default=None, help="Jira URL of the company of --company")
     p.add_argument("--jira-email", default=None, help="email of the Atlassian account in the company of --company")
     p.add_argument("--jira-token", default=None, help="prefer to omit it and type it at the secure prompt")
+    # card source (per company): Jira (default) or GitHub Issues
+    p.add_argument("--tracker", choices=["jira", "github"], default=None, help="where the cards of the company of --company come from (default jira)")
+    p.add_argument("--github-repo", default=None, help="repository of the issues of the company of --company (owner/name; empty = the origin of each project)")
+    p.add_argument("--github-api-url", default=None, help="REST API of a GitHub Enterprise Server (https://<host>/api/v3)")
+    p.add_argument("--github-token", default=None, help="prefer to omit it and type it at the secure prompt")
     # jev (per company; the root block, of the router, with --jev-global)
     p.add_argument("--jev-global", action="store_true", help="target of the JEV operations = the root `jev` block (/jarvis router), not a company")
     p.add_argument("--jev-api-key", default=None, help="TypeSafe API key (prefer to omit it and type it at the secure prompt)")
@@ -1111,8 +1209,9 @@ def main(argv=None):
     if args.tests_file and args.enable != "tests":
         p.error("--tests-file goes with --enable tests")
     if (args.jira_base_url or args.jira_email or args.jira_token or args.company_name or args.company_group is not None
-            or args.company_artifacts_dir or args.company_projects_root) and not args.company:
-        p.error("--jira-*/--company-* require --company <id>")
+            or args.company_artifacts_dir or args.company_projects_root or args.tracker or args.github_repo
+            or args.github_api_url or args.github_token) and not args.company:
+        p.error("--jira-*/--github-*/--tracker/--company-* require --company <id>")
     if (args.jev_api_key or args.jev_model or args.jev_shadow) and not (args.company or args.jev_global):
         p.error("--jev-* require --company <id> (the company's JEV) or --jev-global (the JEV of the /jarvis router)")
     if args.jev_global and args.company:

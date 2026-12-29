@@ -82,6 +82,13 @@ SDLC = {
         "blocked": None,
         "done": None,
     },
+    "github_labels": {    # tracker = github: label of each status on the issue (the previous one is removed on each change)
+        "approved": None,     # null = jarvis:approved; false = no label. Set here, the run also requires it on the issue
+        "in_progress": None,  # null = jarvis:in-progress
+        "in_review": None,    # null = jarvis:in-review
+        "blocked": None,      # null = jarvis:blocked
+        "done": None,         # null = no label; done always closes the issue
+    },
 }
 
 COMPANY = {
@@ -92,6 +99,13 @@ COMPANY = {
     "artifacts": {
         "dir": None,            # null = the root artifacts.dir; null = the setup asks
         "projects_root": None,  # root of the company's repositories (suggests the company and the group)
+    },
+    "tracker": None,      # where the cards come from: jira | github (GitHub Issues); null = jira
+    "github": {           # tracker = github: the repository of the issues (documents/github-issues.md)
+        "repo": None,         # owner/name; null = the origin remote of the project's repository
+        "api_url": None,      # GitHub Enterprise Server: https://<host>/api/v3; null = from the host of repo / origin
+        "token": None,        # filled in when store_token = true (fine-grained token with Issues of the repository)
+        "store_token": None,  # false: the token stays only in the JARVIS_GITHUB_TOKEN_<ID> variable; null = the setup asks
     },
     "jira": {
         "enabled": None,      # null = on (only false turns it off)

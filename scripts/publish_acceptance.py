@@ -1,6 +1,9 @@
 #!/usr/bin/env python3
 """
-publish_acceptance.py - takes the result of the acceptance tests to the Jira card: one comment and the report.
+publish_acceptance.py - takes the result of the acceptance tests to the card: one comment and the report.
+
+The card is the Jira card or, for a company with `companies[].tracker = "github"`, the GitHub issue (GH-<number>): an
+issue takes no attachment, so there only the comment is published and the report stays with the artifacts.
 
 Reads the latest reported run of the feature (<artefatos>/Resume/<ID_Task>/acceptance_vN/results.json, written by
 `run_acceptance.py report`) and, with the credentials of the feature's company and of no other:
@@ -25,7 +28,7 @@ Usage:
   python3 <jarvis-root>/scripts/publish_acceptance.py <ID_Task> --company <id> [--card <KEY>] [--dry-run]
                                                     [--root DIR] [--project NAME] [--base DIR]
 
-  --card     Key of the Jira card (default: the ID_Task, when it is a card key). No card = nothing to publish.
+  --card     Key of the card - Jira or GH-<number> (default: the ID_Task, when it is a card key). No card = nothing to publish.
   --dry-run  Prints the comment and the name of the attachment and calls nothing: the draft a person approves.
 
 The last line is always `result=<PUBLISHED|DRY_RUN|SKIP|NO_RUN|NO_CREDENTIALS|FAILED> ...`.
@@ -41,7 +44,7 @@ import sys
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import artifact_labels as al  # noqa: E402
 import jarvis_paths as jp  # noqa: E402
-import jira_client  # noqa: E402
+import card_source  # noqa: E402
 import run_acceptance as ra  # noqa: E402
 
 for _stream in (sys.stdout, sys.stderr):
@@ -128,7 +131,7 @@ def main(argv=None, opener=None):
     args.company = company
     card = (args.card or args.task).strip()
     if not CARD_RE.match(card):
-        print(f"  the feature {args.task} has no Jira card (pass --card <KEY>): nothing to publish")
+        print(f"  the feature {args.task} has no card (pass --card <KEY>): nothing to publish")
         return finish(0, "SKIP")
     try:
         paths = jp.from_args(args, PROG)
@@ -145,6 +148,8 @@ def main(argv=None, opener=None):
         return finish(1, "NO_RUN")
 
     comment, attach, detailed = what_goes(results)
+    tracker = card_source.tracker_of(company, args.config)
+    attach = attach and tracker != "github"   # a GitHub issue takes no attachment: the report stays with the artifacts
     if not comment:
         print("  the company's tests file turns the publication off (`publish.jira_comment: false`)")
         return finish(0, "SKIP")
@@ -161,15 +166,18 @@ def main(argv=None, opener=None):
         return finish(0, "DRY_RUN", card=card.upper())
 
     try:
-        client = jira_client.from_company(company, args.config, opener)
-    except jira_client.JiraError as e:
+        _, client = card_source.client_for(company, args.config, args.root, card, opener=opener, tracker=tracker)
+    except card_source.CardError as e:
         print(f"  {e}")
-        print("  publish the text of --dry-run through the Atlassian MCP of the company's site and tell the person which file to attach")
+        if tracker == "github":
+            print("  publish the text of --dry-run on the issue through the GitHub MCP or the gh CLI of the company's account")
+        else:
+            print("  publish the text of --dry-run through the Atlassian MCP of the company's site and tell the person which file to attach")
         return finish(2, "NO_CREDENTIALS")
     try:
-        attached = client.attach(card, report, name) if name else (None, "none")
-        comment_id, how = client.upsert_comment(card, text, MARKER)
-    except jira_client.JiraError as e:
+        attached = card_source.call(client.attach, card, report, name) if name else (None, "none")
+        comment_id, how = card_source.call(client.upsert_comment, card, text, MARKER)
+    except card_source.CardError as e:
         print(f"  ERROR {e}")
         return finish(e.code if e.code in (2, 3) else 3, "FAILED", card=card.upper())
 

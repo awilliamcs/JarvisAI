@@ -14,7 +14,7 @@
 
 <p><b>English</b> · <a href="README.pt-BR.md">Português</a></p>
 
-**Version:** 2.9 · [CHANGELOG](CHANGELOG.md) · `/jarvis version` shows the installed version
+**Version:** 2.10 · [CHANGELOG](CHANGELOG.md) · `/jarvis version` shows the installed version
 
 </div>
 
@@ -182,6 +182,7 @@ Every document kept in a subdirectory of this repository. The guides exist in En
 | jarvis-sdlc setup | One company from nothing to its first card, step by step: Jira + Slack + GitHub | [sdlc-setup.md](documents/sdlc-setup.md) | [sdlc-setup.md](documents/pt-BR/sdlc-setup.md) |
 | OpenAI Codex | Installing for Codex, what differs from Claude Code and what has not been verified against the real tool | [codex.md](documents/codex.md) | [codex.md](documents/pt-BR/codex.md) |
 | Atlassian access | MCP of the tool first, REST API as the fallback: the check every agent and skill runs before reaching Jira or Confluence | [atlassian-access.md](documents/atlassian-access.md) | [atlassian-access.md](documents/pt-BR/atlassian-access.md) |
+| GitHub Issues | A company whose cards are GitHub issues instead of Jira cards: configuration, how to cite an issue (`GH-123`), reading channels, security and the labels of `jarvis-sdlc` | [github-issues.md](documents/github-issues.md) | [github-issues.md](documents/pt-BR/github-issues.md) |
 | Jira API | The fallback channel: how the agents reach Jira with the company's e-mail and token, and the `jira.ps1` client | [jira-api.md](documents/jira-api.md) | [jira-api.md](documents/pt-BR/jira-api.md) |
 | Confluence API | How `jarvis-docs` publishes to Confluence (`publish_docs.py`) | [confluence-api.md](documents/confluence-api.md) | [confluence-api.md](documents/pt-BR/confluence-api.md) |
 
@@ -255,6 +256,7 @@ Every document kept in a subdirectory of this repository. The guides exist in En
 | `documents/setup.md` | Initial setup, setup scripts and jarvis-dev routines (Portuguese: documents/pt-BR/setup.md) |
 | `documents/codex.md` | Jarvis IA in OpenAI Codex: installation and differences (Portuguese: documents/pt-BR/codex.md) |
 | `documents/atlassian-access.md` | The check that chooses between the tool's Atlassian MCP and the REST API (Portuguese: documents/pt-BR/atlassian-access.md) |
+| `documents/github-issues.md` | GitHub Issues as the card source of a company (Portuguese: documents/pt-BR/github-issues.md) |
 | `documents/jira-api.md` | Reference of the Jira API used by the agents (Portuguese: documents/pt-BR/jira-api.md) |
 | `documents/confluence-api.md` | Reference of the Confluence API used by publish\_docs.py (Portuguese: documents/pt-BR/confluence-api.md) |
 | `documents/sdlc.md` | jarvis-sdlc: how it works, configuration, commands, tools (Portuguese: documents/pt-BR/sdlc.md) |
@@ -566,7 +568,7 @@ The publication is a repository for the documents, never part of them: **Local**
 | Tool adapter (`scripts/agent_driver.py`) | Runs Claude Code (reference), Codex or GitHub Copilot CLI behind one contract. What a tool lacks runs through a neutral path and is reported as `reduced` in the result |
 | Credential pool (`scripts/agent_pool.py`) | Rotates the company's subscription tokens (one per run, cooldown on limit); the API key is used only when every token is at its limit |
 | Approval (`scripts/card_ready.py`, `scripts/approval.py`) | Development starts only with the OK of a person listed in `sdlc.approvers`, recorded in the checkpoints as `sdlc (OK by <approver>, <link>)` |
-| Integrations | Jira (`jira_client.py`: read, comment, move), GitHub (`open_pr.py`: branch and pull request, never merged), Slack (`slack_notify.py`: start and end message of every execution, in the card's thread), artifacts carried between runners in a git repository (`artifacts_sync.py`) |
+| Integrations | Jira (`jira_client.py`: read, comment, move) or, for a company that plans in GitHub, the issue (`github_issues_client.py`: read, comment, labels, close - [documents/github-issues.md](documents/github-issues.md)), GitHub (`open_pr.py`: branch and pull request, never merged), Slack (`slack_notify.py`: start and end message of every execution, in the card's thread), artifacts carried between runners in a git repository (`artifacts_sync.py`) |
 | Runner (`setups/github/`) | Four GitHub Actions workflows: the flow, the retry of cards that stopped for lack of credential, the closing after the publication and the placeholder of the future automated tests |
 | Slack bridge (`setups/slack/`) | Turns mentions to the bot into `plan`, `answer` and `approve`; accepts the OK only from the Slack user ids listed as approvers |
 | Central dashboard (`setups/dashboard/`, optional) | One page with every card and its stage, fed by what the runs send |
@@ -607,6 +609,8 @@ On a runner the same commands are started by the workflows; in Slack, by mention
 ## Jira
 
 Jira is configured **per company** (`companies` block of the configuration file; step [3/3] of `setup.py`; create one token per company at <https://id.atlassian.com/manage-profile/security/api-tokens>). The skill asks which company in the first step and passes the id to the `jira-history` (Constitution stage of `jarvis-dev`) and `jira-story` agents, which access Jira through the Atlassian MCP of your tool whenever the session has one that is signed in and reaches that company's site, and through the REST API with that company's email + API token otherwise. The MCP is added and signed in to in the tool (VS Code, Claude Code, GitHub Copilot, Codex), never in Jarvis; the token is the fallback and what the unattended `jarvis-sdlc` uses. The client `setups/jira/jira.ps1 -Company <id>` (`config`, `get`, `comments`, `search`, `comment`, `transition`, `create`, `update`) is what the agents use on the API. The check: [documents/atlassian-access.md](documents/atlassian-access.md); the API reference: [documents/jira-api.md](documents/jira-api.md).
+
+A company can plan in **GitHub Issues** instead of Jira (`companies[].tracker = "github"`, `companies[].github` with the repository and the token; `python setups/setup.py --company <id> --tracker github`). Its cards are the issues of its repository, with the key `GH-<number>` (`#123`, `owner/repo#123` and the issue URL name the same card); `jarvis-dev` reads them through the GitHub MCP of the tool, the `gh` CLI or the REST API with the company's token, and `jarvis-sdlc` moves them with labels and closes them at the end. Nothing changes for a company without `tracker`. See [documents/github-issues.md](documents/github-issues.md).
 
 ## Version
 

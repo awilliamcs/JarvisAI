@@ -10,6 +10,7 @@ on:
 permissions:
   contents: write
   pull-requests: write
+  issues: write         # companies whose cards are GitHub issues (tracker = github): labels, comments, closing
 
 concurrency:
   group: jarvis-sdlc-retry

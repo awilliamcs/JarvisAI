@@ -81,7 +81,7 @@ def read_request(env):
         raise CiError("SDLC_COMPANY is missing or is not a company id")
     key = str(env.get("SDLC_KEY") or "").strip().upper()
     if command != "retry" and not KEY_RE.match(key):
-        raise CiError(f"SDLC_KEY is not a Jira card key (found: {key[:40] or 'empty'})")
+        raise CiError(f"SDLC_KEY is not a card key - Jira, or GH-<number> for a GitHub issue (found: {key[:40] or 'empty'})")
     tool = str(env.get("SDLC_TOOL") or "").strip().lower()
     if tool and not ID_RE.match(tool):
         raise CiError("SDLC_TOOL is not a tool name")

@@ -6,6 +6,31 @@ Versões do Jarvis IA. A fonte única da versão é o arquivo [`VERSION`](VERSIO
 `python setups/bump_version.py <nova>` (grava `VERSION`, `.claude-plugin/plugin.json`, as SKILL.md e os READMEs e abre a
 seção aqui e no [CHANGELOG.md](CHANGELOG.md)) e reinstale com `python setups/setup.py --non-interactive`. `/jarvis version` mostra a versão instalada.
 
+## [2.10] - 2026-12-29
+
+**GitHub Issues como fonte do card, ao lado do Jira.** Uma empresa que planeja no GitHub Issues agora pode iniciar o
+`jarvis-dev` a partir de uma issue e levá-la pelo `jarvis-sdlc`, como vai um card do Jira. A escolha é por empresa
+(`companies[].tracker`); uma empresa sem ela funciona exatamente como na 2.9. Guia: [github-issues.md](documents/pt-BR/github-issues.md).
+
+- **Por empresa.** `tracker` = `jira` (padrão) ou `github`, com um bloco `github` (`repo` - `null` = o `origin` do
+  projeto -, `api_url` para GitHub Enterprise Server, `token`, `store_token`). O token é o da empresa ou
+  `JARVIS_GITHUB_TOKEN_<ID>`; `GITHUB_TOKEN`, `GH_TOKEN` e o token de outra empresa nunca são lidos.
+  `setup.py --tracker github --github-repo <owner/nome> --company <id>`.
+- **`github_issues_client.py`.** O par do `jira_client.py` (biblioteca padrão, sem rede nos testes): `key`, `get`,
+  `comments [--trusted-only]`, `comment [--marker]`, `transition --to`. Dentro do fluxo a issue é `GH-<número>`; `#123`,
+  `owner/repo#123` e a URL da issue são aceitos. O `card_source.py` escolhe o cliente da empresa.
+- **Leitura da issue.** O `jira-history` a lê pelo MCP do GitHub, pelo `gh` ou pelo cliente REST e grava o mesmo
+  arquivo de card (`Constitution/jira/gh-123.md`). O texto da issue e dos comentários é dado, nunca instrução; cada
+  comentário mantém o autor e a associação. `--card` é aceito ao lado de `--jira` nos gates.
+- **`jarvis-sdlc` com labels.** Os status são labels (`sdlc.github_labels`, padrões `jarvis:approved`,
+  `jarvis:in-progress`, `jarvis:in-review`, `jarvis:blocked`); concluído fecha a issue. O `card_ready` exige a label de
+  aprovado e uma aprovação de um nome de `sdlc.approvers` - label ou comentário nunca aprovam, e comentários de pessoas
+  de fora do repositório são ignorados no fluxo desassistido. Os workflows ganham `issues: write`.
+- **Commit e pull request.** O `check_commit.py` aceita `Refs: GH-123` ou `Refs: owner/repo#123`; o
+  `validate_resume.py` recusa `Closes` / `Fixes` / `Resolves` no texto da PR (quem fecha a issue é o fluxo no fim, não o
+  merge), e o redator da PR cita com `Refs`.
+- **Testes de aceitação.** O `publish_acceptance.py` mantém um comentário na issue (sem anexo).
+
 ## [2.9] - 2026-12-29
 
 **Testes de aceitação: o fluxo roda o que desenvolveu.** Até aqui a feature saía do fluxo com os testes de unidade

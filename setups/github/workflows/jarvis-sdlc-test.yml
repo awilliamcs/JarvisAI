@@ -9,13 +9,13 @@ on:
   workflow_call:
     inputs:
       key:
-        description: Key of the Jira card
+        description: Key of the card (Jira, or GH-<number> for a GitHub issue)
         type: string
         required: true
   workflow_dispatch:
     inputs:
       key:
-        description: Key of the Jira card
+        description: Key of the card (Jira, or GH-<number> for a GitHub issue)
         required: true
 
 permissions:

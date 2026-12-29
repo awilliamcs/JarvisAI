@@ -83,6 +83,11 @@ conta do Jira, o seu app do Slack, os seus repositórios e os seus segredos.
 
 ## Passo 1 - Jira
 
+**Cards no GitHub Issues?** Pule este passo. Configure a empresa com `"tracker": "github"` e o bloco `github`
+(`python setups/setup.py --company acme --tracker github --github-repo owner/nome`); o token é o token do GitHub do
+passo 5, que então também precisa de **Issues** leitura/escrita no repositório das issues. Os status viram labels
+(`sdlc.github_labels` em vez de `sdlc.jira_status`). Detalhes: [github-issues.md](github-issues.md).
+
 1. Crie o API token da conta de serviço em <https://id.atlassian.com/manage-profile/security/api-tokens>, logado
    **como a conta de serviço**.
 2. Confirme que o quadro tem os cinco status e que o workflow do projeto permite as transições que o fluxo faz:
@@ -195,7 +200,7 @@ execução consome tokens da ferramenta de LLM - use um card pequeno.
 
 | Token | Permissões | Usado como |
 | --- | --- | --- |
-| Pull request e artefatos | Fine-grained ou GitHub App: **Contents** e **Pull requests** leitura/escrita no repositório de código; **Contents** leitura/escrita no repositório de artefatos | segredo `JARVIS_PR_TOKEN` |
+| Pull request e artefatos | Fine-grained ou GitHub App: **Contents** e **Pull requests** leitura/escrita no repositório de código; **Contents** leitura/escrita no repositório de artefatos; com cards no GitHub Issues, também **Issues** leitura/escrita no repositório das issues | segredo `JARVIS_PR_TOKEN` |
 | Dispatch (para a ponte) | Fine-grained: **Contents** leitura/escrita só no repositório de código | `GITHUB_DISPATCH_TOKEN` da ponte |
 | Jarvis IA (só se o repositório dele for privado) | **Contents** leitura no repositório do Jarvis IA | segredo `JARVIS_REPO_TOKEN` |
 
@@ -219,13 +224,18 @@ Faça o commit dos quatro arquivos gravados em `.github/workflows/` na branch pa
 | `JARVIS_REF`, `JARVIS_RUNNER`, `JARVIS_TOOL_INSTALL`, `JARVIS_BRANCH_PREFIX`, `JARVIS_CLOSE_ON_MERGE` | Opcionais - veja [setups/github/README.pt-BR.md](../../setups/github/README.pt-BR.md) |
 
 O `JARVIS_CONFIG_JSON` precisa, para a empresa, de: `jira.base_url`, `jira.email` e o bloco `sdlc` do passo 4. Os
-valores de `artifacts.dir` são trocados por um diretório do runner.
+valores de `artifacts.dir` são trocados por um diretório do runner. Uma empresa cujos cards são issues do GitHub
+precisa de `tracker` no lugar dos valores do `jira` e, quando as issues não estão no repositório do workflow, de
+`github.repo`.
+
+Os workflows têm `issues: write`, então sem `JARVIS_PR_TOKEN` o token do próprio job consegue pôr label, comentar e
+fechar uma issue do mesmo repositório; uma issue de outro repositório precisa do `JARVIS_PR_TOKEN` com Issues nele.
 
 **Segredos do repositório:**
 
 | Segredo | Valor |
 | --- | --- |
-| `JARVIS_JIRA_TOKEN` | API token da conta de serviço do Jira (passo 1) |
+| `JARVIS_JIRA_TOKEN` | API token da conta de serviço do Jira (passo 1); dispensável quando os cards são issues do GitHub |
 | `JARVIS_SLACK_TOKEN` | Token do bot do app do Slack (passo 3) |
 | `JARVIS_PR_TOKEN` | Token do pull request e do repositório de artefatos |
 | `JARVIS_AGENT_CREDENTIALS` | Tokens de assinatura da ferramenta de LLM, um por linha ou uma lista JSON |
@@ -339,6 +349,7 @@ informada na thread, e o card vai para o status `blocked` quando o fluxo precisa
 | `limit=true`, código de saída 12 | Todas as credenciais de LLM estão em uso ou no limite | Nada: o `jarvis-sdlc-retry` retoma o card (duas vezes por hora). Acrescente tokens se for frequente |
 | Pull request aberto, mas os checks dele não rodam | Foi aberto com o token do próprio job | Defina `JARVIS_PR_TOKEN` |
 | O card não muda de status | Nome do status diferente do quadro, ou transição não permitida a partir do status atual | `jira_client.py ... transitions <CHAVE>` |
+| A issue do GitHub continua com a label ou não é fechada | O token não tem Issues escrita no repositório das issues (403), ou as issues estão num repositório diferente do workflow | `JARVIS_PR_TOKEN` com Issues leitura/escrita nele; `github_issues_client.py --company <id> get <CHAVE>` mostra o erro |
 | Uma resposta na thread termina o job com erro de uso | O card não estava esperando resposta | Respostas só são aceitas em `NEEDS_INPUT` |
 
 <p align="right"><a href="#top">↑ topo</a></p>
