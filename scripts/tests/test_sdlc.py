@@ -70,8 +70,12 @@ class ConfigBlocksTest(unittest.TestCase):
         self.assertEqual(cfg["rtk"]["enabled"], True)
         self.assertEqual(cfg["companies"][0]["jira"]["email"], "a@b.c")
         self.assertIsNone(cfg["agents"]["default"])
-        self.assertEqual(set(cfg["agents"]["tools"]), {"claude", "codex", "copilot", "antigravity"})
-        self.assertIsNone(cfg["agents"]["tools"]["claude"]["credentials"])
+        self.assertEqual(set(cfg["agents"]["tools"]), {"claude", "codex", "copilot", "antigravity", "gemini", "deepseek"})
+        self.assertIsNone(cfg["agents"]["tools"]["claude"]["subscription"])
+        self.assertIsNone(cfg["agents"]["tools"]["deepseek"]["api_key"])
+        self.assertEqual(cfg["agents"]["tools"]["gemini"]["driver"], "antigravity")
+        self.assertNotIn("credentials", cfg["agents"]["tools"]["claude"])
+        self.assertNotIn("wait_s", cfg["agents"])
         self.assertEqual(cfg["dashboard"], {"url": None, "token": None})
         self.assertIsNone(cfg["companies"][0]["sdlc"]["enabled"])
         self.assertIsNone(cfg["companies"][0]["sdlc"]["jira_status"]["approved"])
@@ -81,6 +85,8 @@ class ConfigBlocksTest(unittest.TestCase):
         self.assertIn("agents.order", added)
         self.assertIn("companies[acme].sdlc.approvers", added)
         self.assertNotIn("agents.default", added)
+        _, unknown = ct.upgrade({"agents": {"wait_s": 5, "tools": {"claude": {"credentials": ["a"]}}}})
+        self.assertEqual(sorted(unknown), ["agents.tools.claude.credentials", "agents.wait_s"])  # chaves que saíram
 
     def test_segunda_passada_nao_acrescenta_nada(self):
         cfg = ct.template()

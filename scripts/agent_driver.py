@@ -15,12 +15,19 @@ Claude Code is the reference driver, exercised against the real tool. The Codex,
 each tool's documentation and are marked `validated: False` until they run against the real tool; what differs in a
 given installation is corrected in the configuration file (`agents.tools.<tool>.command` / `.args`), not here.
 
+Each entry of `agents.tools` is a provider: a tool of DRIVERS (claude, codex, copilot, antigravity) or another
+provider that runs through one of them - Gemini through Antigravity, DeepSeek through Claude Code pointed at its
+Anthropic-compatible API. Which credential a run gets is decided by agent_pool.py.
+
 Configuration (block `agents` of the usage file; everything optional):
-  agents.default                 tool used when none is given (null = claude)
-  agents.tools.<tool>.command    executable, string or list (null = the driver's default)
-  agents.tools.<tool>.args       extra arguments, replacing the driver's default ones (permissions, tools)
-  agents.tools.<tool>.timeout_s  limit of one run (null = 3600)
-  agents.tools.<tool>.models     {"default": "...", "<role>": "..."}
+  agents.default                 provider used when none is given (null = the first of agents.order, else claude)
+  agents.tools.<id>.driver       tool that runs the provider (null = the id itself)
+  agents.tools.<id>.env          variables that are not secrets, e.g. {"ANTHROPIC_BASE_URL": "..."}; a *_BASE_URL
+                                 sends the tool to another API, so the cost it reports (priced as its own) is dropped
+  agents.tools.<id>.command      executable, string or list (null = the driver's default)
+  agents.tools.<id>.args         extra arguments, replacing the driver's default ones (permissions, tools)
+  agents.tools.<id>.timeout_s    limit of one run (null = 3600)
+  agents.tools.<id>.models       {"default": "...", "<role>": "..."}
 
 Usage:
   python3 <jarvis-root>/scripts/agent_driver.py capabilities [--tool claude] [--json]
@@ -69,7 +76,7 @@ DRIVERS = {
         # tokens); replace through agents.tools.claude.args when the runner needs another policy.
         "args": ["--permission-mode", "acceptEdits", "--allowedTools", "Bash,PowerShell,Read,Edit,Write,Glob,Grep,Agent,Skill"],
         "model_flag": "--model",
-        "credential_env": "CLAUDE_CODE_OAUTH_TOKEN",   # subscription token (agent_pool.py)
+        "credential_env": "CLAUDE_CODE_OAUTH_TOKEN",   # subscription token (`claude setup-token`; agent_pool.py)
         "api_key_env": "ANTHROPIC_API_KEY",            # takes precedence when both are set: the pool sets only one
         "dir_flag": "--add-dir",   # directories outside the repository the stage writes to (the artifacts)
         "prompt": "stdin",
@@ -91,7 +98,9 @@ DRIVERS = {
         # `exec`, so they go as the documented configuration key, in one -c override (values parse as TOML).
         "dirs_config": "sandbox_workspace_write.writable_roots",
         "tail_args": ["-"],                 # the prompt comes from stdin
-        "credential_env": None,             # the subscription login is a file (auth.json), not a variable
+        # The ChatGPT subscription is a file (auth.json) that the tool refreshes and that only one job at a time may
+        # use: it counts only as the machine's own login (ambient). On a runner Codex runs with its API key.
+        "credential_env": None,
         "api_key_env": "CODEX_API_KEY",
         "prompt": "stdin",
         "output": "codex-jsonl",
@@ -109,7 +118,7 @@ DRIVERS = {
         "model_flag": "--model=",           # a flag ending in "=" is written joined to its value
         "dir_flag": "--add-dir=",
         "credential_env": "COPILOT_GITHUB_TOKEN",   # fine-grained token with "Copilot Requests", of the company's account
-        "api_key_env": None,                # there is no API key for this tool: only the tokens of the list
+        "api_key_env": None,                # there is no API key for this tool: only the subscription token
         "prompt": "stdin",
         "output": "text",                   # the answer as text; this mode does not report tokens or cost
         "validated": False,
@@ -192,13 +201,35 @@ def agents_block(cfg):
 
 
 def default_tool(cfg=None):
-    return str(agents_block(cfg).get("default") or "").strip().lower() or DEFAULT_TOOL
+    """Provider used when none is given: agents.default, else the first of agents.order, else claude."""
+    block = agents_block(cfg)
+    order = block.get("order") if isinstance(block.get("order"), list) else []
+    first = next((str(p).strip().lower() for p in order if str(p or "").strip()), "")
+    return str(block.get("default") or "").strip().lower() or first or DEFAULT_TOOL
 
 
 def tool_config(cfg, tool):
     block = agents_block(cfg).get("tools")
     entry = block.get(tool) if isinstance(block, dict) else None
     return entry if isinstance(entry, dict) else {}
+
+
+def driver_of(cfg, provider):
+    """Tool that runs a provider: its `driver`, else the provider's own name."""
+    return str(tool_config(cfg, provider).get("driver") or provider or "").strip().lower()
+
+
+def providers(cfg=None):
+    """Names accepted as a provider: every tool of DRIVERS and every configured provider whose driver exists."""
+    block = agents_block(cfg).get("tools")
+    named = [p for p in (block if isinstance(block, dict) else {}) if driver_of(cfg, p) in DRIVERS]
+    return sorted(set(DRIVERS) | {str(p).lower() for p in named})
+
+
+def redirects(tcfg):
+    """True when the provider sends its tool to another API (an `env` with a *_BASE_URL)."""
+    extra = tcfg.get("env") if isinstance(tcfg, dict) and isinstance(tcfg.get("env"), dict) else {}
+    return any(str(k).upper().endswith("_BASE_URL") and v for k, v in extra.items())
 
 
 def _as_list(value):
@@ -372,16 +403,20 @@ def reduced_features(tool, wanted):
     return [name for name in wanted if not caps.get(name)]
 
 
-def run(tool, prompt, cwd=None, cfg=None, role="default", timeout=None, env=None, wanted=(), popen=None, dirs=()):
-    """Runs the tool once with the prompt and returns the same record for every tool:
+def run(provider, prompt, cwd=None, cfg=None, role="default", timeout=None, env=None, wanted=(), popen=None, dirs=()):
+    """Runs the provider's tool once with the prompt and returns the same record for every tool:
 
-    {tool, ok, exit, text, usage, limit, timeout, seconds, reduced, denials, command}
+    {tool, provider, ok, exit, text, usage, limit, timeout, seconds, reduced, denials, command}
     `ok` = the process ended with 0 and the tool did not report an error. The stage's own outcome is not here: it is
-    in the stage.json the tool wrote and in the gate the orchestrator runs afterwards.
+    in the stage.json the tool wrote and in the gate the orchestrator runs afterwards. `env` is the environment the pool
+    built (only the chosen credential); without it, this process's environment plus the provider's `env`.
     """
-    tcfg = tool_config(cfg, tool)
+    tcfg = tool_config(cfg, provider)
+    tool = driver_of(cfg, provider)
     if tool not in DRIVERS:
-        raise DriverError(f"unknown tool: {tool} (use {', '.join(tools())})")
+        raise DriverError(f"unknown tool: {tool} (use {', '.join(providers(cfg))})")
+    if env is None and isinstance(tcfg.get("env"), dict):
+        env = dict(os.environ, **{str(k): str(v) for k, v in tcfg["env"].items() if v is not None})
     by_file = DRIVERS[tool]["prompt"] == "file"
     folder = tempfile.mkdtemp(prefix="jarvis-prompt-") if by_file else None
     prompt_path = os.path.join(folder, PROMPT_FILE_NAME) if folder else None
@@ -409,11 +444,14 @@ def run(tool, prompt, cwd=None, cfg=None, role="default", timeout=None, env=None
         if folder:
             shutil.rmtree(folder, ignore_errors=True)
     text, usage, tool_error, denials = parse_output(DRIVERS[tool]["output"], out)
+    if usage and redirects(tcfg):  # the tool prices the tokens as its own provider's: not this provider's cost
+        usage["cost_usd"] = None
     soft = denials_in(tool, err)  # refused and reported only on stderr: the run did not do what it was asked
     denials += soft
     ok = code == 0 and not tool_error and not timed_out and not soft
     return {
         "tool": tool,
+        "provider": provider,
         "ok": ok,
         "exit": code,
         "text": text,
@@ -463,7 +501,7 @@ def main(argv=None):
         result = run(args.tool or default_tool(cfg), prompt, cwd=args.cwd, cfg=cfg, role=args.role, timeout=args.timeout)
         print(result["text"])
         print(f"result={'OK' if result['ok'] else 'LIMIT' if result['limit'] else 'TIMEOUT' if result['timeout'] else 'FAIL'}"
-              f" tool={result['tool']} seconds={result['seconds']}", file=sys.stderr)
+              f" provider={result['provider']} tool={result['tool']} seconds={result['seconds']}", file=sys.stderr)
         return 0 if result["ok"] else 12 if result["limit"] else 1
     except DriverError as e:
         print(f"agent_driver: {e}", file=sys.stderr)

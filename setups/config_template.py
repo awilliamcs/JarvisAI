@@ -41,17 +41,26 @@ JEV = {
     "thresholds": {},     # thresholds per decision (free form): {"<decisão>": {"act": 0.9, "hint": 0.7}}
 }
 
-# One LLM tool the jarvis-sdlc orchestrator can run headless (agent_driver.py). Everything null = the driver's default.
+# One LLM provider the jarvis-sdlc orchestrator can run headless (agent_driver.py, agent_pool.py). Everything null = the
+# driver's default. At most ONE subscription and ONE API key per provider: accounts of the same provider are never
+# switched - the subscriptions of the providers are used by priority (agents.order), then their API keys.
 AGENT_TOOL = {
+    "driver": None,       # tool that runs the provider: claude | codex | copilot | antigravity; null = the provider's id
     "command": None,      # executable (string or list of arguments); null = the driver's default (e.g. claude)
     "args": None,         # list of extra arguments (permission mode, allowed tools...); null = the driver's default
-    "credentials": None,  # list of subscription tokens, used in order and switched on busy / limit reached
-    "api_key": None,      # API key: last option, only when every credential reached its limit; null = none
-    "credential_env": None,  # variable the tool reads its token from; null = the driver's default
+    "subscription": None,  # token of the subscription (e.g. `claude setup-token`); null = none (or JARVIS_AGENT_<ID>_SUBSCRIPTION)
+    "api_key": None,      # API key: used only when no subscription of any provider is left; null = none (or JARVIS_AGENT_<ID>_API_KEY)
+    "credential_env": None,  # variable the tool reads its subscription token from; null = the driver's default
     "api_key_env": None,  # variable the tool reads its API key from; null = the driver's default
+    "env": None,          # variables that are not secrets, e.g. {"ANTHROPIC_BASE_URL": "..."}; null = none
     "timeout_s": None,    # limit of one stage in seconds; null = 3600
     "models": {},         # model per role (free form): {"default": "...", "review": "..."}
 }
+# Providers that run through the tool of another one: Gemini through the Antigravity CLI (its GEMINI_API_KEY), DeepSeek
+# through Claude Code pointed at DeepSeek's Anthropic-compatible API (API key only: DeepSeek has no subscription).
+AGENT_GEMINI = dict(AGENT_TOOL, driver="antigravity")
+AGENT_DEEPSEEK = dict(AGENT_TOOL, driver="claude", api_key_env="ANTHROPIC_AUTH_TOKEN",
+                      env={"ANTHROPIC_BASE_URL": "https://api.deepseek.com/anthropic"})
 
 # jarvis-sdlc of one company (unattended flow after the human OK). Everything null = the flow is off for the company.
 SDLC = {
@@ -170,16 +179,18 @@ ROOT = {
         "skip_permission_modes": None,
     },
     "jev": JEV,               # block of the /jarvis router (it runs before a company exists)
-    "agents": {               # LLM tools of jarvis-sdlc (the interactive skills do not read this block)
-        "default": None,      # claude | codex | copilot | antigravity; null = claude
-        "order": None,        # tools tried in order when the current one has no credential left; null = never changes tool
-        "wait_s": None,       # seconds to wait for a free credential before failing; null = 0
-        "cooldown_s": None,   # seconds a credential stays aside after reaching its limit; null = 3600
+    "agents": {               # LLM providers of jarvis-sdlc (the interactive skills do not read this block)
+        "default": None,      # provider used first; null = the first of `order`, else claude
+        "order": None,        # priority of the providers, e.g. ["claude", "codex", "gemini", "deepseek"]: their
+                              # subscriptions in this order, then their API keys in this order; null = only the default
+        "cooldown_s": None,   # seconds a credential stays aside in a run after reaching its limit; null = 3600
         "tools": {
             "claude": AGENT_TOOL,
             "codex": AGENT_TOOL,
             "copilot": AGENT_TOOL,
             "antigravity": AGENT_TOOL,
+            "gemini": AGENT_GEMINI,
+            "deepseek": AGENT_DEEPSEEK,
         },
     },
     "dashboard": {            # central dashboard (optional): with a url, the runs report to it instead of the local one
