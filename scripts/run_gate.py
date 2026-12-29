@@ -116,7 +116,8 @@ Usage:
 
 Exit codes: 0 gate passed, 1 command exited with an error (timeout = exit 124 in the record),
             test count dropped, skipped tests rose or a test of the base is gone or skipped, 2 usage
-            error (tasks.md/table/level missing, base not configured, --base-ref that is not a ref).
+            error (tasks.md/table/level missing, base not configured, --base-ref that is not a ref, or the working
+            folder is in use by another feature - worktree.py).
             On the sensor level: the exit code of the command itself.
             On the red level: 0 when the tests failed (red seen), 1 when they passed or the command timed out.
             A green gate of a task with tests and no red recorded (tasks.md with `Cycle: tdd`): 1, nothing runs.
@@ -136,6 +137,7 @@ import time
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import check_eol  # noqa: E402
 import git_tree  # noqa: E402
+import worktree  # noqa: E402
 import jarvis_paths as jp  # noqa: E402
 from validate_tasks import header_field, parse_tasks, resolve_tasks, section_slice  # noqa: E402 (pure functions only)
 
@@ -773,6 +775,14 @@ def main(argv=None):
 
     root = os.path.abspath(args.root)
     none = _result("n/d")
+    if not args.dry_run:
+        # one feature per working folder: the first gate takes the folder's lock, every gate refreshes it, and a gate of
+        # another feature in a folder whose lock is held is refused (worktree.py)
+        busy = worktree.guard(root, feature)
+        if busy:
+            print(f"  ERROR {busy}")
+            _final(level, None, none, "FAIL", log_path, " (folder in use)")
+            return 2
     eol_fixed = []
     if not args.no_eol and not sensor and not args.dry_run:
         eol_fixed, eol_pending = check_eol.scan_and_fix(root)

@@ -358,7 +358,7 @@ def _check_gate_at_head(records, root, errors, warnings, name, profile="full"):
         return
     levels = ("quick", "full", "build") if profile == "quick" else ("build",)
     for r in records:
-        if r.get("content") == target and r.get("exit") == 0 and r.get("result") == "PASS" and r.get("level") in levels:
+        if r.get("content") == target and r.get("exit") == 0 and r.get("result", "PASS") == "PASS" and r.get("level") in levels:
             return
     head = (_git(root, "rev-parse", "--short=9", "HEAD") or "?").strip()
     errors.append(

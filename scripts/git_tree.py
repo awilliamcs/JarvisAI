@@ -57,7 +57,10 @@ def content_tree(root):
         env.pop("GIT_DIR", None)
         env.pop("GIT_WORK_TREE", None)
         if os.path.isfile(index):
-            shutil.copyfile(index, tmp)
+            # copy2 keeps the index's mtime: git compares it with the files' mtimes to find the "racily clean" entries
+            # (changed in the same instant the index was written, same size). A copy with a new mtime would make git
+            # trust their stat data and miss the change.
+            shutil.copy2(index, tmp)
         else:  # a repository with no index yet: start from HEAD (or empty)
             os.remove(tmp)
             if head_tree(top) and _git(top, "read-tree", "HEAD", env=env) is None:

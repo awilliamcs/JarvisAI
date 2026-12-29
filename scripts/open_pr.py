@@ -48,6 +48,7 @@ if HERE not in sys.path:
     sys.path.insert(0, HERE)
 
 import github_api  # noqa: E402
+import worktree  # noqa: E402
 from github_api import REMOTE_RE, api_base, parse_remote  # noqa: E402,F401  (kept importable from here)
 from push_feature import git, is_protected, pick_remote, remote_default_branch  # noqa: E402
 
@@ -116,109 +117,51 @@ def worktree_on(block):
 
 
 def _main_checkout(root):
-    import jarvis_paths as jp
-    return jp.repo_root(root) or os.path.abspath(root)
+    return worktree.main_checkout(root)
 
 
 def _real(path):
-    """The path as the file system names it: realpath also expands a Windows short name (C:\\Users\\RUNNER~1), which
-    git never prints - abspath alone would see two names of one folder as two folders."""
-    return os.path.normcase(os.path.normpath(os.path.realpath(path)))
+    return worktree.real(path)
 
 
 def _same(a, b):
-    return _real(a) == _real(b)
+    return worktree.same(a, b)
 
 
 def _inside(path, folder):
-    path, folder = _real(path), _real(folder)
-    return path == folder or path.startswith(folder.rstrip(os.sep) + os.sep)
+    return worktree.inside(path, folder)
 
 
 def worktree_path(root, block, key):
-    """Folder of the card's worktree: <dir>/<key>, where dir defaults to `<parent of the repository>/<repository>-worktrees`.
-    A relative `dir` is taken from the parent of the repository. Never inside the repository: the main checkout would
-    see every card's tree as untracked files."""
-    main = _main_checkout(root)
-    parent, name = os.path.dirname(main), os.path.basename(os.path.normpath(main))
-    folder = worktree_settings(block)["dir"] or f"{name}-worktrees"
-    folder = os.path.abspath(os.path.join(parent, os.path.expanduser(folder)))
-    if _inside(folder, main):
-        raise PrError("FAILED", f"sdlc.worktree.dir ({folder}) is inside the repository: put the worktrees outside it")
-    slug = re.sub(r"[^\w.-]", "-", str(key)).strip("-") or "card"
-    return os.path.join(folder, slug)
+    """Folder of the card's worktree: <dir>/<key>, where dir defaults to `<parent of the repository>/<repository>-worktrees`
+    (worktree.path_for)."""
+    try:
+        return worktree.path_for(root, worktree_settings(block)["dir"], key, "sdlc.worktree.dir")
+    except worktree.WorktreeError as e:
+        raise PrError(e.result, str(e))
 
 
 def _worktrees(main):
-    """{path: branch} of the worktrees of the repository (`git worktree list --porcelain`)."""
-    rc, out, _ = git(main, "worktree", "list", "--porcelain")
-    found, path = {}, None
-    for line in (out.splitlines() if rc == 0 else []):
-        if line.startswith("worktree "):
-            path = line[len("worktree "):].strip()
-            found[path] = None
-        elif line.startswith("branch ") and path:
-            found[path] = line[len("branch "):].strip().replace("refs/heads/", "", 1)
-    return found
+    return worktree.listing(main)
 
 
 def ensure_worktree(root, block, key):
-    """Puts the card's branch in a worktree of its own. Returns (CREATED | EXISTING | MAIN, path, branch).
-
-    MAIN: the branch is already checked out in the main checkout (a run before the worktrees were turned on); the card
-    goes on there instead of failing - git refuses one branch in two trees. The main checkout's own state is never
-    touched, so it does not need to be clean."""
-    name = branch_name(block, key)
-    main = _main_checkout(root)
-    path = worktree_path(main, block, key)
-    trees = _worktrees(main)
-    for tree, branch in trees.items():
-        if branch != name:
-            continue
-        if _same(tree, path):
-            return "EXISTING", path, name
-        if _same(tree, main):
-            return "MAIN", main, name
-        raise PrError("FAILED", f"the branch '{name}' is checked out in another worktree ({tree}): remove it or set "
-                                f"sdlc.worktree.dir to that folder's parent")
-    if os.path.exists(path) and os.listdir(path):
-        raise PrError("FAILED", f"{path} exists and is not the worktree of '{name}': move it away")
-    git(main, "worktree", "prune")
-    head = git(main, "rev-parse", "--abbrev-ref", "HEAD")[1]
-    remote, _ = pick_remote(main, head, None)
-    if remote:
-        git(main, "fetch", "--quiet", remote, timeout=120)
-    os.makedirs(os.path.dirname(path), exist_ok=True)
-    if git(main, "rev-parse", "--verify", "--quiet", "refs/heads/" + name)[0] == 0:
-        rc, _, err = git(main, "worktree", "add", path, name, timeout=300)
-        result = "EXISTING"
-    elif remote and git(main, "rev-parse", "--verify", "--quiet", f"refs/remotes/{remote}/{name}")[0] == 0:
-        rc, _, err = git(main, "worktree", "add", "--track", "-b", name, path, f"{remote}/{name}", timeout=300)
-        result = "EXISTING"
-    else:
-        base = remote_default_branch(main, remote) if remote else None
-        rc, _, err = git(main, "worktree", "add", "--no-track", "-b", name, path, f"{remote}/{base}" if base else "HEAD",
-                         timeout=300)
-        result = "CREATED"
-    if rc != 0:
-        raise PrError("FAILED", f"could not create the worktree of '{name}' in {path}: {err}")
-    return result, path, name
+    """Puts the card's branch in a worktree of its own. Returns (CREATED | EXISTING | MAIN, path, branch) (worktree.ensure:
+    a new branch starts from the remote's default branch; MAIN = the branch is already in the main checkout)."""
+    try:
+        return worktree.ensure(root, key, branch_name(block, key), worktree_settings(block)["dir"],
+                               setting_name="sdlc.worktree.dir")
+    except worktree.WorktreeError as e:
+        raise PrError(e.result, str(e))
 
 
 def remove_worktree(root, block, key):
     """After the card is closed: removes its worktree when it has nothing uncommitted (the branch stays).
     Returns REMOVED, KEPT (uncommitted changes - a person looks) or NONE."""
-    main = _main_checkout(root)
-    path = worktree_path(main, block, key)
-    if not any(_same(tree, path) for tree in _worktrees(main)):
-        return "NONE"
-    if git(path, "status", "--porcelain")[1]:
-        return "KEPT"
-    rc, _, err = git(main, "worktree", "remove", path, timeout=120)
-    if rc != 0:
-        raise PrError("FAILED", f"could not remove the worktree {path}: {err}")
-    git(main, "worktree", "prune")
-    return "REMOVED"
+    try:
+        return worktree.remove(root, key, worktree_settings(block)["dir"], "sdlc.worktree.dir")
+    except worktree.WorktreeError as e:
+        raise PrError(e.result, str(e))
 
 
 def split_text(text):

@@ -12,7 +12,8 @@ What it does, in this order:
   1. Chains the Validation gate (validate_validation -> validate_state) and then the gate of the acceptance tests
      (validate_acceptance: the scenarios of the feature passed on HEAD, or the stage does not apply to this
      repository). Red = does not publish.
-  2. Checks the repository: HEAD on a branch (not detached) and clean working tree.
+  2. Checks the repository: HEAD on a branch (not detached), clean working tree, and no other feature holding the
+     lock of the working folder (worktree.py); the lock is freed once the feature is published.
   3. No remote configured: warns, `result=NO_REMOTE`, exits with 0 (nothing to publish).
   4. Protected branch (main, master, develop, development, release/*, hotfix/* or the remote's
      default branch): does NOT publish, `result=PROTECTED`, exits with 3 - the orchestrator stops
@@ -170,6 +171,11 @@ def _confirm_remote(args, root, remote, branch, result, ahead=None):
               "someone moved the branch after the validation: stop and ask the user (never --force, never pull on your own)")
         return finish(4, "REMOTE_MOVED", branch=branch, remote=remote, head=head, remote_head=there[:12] or None)
     _record_push(args, {"sha": full, "branch": branch, "remote": remote, "verified": there is not None, "result": result})
+    try:  # published: the working folder is free for another feature (a later fix round takes it again)
+        import worktree
+        worktree.release(root, os.path.basename(os.path.normpath(args.target)) if os.path.isdir(args.target) else args.target)
+    except Exception:  # noqa: BLE001
+        pass
     _eval_candidates(args)
     return finish(0, result, branch=branch, remote=remote, head=head, sha=full, commits=ahead)
 
@@ -216,6 +222,12 @@ def main(argv=None):
                   "(or with the user's decision recorded: validate_acceptance.py --waive)")
             return finish(1, "BLOCKED", motivo="acceptance")
 
+    feature = os.path.basename(os.path.normpath(args.target)) if os.path.isdir(args.target) else args.target
+    import worktree
+    busy = worktree.guard(root, feature, take_it=False)
+    if busy:
+        print(f"  ERROR {busy}")
+        return finish(1, "BLOCKED", motivo="folder-in-use")
     rc, branch, err = git(root, "rev-parse", "--abbrev-ref", "HEAD")
     if rc != 0:
         print(f"  ERROR {root} is not a usable git repository: {err}")
