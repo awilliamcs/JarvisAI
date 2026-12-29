@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """
 plugin_install.py - installs Jarvis IA in a directory of its own (install.project_dir) and registers it in Claude Code
-(as a plugin of a local marketplace), in GitHub Copilot and/or in OpenAI Codex.
+(as a plugin of a local marketplace), in GitHub Copilot, in OpenAI Codex and/or in Google Antigravity.
 
 Layout generated in <project_dir>:
 
@@ -11,6 +11,7 @@ Layout generated in <project_dir>:
   ├── jarvis-copilot/                   # (copilot target) skills without hooks and agents in the .agent.md format
   ├── jarvis-codex/                     # (codex target) skills for Codex, agents, scripts + plugin.json and hooks/hooks.json
   ├── .agents/plugins/marketplace.json  # (codex target) local Codex marketplace with the plugin ./jarvis-codex
+  ├── jarvis-antigravity/               # (antigravity target) skills for Antigravity, agents per category, scripts, documents
   ├── install.log                       # log of each run (the same lines shown in the terminal)
   └── .backup/                          # previous installations and legacy copies from ~/.claude, moved (never deleted)
 
@@ -26,6 +27,11 @@ Registration:
             hooks.json: `codex plugin marketplace add <project_dir>` (the plugin carries skills and hooks; Codex plugins
             do not carry agents, so the TOML agents are written the same). The plugin form was written from the Codex
             documentation and has not been exercised against the tool. See documents/codex.md.
+  antigravity: junctions ~/.gemini/config/skills/<skill>, ~/.gemini/config/{scripts,documents},
+            ~/.gemini/config/setups/{jira,jarvis} and ~/.gemini/config/agents/<categoria> -> <project_dir>/jarvis-antigravity,
+            one subagent file per agent copied to ~/.gemini/config/agents/<name>.md (Antigravity reads that folder one level
+            deep) and the statistics hook merged into ~/.gemini/config/hooks.json. Always links: a native Antigravity plugin
+            is not generated (see documents/antigravity.md).
 
 Usage:
   python setups/plugin_install.py --project-dir C:\\Users\\voce\\source\\IA --target claude [--dry-run]
@@ -54,6 +60,7 @@ MARKETPLACE_NAME = "jarvis-local"
 COPILOT_DIRNAME = "jarvis-copilot"
 CODEX_DIRNAME = "jarvis-codex"
 CODEX_MARKETPLACE = os.path.join(".agents", "plugins", "marketplace.json")
+ANTIGRAVITY_DIRNAME = "jarvis-antigravity"
 IGNORE = shutil.ignore_patterns("__pycache__", "*.pyc", "tests")
 SCRIPTS_IGNORE = shutil.ignore_patterns(*legacy.SCRIPTS_IGNORE)
 
@@ -560,6 +567,12 @@ def register_codex_links(croot, log, dry_run):
     pairs = [(os.path.join(home, "skills", sk), os.path.join(croot, "skills", sk)) for sk in skills]
     pairs += [(os.path.join(home, name), os.path.join(croot, name)) for name in ("scripts", "documents", "agents")]
     pairs += [(os.path.join(home, "setups", n), os.path.join(croot, "setups", n)) for n in legacy.RUNTIME_SETUPS]
+    return register_junctions(pairs, log, dry_run)
+
+
+def register_junctions(pairs, log, dry_run):
+    """Junction link -> target for each pair; a previous junction is replaced, an empty folder removed, anything else kept
+    (ERROR: the user moves it and runs the setup again)."""
     ok = True
     for link, target in ((os.path.normpath(a), os.path.normpath(b)) for a, b in pairs):  # mklink takes "/" as an option
         if os.path.lexists(link):
@@ -605,9 +618,103 @@ def install_codex(project_dir, log, dry_run, backup, mode="links", hooks_mode="a
     return ok
 
 
+# --------------------------------------------------------------------------- Google Antigravity
+
+def build_antigravity(project_dir, log, dry_run, backup):
+    """<project_dir>/jarvis-antigravity: skills converted for Antigravity, agents (Markdown per category, the paths the
+    skills cite), templates, scripts, documents, setups and the root files."""
+    croot = os.path.join(project_dir, ANTIGRAVITY_DIRNAME)
+    log.step(f"build the Antigravity installation in {croot}")
+    if os.path.isdir(croot):
+        _move(croot, os.path.join(backup, ANTIGRAVITY_DIRNAME), log, dry_run)
+    for skill in sorted(os.listdir(legacy.SKILLS_DIR)):
+        src = os.path.join(legacy.SKILLS_DIR, skill)
+        if not os.path.isfile(os.path.join(src, "SKILL.md")):
+            continue
+        dest = os.path.join(croot, "skills", skill)
+        log(f"skill {skill} (frontmatter of name + description, Antigravity notes after the title) -> {dest}")
+        if not dry_run:
+            shutil.copytree(src, dest, ignore=IGNORE)
+            skill_md = os.path.join(dest, "SKILL.md")
+            with open(skill_md, encoding="utf-8") as f:
+                text = f.read()
+            with open(skill_md, "w", encoding="utf-8", newline="") as f:
+                f.write(legacy.to_agents_skill(text, skill, ["antigravity"]))
+    n = 0
+    for category, fname, path in legacy.iter_agents():
+        n += 1
+        if not dry_run:
+            dest = os.path.join(croot, "agents", category, fname)
+            os.makedirs(os.path.dirname(dest), exist_ok=True)
+            with open(path, encoding="utf-8") as f:
+                text = legacy.strip_hooks(f.read())
+            with open(dest, "w", encoding="utf-8", newline="") as f:
+                f.write(text)
+    log(f"agents: {n} Markdown files per category (the paths the skills cite) -> {os.path.join(croot, 'agents')}")
+    templates = os.path.join(legacy.AGENTS_DIR, legacy.TEMPLATES_DIRNAME)
+    if os.path.isdir(templates) and not dry_run:
+        shutil.copytree(templates, os.path.join(croot, "agents", legacy.TEMPLATES_DIRNAME), ignore=IGNORE)
+    if os.path.isdir(legacy.SCRIPTS_DIR):
+        log(f"scripts shared by the skills -> {os.path.join(croot, 'scripts')}")
+        if not dry_run:
+            shutil.copytree(legacy.SCRIPTS_DIR, os.path.join(croot, "scripts"), ignore=SCRIPTS_IGNORE)
+    for sub, src in (("documents", legacy.DOCUMENTS_DIR),) + tuple(("setups/" + s, os.path.join(ROOT, "setups", s)) for s in legacy.RUNTIME_SETUPS):
+        if os.path.isdir(src):
+            log(f"{sub} -> {os.path.join(croot, sub)}")
+            if not dry_run:
+                shutil.copytree(src, os.path.join(croot, *sub.split("/")), ignore=IGNORE)
+    for name in legacy.ROOT_FILES:
+        src = os.path.join(ROOT, name)
+        if os.path.isfile(src) and not dry_run:
+            shutil.copy2(src, os.path.join(croot, name))
+    return croot
+
+
+def install_antigravity(project_dir, log, dry_run, backup, hooks_mode="stats"):
+    problems = legacy.check_antigravity_agents()
+    if problems:
+        log("Antigravity: " + "; ".join(problems) + " - map the tool in ANTIGRAVITY_TOOLS (setups/install.py)", "ERROR")
+        return False
+    croot = build_antigravity(project_dir, log, dry_run, backup)
+    home = legacy.antigravity_base("user", None)
+    log.step(f"register in Google Antigravity ({home})")
+    skills = sorted(sk for sk in os.listdir(legacy.SKILLS_DIR) if os.path.isfile(os.path.join(legacy.SKILLS_DIR, sk, "SKILL.md")))
+    categories = sorted({c for c, _f, _p in legacy.iter_agents()} | ({legacy.TEMPLATES_DIRNAME} if os.path.isdir(
+        os.path.join(legacy.AGENTS_DIR, legacy.TEMPLATES_DIRNAME)) else set()))
+    pairs = [(os.path.join(home, "skills", sk), os.path.join(croot, "skills", sk)) for sk in skills]
+    pairs += [(os.path.join(home, name), os.path.join(croot, name)) for name in ("scripts", "documents")]
+    pairs += [(os.path.join(home, "setups", n), os.path.join(croot, "setups", n)) for n in legacy.RUNTIME_SETUPS]
+    pairs += [(os.path.join(home, "agents", c), os.path.join(croot, "agents", c)) for c in categories]
+    ok = register_junctions(pairs, log, dry_run)
+    n = 0
+    for _category, fname, path in legacy.iter_agents():
+        with open(path, encoding="utf-8") as f:
+            name, md = legacy.to_antigravity_agent(f.read(), fname[:-3])
+        n += 1
+        if not dry_run:
+            dest = os.path.join(home, "agents", name + ".md")
+            os.makedirs(os.path.dirname(dest), exist_ok=True)
+            with open(dest, "w", encoding="utf-8", newline="") as f:
+                f.write(md)
+    log(f"{n} Antigravity subagents -> {os.path.join(home, 'agents')}/<name>.md")
+    for name in legacy.ROOT_FILES:
+        src = os.path.join(croot, name)
+        if not dry_run and os.path.isfile(src):
+            shutil.copy2(src, os.path.join(home, name))
+    if hooks_mode == "none":
+        log("hooks: none written (antigravity hooks = none) - no statistics from hooks")
+    else:
+        path = os.path.join(home, "hooks.json")
+        written = path if dry_run else legacy.install_antigravity_hooks(path, home, hooks_mode, dry_run)
+        log(f"hooks ({hooks_mode}) -> {written} (merged; the previous file is backed up)")
+    log("Antigravity: skills in ~/.gemini/config/skills (/jarvis, /jarvis-dev, /jarvis-docs, /jarvis-sdlc); takes effect in new "
+        "conversations" if ok else "Antigravity: failed to create junctions", "INFO" if ok else "ERROR")
+    return ok
+
+
 # --------------------------------------------------------------------------- entry point
 
-def run(project_dir, targets, scope="user", dry_run=False, mode="links", codex_hooks="all"):
+def run(project_dir, targets, scope="user", dry_run=False, mode="links", codex_hooks="all", antigravity_hooks="stats"):
     project_dir = os.path.abspath(os.path.expanduser(project_dir))
     if os.path.normcase(project_dir) == os.path.normcase(ROOT):
         print("ERROR: install.project_dir points to the Jarvis source code; use another directory.", file=sys.stderr)
@@ -631,23 +738,27 @@ def run(project_dir, targets, scope="user", dry_run=False, mode="links", codex_h
         ok = install_copilot(project_dir, log, dry_run, backup) and ok
     if "codex" in targets:
         ok = install_codex(project_dir, log, dry_run, backup, mode, codex_hooks) and ok
+    if "antigravity" in targets:
+        ok = install_antigravity(project_dir, log, dry_run, backup, antigravity_hooks) and ok
     log("=== done" if ok else "=== done with errors (see the ERROR lines above)", "INFO" if ok else "ERROR")
     return 0 if ok else 1
 
 
 def main(argv=None):
-    p = argparse.ArgumentParser(description="Installs Jarvis IA in install.project_dir and registers it in Claude Code / Copilot / Codex.")
+    p = argparse.ArgumentParser(description="Installs Jarvis IA in install.project_dir and registers it in Claude Code / Copilot / Codex / Antigravity.")
     p.add_argument("--project-dir", required=True, help="installation directory (install.project_dir)")
-    p.add_argument("--target", choices=["claude", "copilot", "codex", "all"], required=True)
+    p.add_argument("--target", choices=list(legacy.TARGETS) + ["all"], required=True)
     p.add_argument("--codex-hooks", choices=["all", "stats", "none"], default="all",
                    help="Codex, links mode: hooks written to hooks.json - all (statistics + RTK), stats or none")
+    p.add_argument("--antigravity-hooks", choices=["stats", "none"], default="stats",
+                   help="Antigravity: hook written to ~/.gemini/config/hooks.json - stats (statistics) or none")
     p.add_argument("--scope", choices=["user", "project", "local"], default="user", help="scope of `claude plugin install`")
     p.add_argument("--mode", choices=["links", "plugin"], default="links",
                    help="links (default): junctions in ~/.claude, names /jarvis, /jarvis-dev and /jarvis-docs; plugin: local marketplace, names /jarvis:jarvis")
     p.add_argument("--dry-run", action="store_true")
     a = p.parse_args(argv)
-    return run(a.project_dir, ["claude", "copilot", "codex"] if a.target == "all" else [a.target], a.scope, a.dry_run, a.mode,
-               a.codex_hooks)
+    return run(a.project_dir, list(legacy.TARGETS) if a.target == "all" else [a.target], a.scope, a.dry_run, a.mode,
+               a.codex_hooks, a.antigravity_hooks)
 
 
 if __name__ == "__main__":

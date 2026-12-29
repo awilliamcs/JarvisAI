@@ -962,14 +962,14 @@ def setup_install(cfg, args):
     target = args.target or inst.get("target") or ""
     scope = args.scope or inst.get("scope") or ""
     if not target:
-        target = ask("Install skills/agents for which tool? claude | copilot | codex | all | Enter = skip (use as a plugin)",
+        target = ask("Install skills/agents for which tool? claude | copilot | codex | antigravity | all | Enter = skip (use as a plugin)",
                      non_interactive=args.non_interactive) or ""
     if not target:
         inst["enabled"] = False
         step("Installation: skipped - use the repository as a plugin (.claude-plugin/plugin.json).")
         return True
-    if target not in ("claude", "copilot", "codex", "all"):
-        print(f"setup: invalid target: {target} (claude | copilot | codex | all)", file=sys.stderr)
+    if target not in ("claude", "copilot", "codex", "antigravity", "all"):
+        print(f"setup: invalid target: {target} (claude | copilot | codex | antigravity | all)", file=sys.stderr)
         return False
     if not scope:
         scope = ask("Installation scope: user (applies to all the projects) | project", default="user",
@@ -983,9 +983,10 @@ def setup_install(cfg, args):
     if scope == "user" and project_dir:
         import plugin_install
         step(f"Installation: source {os.path.dirname(os.path.dirname(os.path.abspath(__file__)))} -> install.project_dir {os.path.abspath(project_dir)} (target {target})")
-        targets = ["claude", "copilot", "codex"] if target == "all" else [target]
+        targets = ["claude", "copilot", "codex", "antigravity"] if target == "all" else [target]
         rc = plugin_install.run(project_dir, targets, scope="user", mode=inst.get("mode") or "links",
-                                codex_hooks=inst.get("codex_hooks") or "all")
+                                codex_hooks=inst.get("codex_hooks") or "all",
+                                antigravity_hooks=inst.get("antigravity_hooks") or "stats")
         if rc != 0:
             return False
         inst.update({"enabled": True, "target": target, "scope": scope, "project_dir": os.path.abspath(project_dir)})
@@ -996,7 +997,8 @@ def setup_install(cfg, args):
 
     step(f"Installation by copy: target {target}, scope {scope}" + (f", project {os.path.abspath(project_dir)}" if scope == "project" else ""))
     import install as installer
-    argv = ["--target", target, "--scope", scope, "--codex-hooks", inst.get("codex_hooks") or "all"]
+    argv = ["--target", target, "--scope", scope, "--codex-hooks", inst.get("codex_hooks") or "all",
+            "--antigravity-hooks", inst.get("antigravity_hooks") or "stats"]
     if scope == "project":
         argv += ["--project", project_dir]
     rc = installer.main(argv)
@@ -1170,7 +1172,7 @@ def main(argv=None):
     p.add_argument("--non-interactive", action="store_true", help="never asks; uses file/flags and disables what is missing")
     p.add_argument("--skip-test", action="store_true", help="does not test the Jira connection before writing")
     # installation
-    p.add_argument("--target", choices=["claude", "copilot", "codex", "all"], default=None)
+    p.add_argument("--target", choices=["claude", "copilot", "codex", "antigravity", "all"], default=None)
     p.add_argument("--scope", choices=["user", "project"], default=None)
     p.add_argument("--project-dir", default=None, help="project root (with --scope project)")
     # artifacts

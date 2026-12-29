@@ -146,7 +146,7 @@ Documenting a whole system (As-Is, To-Be, migration documentation, its update or
 Universal skill (Claude Code, GitHub Copilot, any Agent Skills harness): never assume a fixed path or a specific tool. For each agent, use the first option available:
 
 1. **Registered native agent** - Claude Code: the name may come prefixed (`jarvis:development:python-engineer`); use the listed one whose suffix is the `name`. Copilot: the subagent tool (`runSubagent` / `agent`) with the exact name.
-2. **Agent file** - `<name>.md` or `<name>.agent.md` in `<skill-dir>/../../agents/**/`, `.github/agents/`, `.claude/agents/`, `~/.copilot/agents/`, `~/.claude/agents/` (in this order; `<skill-dir>` is the directory of this `SKILL.md`). Read it in full and dispatch a generic subagent with the body (without frontmatter) as its role, followed by the request.
+2. **Agent file** - `<name>.md` or `<name>.agent.md` in `<skill-dir>/../../agents/**/`, `.github/agents/`, `.claude/agents/`, `.agents/agents/`, `~/.copilot/agents/`, `~/.claude/agents/`, `~/.gemini/config/agents/` (in this order; `<skill-dir>` is the directory of this `SKILL.md`). Read it in full and dispatch a generic subagent with the body (without frontmatter) as its role, followed by the request.
 3. **No subagents** - take on the role in the file yourself; with several agents, one at a time, in sequence.
 
 `model`, `color`, `tier` and `team` in the frontmatter are metadata: use `model`/`tier` only if the harness lets you choose the subagent's model.
