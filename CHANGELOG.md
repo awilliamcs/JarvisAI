@@ -87,6 +87,12 @@ several subscription tokens of one tool, the locks of a busy credential and the 
 - **Visible cost.** Each stage records `provider` and `credential_kind`; the end message in Slack lists the stages that
   ran on an API key ("Ran on an API key").
 
+- **Statistics: who queries the code graph.** `statistics.json` gains `leitura.graph_usage`: the `code_graph.py` queries
+  split `by_command` (the subcommand; Portuguese aliases folded into the official name, `?` when it cannot be read),
+  `by_agent` and `by_stage`, each row with `calls` and `tokens`. The same breakdown goes to `statistics.md` ("Code graph
+  by command") and to the feature row of the general summary. `NAV_VERSION` 3: the transcripts still on disk are read
+  again once; a cache without its transcript keeps its graph rows as `?`. The navigation totals do not change.
+
 ## [2.11] - 2026-12-29
 
 **Google Antigravity as an install target and a jarvis-sdlc tool.** The skills and the agents now install for Google
