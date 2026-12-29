@@ -1123,6 +1123,25 @@ class TestJarvisPathsWorktree(GitEnv):
                 self.assertEqual(jarvis_paths.detect_project(where), "api-pedidos")
                 self.assertEqual(os.path.normcase(jarvis_paths.repo_root(where)), os.path.normcase(os.path.realpath(self.repo)))
 
+    def test_a_windows_short_name_is_the_same_folder(self):
+        """A runner's temp folder may come as C:\\Users\\RUNNER~1\\...; git prints a worktree's main checkout by its long name."""
+        if os.name != "nt":
+            self.skipTest("short names exist only on Windows")
+        import ctypes
+        long_root = os.path.join(self.tmp.name, "a-long-folder-name-for-the-projects")
+        os.rename(self.projects, long_root)
+        buf = ctypes.create_unicode_buffer(1024)
+        ctypes.windll.kernel32.GetShortPathNameW(long_root, buf, 1024)
+        if not buf.value or buf.value.lower() == long_root.lower():
+            self.skipTest("this volume does not generate short names")
+        short_repo = os.path.join(buf.value, "Acme", "api-pedidos")
+        git(short_repo, "worktree", "repair", self.wt)
+        expected = os.path.normcase(os.path.realpath(short_repo))
+        for where in (short_repo, self.wt):
+            with self.subTest(where=where):
+                self.assertEqual(os.path.normcase(jarvis_paths.repo_root(where)), expected)
+                self.assertEqual(jarvis_paths.detect_group(where, projects_root=buf.value), ("Acme", True))
+
     def test_worktree_outside_the_projects_root_keeps_the_group(self):
         os.environ["JARVIS_PROJECTS_ROOT"] = self.projects
         self.assertEqual(jarvis_paths.detect_group(self.wt), ("Acme", True))

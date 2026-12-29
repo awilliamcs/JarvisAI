@@ -494,7 +494,9 @@ def _git_common_root(root):
     common = os.path.normpath(os.path.join(root, common))
     if os.path.basename(common).lower() != ".git":
         return None
-    return os.path.dirname(common)
+    # realpath: git prints a linked worktree's common dir by its long name, while `root` may come in as a Windows short
+    # name (C:\Users\RUNNER~1) - one folder must have one name, whichever checkout asks
+    return os.path.realpath(os.path.dirname(common))
 
 
 def repo_root(root="."):
@@ -526,7 +528,8 @@ def detect_group(root=".", projects_root=None):
     root = os.path.abspath(root)
     top = repo_root(root) or root
     try:
-        rel = os.path.relpath(os.path.normpath(top), os.path.abspath(os.path.expanduser(projects_root)))
+        # both by their real name: a Windows short name (RUNNER~1) on one side only would put the repository outside
+        rel = os.path.relpath(os.path.realpath(top), os.path.realpath(os.path.expanduser(projects_root)))
     except ValueError:  # Windows: different drives
         return "", False
     if rel == "." or rel.startswith(".."):
