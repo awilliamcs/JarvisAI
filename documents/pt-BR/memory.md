@@ -39,7 +39,7 @@ não transcrições: nada da sessão de uma ferramenta é enviado.
 
 Nada aqui é gate. Memória desligada, servidor fora do ar, resposta vazia ou erro: o comando imprime `result=OFF`,
 `result=UNAVAILABLE` ou `result=EMPTY`, sai com 0, e a etapa roda como sempre rodou. No jarvis-sdlc o desfecho vira um
-evento do card (`memory_query`, `memory_publish`).
+evento do card (`memory_query`, `memory_publish`, e `memory_up` quando um servidor local precisou ser iniciado).
 
 As etapas do jarvis-sdlc também rodam com `AI_MEMORY_CAPTURE_OWNER=automation` e `AI_MEMORY_AUTO_HANDOFF=off`: numa
 máquina com os hooks do ai-memory instalados, eles capturariam a etapa e entregariam o trabalho de um card à sessão de
@@ -52,6 +52,12 @@ Cada empresa tem o seu servidor, os seus dados e o seu token - a mesma regra de 
 - **Local** (`mode: local`): o `memory_server.py up` cria um contêiner Docker por empresa a partir da imagem fixada
   (`docker.io/akitaonrails/ai-memory:3.8.4` por padrão), com volume próprio (`jarvis-memory-<id>-data`), uma porta só no
   loopback (a primeira livre a partir de 49380, gravada de volta no arquivo) e um token bearer. Bom para um desenvolvedor.
+  Não é preciso rodar o `up` antes de uma feature: quando o servidor local não responde, o `memory_bridge.py` inicia o
+  contêiner antes da consulta ou da publicação - ou o cria, na primeira vez - uma vez por empresa de cada vez (um lock ao
+  lado do arquivo da empresa, para duas features em paralelo rodarem um só `docker run`). Ele só faz isso com o token já
+  conhecido (o do arquivo ou o da variável), então um token nunca é gerado e mostrado no meio de uma etapa; o Docker em
+  si precisa estar rodando (o Jarvis nunca abre o Docker Desktop). `local.auto_up: false` desliga isso. O contêiner é
+  criado com `--restart unless-stopped`, então o Docker o traz de volta sozinho quando inicia.
 - **Remoto** (`mode: remote`): um servidor que a empresa mantém (host próprio, VM, Kubernetes) numa URL. O caso comum do
   jarvis-sdlc, cujos runners começam vazios: a memória precisa morar num lugar que todos alcancem. O Jarvis só o confere.
 
@@ -79,6 +85,7 @@ arquivo da empresa (modelo: [setups/memory.example.json](../../setups/memory.exa
 | `token` | o token bearer; null = a variável `JARVIS_MEMORY_TOKEN_<EMPRESA>` |
 | `store_token` | local: o `up` grava neste arquivo o token que gerar; false = mostrado uma vez, guarde-o na variável |
 | `local.image` / `.port` / `.container` / `.volume` | servidor local; null = a imagem fixada, uma porta livre, `jarvis-memory-<id>`, `jarvis-memory-<id>-data` |
+| `local.auto_up` | local: o `memory_bridge.py` inicia (ou cria) o contêiner quando ele não responde; padrão true, false = só o `up` manual |
 | `query.stages` / `.limit` / `.timeout_s` | quais etapas de planejamento consultam (`constitution`, `specify`, `plan`), quantos resultados, quanto esperar |
 | `publish.enabled` / `.decisions` / `.lessons` / `.summary` | o que vai para o servidor no fim de uma feature |
 | `backup.keep` | backups locais mantidos (padrão 7) |
@@ -88,7 +95,7 @@ arquivo da empresa (modelo: [setups/memory.example.json](../../setups/memory.exa
 ## Comandos
 
 ```bash
-python scripts/memory_server.py up     --company acme   # local: cria/inicia o contêiner e espera o /healthz
+python scripts/memory_server.py up     --company acme   # local: cria/inicia o contêiner e espera o /healthz (a consulta e a publicação também o fazem)
 python scripts/memory_server.py status --company acme   # onde está e se responde (nunca o token)
 python scripts/memory_server.py down   --company acme [--remove]   # para (o volume guarda a memória)
 python scripts/memory_server.py backup --company acme   # local: snapshot na raiz de artefatos da empresa
@@ -125,7 +132,8 @@ ai-memory, com o servidor parado. Um servidor remoto tem o backup feito por quem
 Exercitado pela suíte de testes, com Docker e servidor simulados: o arquivo da empresa e a validação, os argumentos do
 contêiner (porta, volume, token pelo nome), o token gravado de volta ou mostrado uma vez, o backup e a rotação, a troca
 MCP (initialize, `tools/call`, respostas em JSON e em SSE), o arquivo da consulta, as três páginas publicadas, o
-jarvis-sdlc consultando só as etapas de planejamento e publicando no fim, e um servidor fora do ar nunca parando um card.
+jarvis-sdlc consultando só as etapas de planejamento e publicando no fim, um servidor fora do ar nunca parando um card,
+e um servidor local que não responde sendo iniciado (ou criado) uma vez, sob lock, antes da consulta ou da publicação.
 
 **Não exercitado contra um servidor ai-memory real nem contra o Docker real.** Os nomes e argumentos das ferramentas
 (`memory_query`: `query`, `limit`, `workspace`, `project`; `memory_write_page`: `path`, `body`, `tags`, `pinned`,

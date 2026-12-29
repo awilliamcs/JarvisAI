@@ -20,7 +20,8 @@ The company's file (model: setups/memory.example.json):
     "workspace": null,           # ai-memory workspace of the company's projects; null = the company id
     "token": null,               # bearer token; null = JARVIS_MEMORY_TOKEN_<COMPANY> (never mixed between companies)
     "store_token": false,        # local: `memory_server.py up` writes the token it generates here (else prints it once)
-    "local": { "image": "docker.io/akitaonrails/ai-memory:3.8.4", "port": null, "container": null, "volume": null },
+    "local": { "image": "docker.io/akitaonrails/ai-memory:3.8.4", "port": null, "container": null, "volume": null,
+               "auto_up": true },  # memory_bridge.py starts (or creates) the container when it does not answer
     "query": { "stages": ["constitution", "specify", "plan"], "limit": 5, "timeout_s": 10 },
     "publish": { "enabled": true, "decisions": true, "lessons": true, "summary": true },
     "backup": { "keep": 7 }
@@ -51,7 +52,7 @@ DEFAULTS = {
     "workspace": None,
     "token": None,
     "store_token": False,
-    "local": {"image": DEFAULT_IMAGE, "port": None, "container": None, "volume": None},
+    "local": {"image": DEFAULT_IMAGE, "port": None, "container": None, "volume": None, "auto_up": True},
     "query": {"stages": list(QUERY_STAGES), "limit": 5, "timeout_s": 10},
     "publish": {"enabled": True, "decisions": True, "lessons": True, "summary": True},
     "backup": {"keep": 7},
@@ -161,6 +162,8 @@ def validate(data):
         value = local.get(key)
         if value is not None and (not isinstance(value, str) or not NAME_RE.match(value)):
             errors.append(f"`local.{key}` must be a Docker name (letters, digits, _ . -)")
+    if local.get("auto_up") is not None and not isinstance(local.get("auto_up"), bool):
+        errors.append("`local.auto_up` must be true or false")
     image = local.get("image")
     if image and (":" not in str(image).rsplit("/", 1)[-1] or str(image).endswith(":latest")):
         warnings.append("`local.image` has no pinned version: pin one (e.g. ai-memory:3.8.4) - an upgrade migrates the data")

@@ -507,12 +507,14 @@ REPORTED_EVENTS = ("stage_start", "stage_end", "approved")   # what moves the ca
 class Orchestrator:
     def __init__(self, ctx, agent=run_agent, gate=run_gate, jira=jira_move, out=print, notify=None, branch=None, comment=None,
                  report=None, acceptance=acceptance_applies, memory_search=None, memory_write=None, cleanup=None,
-                 ci=ci_applies):
+                 memory_up=None, ci=ci_applies):
         if memory_search is None or memory_write is None:
             import memory_bridge
             memory_search = memory_search or memory_bridge.query
             memory_write = memory_write or memory_bridge.publish
+            memory_up = memory_up or memory_bridge.ensure_up
         self.memory_search, self.memory_write = memory_search, memory_write  # E2 / E3 (memory_bridge)
+        self.memory_up = memory_up or (lambda settings: ("SKIPPED", None))   # a local server that does not answer is started
         self.acceptance = acceptance                  # does the company have acceptance tests for this repository?
         self._applies = None
         self.ci = ci                                  # is the CI of the published commit read from the forge?
@@ -915,12 +917,31 @@ class Orchestrator:
 
     # -- one stage ---------------------------------------------------------- #
 
+    def _memory_ready(self, settings, stage):
+        """A local server that does not answer is started (memory_bridge.ensure_up). False when it could not be: the
+        query or the publish is skipped and recorded with the reason, the card goes on."""
+        try:
+            state, detail = self.memory_up(settings)
+        except Exception as e:  # noqa: BLE001
+            state, detail = "FAILED", str(e)
+        if state == "STARTED":
+            self._event(event="memory_up", stage=stage, detail=str(detail or "")[:200])
+        if state != "FAILED":
+            return True
+        if stage:
+            self._event(event="memory_query", stage=stage, hits=0, error=f"server not started: {detail}"[:200])
+        else:
+            self._event(event="memory_publish", pages=0, error=f"server not started: {detail}"[:200])
+        return False
+
     def _memory_query(self, stage):
         """E2: before a planning stage, what the company's memory knows about the card goes to a file the prompt cites.
         Never stops the card: memory off, server down or an empty answer only leave the prompt without it."""
         ctx = self.ctx
         settings = getattr(ctx, "memory", None)
         if not settings or stage not in (settings.get("query") or {}).get("stages", ()):
+            return
+        if not self._memory_ready(settings, stage):
             return
         try:
             text = " - ".join(x for x in (ctx.key, getattr(ctx, "summary", None)) if x)
@@ -936,6 +957,8 @@ class Orchestrator:
         ctx = self.ctx
         settings = getattr(ctx, "memory", None)
         if not settings or not (settings.get("publish") or {}).get("enabled", True):
+            return
+        if not self._memory_ready(settings, None):
             return
         try:
             import jarvis_paths as jp
