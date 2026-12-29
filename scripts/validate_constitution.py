@@ -28,6 +28,14 @@ Modes:
            the business rules and the glossary terms irrelevant to the feature (specify and resume
            phases; the other sections come out whole). Unavailable or in shadow mode =
            full digest, with an informative line. Never a gate.
+           With --area <path>[,<path>] (folders or files the feature touches, relative to the repository),
+           "Components and responsibilities" and "Folder structure and layers" of architecture.md keep only
+           the items that cite a path of that area (or cite no path at all); the omitted ones are listed by
+           name. No item of the section in the area = the section comes out whole. Deterministic, no JEV.
+           The guidelines.md rules whose origin is an instruction file that the tool of the session loads by
+           itself (CLAUDE.md in Claude Code, plus AGENTS.md when CLAUDE.md imports it; AGENTS.md in Codex)
+           are omitted and listed by name: the session already has that text. Security rules, Definition of
+           Done and the AI operating rules are never omitted. --all prints everything.
   (gate)   Validates all the documents (default).
 
 Source files (fontes_hash): SOURCE_GROUPS lists, relative to --root, the files of the
@@ -112,6 +120,8 @@ Usage:
   --stamp    Document(s) to stamp, separated by commas (guidelines.md, business.md,
              architecture.md); writes atualizado_em and fontes_hash (+ .sources.json) and exits with 0.
   --digest   Phase (specify|plan|tasks|execute|verifier|resume|tests): prints the cut and exits.
+  --area     With --digest: path(s) of the area of the feature; cuts the component and folder sections to it.
+  --all      With --digest: nothing is omitted (no --area cut, no rule left to the instruction file).
   --max-age  Maximum age in days of atualizado_em before requiring an update (default 45).
   --min-age  Grace period in days: changed sources only call for an update when the document is
              OLDER than that (default 4). 0 = any source change calls for an update.
@@ -436,8 +446,15 @@ def _digest_items(block):
     lines of a table (header and separator) never become items."""
     items = []
     table_rows = 0
+    in_fence = False
     for i, ln in enumerate(block):
         s = ln.strip()
+        if s.startswith("```"):   # a diagram or a folder tree is one piece: its lines never become items
+            in_fence = not in_fence
+            table_rows = 0
+            continue
+        if in_fence:
+            continue
         if not s or s.startswith("#"):
             table_rows = 0
             continue
@@ -470,11 +487,121 @@ def _filter_digest_section(block, section, kind, cfg, feature):
     return [ln for i, ln in enumerate(block) if i not in drop], labels
 
 
-def print_digest(paths, fase, feature=None, company=None, config=None, args=None):
+# Sections of architecture.md cut to the area of the feature (--digest ... --area <path>[,<path>]).
+DIGEST_AREA_SECTIONS = ("Componentes e responsabilidades", "Estrutura de pastas e camadas")
+AREA_PATH_RE = re.compile(r"`([^`\s]*/[^`\s]*)`")
+# Instruction files of the repository that a tool loads into every session by itself.
+INSTRUCTION_FILES = ("CLAUDE.md", "AGENTS.md")
+# Sections of guidelines.md that are always printed whole: what the Verifier and the reviewers check against the
+# digest (security, Definition of Done) and the rules of the flow itself never depend on another file being loaded.
+INSTRUCTION_KEEP_SECTIONS = ("Regras de segurança", "Definition of Done", "Regras de operação da IA")
+INSTRUCTION_IMPORT_RE = re.compile(r"(?m)(?:^|\s)@(?:\./)?AGENTS\.md\b")
+
+
+def _item_label(text):
+    """Short name of an item of the digest, for the list of what was omitted."""
+    return text.lstrip("-*| ").split("|")[0].strip()[:40] or "?"
+
+
+def _area_path(value):
+    """Path in the form that is compared: forward slashes, no ./, no :line, no glob tail, no trailing slash."""
+    v = str(value).strip().strip("`'\"").replace("\\", "/")
+    v = re.sub(r":\d+$", "", v)
+    while v.startswith("./"):
+        v = v[2:]
+    v = re.sub(r"(/\*+|/<[^>/]*>)+/?$", "", v)   # modules/* and modules/<ctx>/ are the folder itself
+    return v.strip("/").lower()
+
+
+def parse_areas(value):
+    """--area value -> list of normalized paths (empty = no cut)."""
+    return [a for a in (_area_path(v) for v in re.split(r"[,;]", value or "")) if a]
+
+
+def _in_area(path, areas):
+    """True when the path is one of the areas, is inside one of them or contains one of them."""
+    return any(path == a or path.startswith(a + "/") or a.startswith(path + "/") for a in areas)
+
+
+def _filter_area(block, areas):
+    """(kept lines, omitted: [label]) of a section cut to the area of the feature. An item that cites no path is
+    kept (a rule between layers, a note); when no item of the section is in the area, the section is kept whole -
+    a wrong --area must never empty the map."""
+    drop, labels, hit = set(), [], False
+    for i, s in _digest_items(block):
+        cited = [c for c in (_area_path(m) for m in AREA_PATH_RE.findall(s)) if c]
+        if not cited:
+            continue
+        if any(_in_area(c, areas) for c in cited):
+            hit = True
+        else:
+            drop.add(i)
+            labels.append(_item_label(s))
+    if not hit:
+        return block, []
+    return [ln for i, ln in enumerate(block) if i not in drop], labels
+
+
+def loaded_instruction_files(root, env=None):
+    """Instruction files of the repository that the tool of THIS session loads by itself, so their rules are
+    already in the context: CLAUDE.md in Claude Code (and AGENTS.md when CLAUDE.md imports it with @AGENTS.md);
+    AGENTS.md in Codex. Tool unknown, or file missing = nothing (the digest prints every rule)."""
+    env = os.environ if env is None else env
+    present = {n for n in INSTRUCTION_FILES if root and os.path.isfile(os.path.join(root, n))}
+    if env.get("CLAUDECODE") or env.get("CLAUDE_CODE_SESSION_ID"):
+        loaded = present & {"CLAUDE.md"}
+        if loaded and "AGENTS.md" in present:
+            try:
+                with open(os.path.join(root, "CLAUDE.md"), "r", encoding="utf-8", errors="replace") as f:
+                    if INSTRUCTION_IMPORT_RE.search(f.read()):
+                        loaded.add("AGENTS.md")
+            except OSError:
+                pass
+        return sorted(loaded)
+    if env.get("CODEX_THREAD_ID") or env.get("CODEX_HOME"):
+        return sorted(present & {"AGENTS.md"})
+    return []
+
+
+def _filter_loaded(block, loaded):
+    """(kept lines, omitted: [label]) of a guidelines.md section without the rules whose origin is an instruction
+    file the session already has. The item must name the file (the origin column, or the citation in the line)."""
+    cite = re.compile(r"(?<![\w./-])(?:" + "|".join(re.escape(n) for n in loaded) + r")(?![\w-])")
+    drop, labels = set(), []
+    for i, s in _digest_items(block):
+        if cite.search(s):
+            drop.add(i)
+            labels.append(_item_label(s))
+    return [ln for i, ln in enumerate(block) if i not in drop], labels
+
+
+def _cut_whole_document(raw, lines, areas):
+    """Whole document (plan phase) with the area sections cut. Returns (lines to print, {section label: [omitted]})."""
+    out, omitted, pos = [], {}, 0
+    bounds = sorted((b, c) for c in DIGEST_AREA_SECTIONS for b in [vj.section_bounds(lines, c)] if b)
+    for (start, end), _canonical in bounds:
+        kept, labels = _filter_area(raw[start:end], areas)
+        out += raw[pos:start] + kept
+        if labels:
+            note = f"({len(labels)} item(s) outside the area of the feature omitted - run without --area to see them all: {', '.join(labels)})"
+            while out and not out[-1].strip():
+                out.pop()
+            out += ["", note, ""]
+            omitted[raw[start - 1].lstrip("#").strip()] = labels
+        pos = end
+    return out + raw[pos:], omitted
+
+
+def print_digest(paths, fase, feature=None, company=None, config=None, args=None, areas=None, root=None, everything=False):
     """Prints the cut of the Constitution for the phase. Returns the exit code.
 
     feature: summary of the feature; with it, the filterable sections go through JEV (relevance per item).
+    areas: normalized paths of the area of the feature (parse_areas); cuts DIGEST_AREA_SECTIONS of architecture.md.
+    root: repository, to know which instruction files the session already loads (loaded_instruction_files).
+    everything: True = no cut by area and no rule left to the instruction file (--all).
     """
+    areas = [] if everything else (areas or [])
+    loaded = [] if everything else loaded_instruction_files(root)
     spec = DIGEST_SECTIONS[fase]
     missing = []
     cfg = None
@@ -499,7 +626,10 @@ def print_digest(paths, fase, feature=None, company=None, config=None, args=None
             raw = lines
         if sections is None:
             print(f"## {name} (whole document)\n")
-            print("\n".join(raw))
+            body = raw
+            if areas and name == "architecture.md":
+                body, _ = _cut_whole_document(raw, lines, areas)
+            print("\n".join(body))
             print()
             continue
         for canonical in sections:
@@ -510,6 +640,15 @@ def print_digest(paths, fase, feature=None, company=None, config=None, args=None
                 continue
             block = raw[b[0]:b[1]]
             note = None
+            notes = []
+            if areas and name == "architecture.md" and canonical in DIGEST_AREA_SECTIONS:
+                block, labels = _filter_area(block, areas)
+                if labels:
+                    notes.append(f"({len(labels)} item(s) outside the area of the feature omitted - run without --area to see them all: {', '.join(labels)})")
+            if loaded and name == "guidelines.md" and canonical not in INSTRUCTION_KEEP_SECTIONS:
+                block, labels = _filter_loaded(block, loaded)
+                if labels:
+                    notes.append(f"({len(labels)} rule(s) omitted: they come from {' / '.join(loaded)}, which this session already loads - follow that file; --all prints them here: {', '.join(labels)})")
             if cfg and canonical in DIGEST_FILTERABLE:
                 try:
                     kept, labels = _filter_digest_section(block, section, DIGEST_FILTERABLE[canonical], cfg, feature)
@@ -526,8 +665,8 @@ def print_digest(paths, fase, feature=None, company=None, config=None, args=None
                 block = kept
             print(f"## {name} › {section}\n")
             print("\n".join(block).strip())
-            if note:
-                print(f"\n{note}")
+            for extra in notes + ([note] if note else []):
+                print(f"\n{extra}")
             print()
     if cfg and jev_mod:
         jev_mod.record_calls(args, cfg, "filter-items", "shadow" if cfg["shadow"] else "act", answer=f"{omitted_total} omitidos")
@@ -1177,6 +1316,8 @@ def main(argv=None):
     p.add_argument("--plan", action="store_true", help="Only reports GENERATE / UPDATE / KEEP per document")
     p.add_argument("--digest", type=digest_phase, choices=sorted(DIGEST_SECTIONS), default=None, help="Prints the cut of the Constitution for the phase (context savings) and exits")
     p.add_argument("--for", dest="for_feature", default=None, metavar="SUMMARY", help="With --digest: summary of the feature; JEV omits irrelevant BR rules and glossary terms")
+    p.add_argument("--area", default=None, metavar="PATH[,PATH]", help="With --digest: folders or files the feature touches; the component and folder sections of architecture.md keep only the items of that area")
+    p.add_argument("--all", dest="everything", action="store_true", help="With --digest: nothing is omitted (no --area cut, no rule left to the instruction file the session loads)")
     p.add_argument("--config", default=None, help=argparse.SUPPRESS)
     p.add_argument("--stamp", default=None, metavar="DOC[,DOC]", help="Writes atualizado_em (today) and fontes_hash (current) to the header of the given documents (e.g. guidelines.md,business.md) and exits")
     p.add_argument("--jira", default=None, help="Key of the Jira card (e.g. NN-1234)")
@@ -1203,7 +1344,8 @@ def main(argv=None):
     paths = jp.from_args(args, "validate_constitution")
 
     if args.digest:
-        return print_digest(paths, args.digest, args.for_feature, getattr(args, "company", None), args.config, args)
+        return print_digest(paths, args.digest, args.for_feature, getattr(args, "company", None), args.config, args,
+                            areas=parse_areas(args.area), root=args.root, everything=args.everything)
 
     if args.min_age < 0:
         print("validate_constitution: --min-age cannot be negative", file=sys.stderr)

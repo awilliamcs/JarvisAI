@@ -20,10 +20,10 @@ You answer one question: **was everything that was requested delivered?** The Ex
 
 - The `ID_Task`, the path of `<artefatos>` and the language of the artifacts.
 - **The user request**, as the user wrote it. In a resumed session, with the request not in sight, the orchestrator sends the Problem Statement of the spec and the card instead.
-- `Constitution/jira/<chave>.md` when the feature came from a card (description, criteria, comments, gaps).
+- The card, when the feature came from one: read its brief - `python3 <jarvis-root>/scripts/validate_jira.py <CHAVE> --brief --company <id> --root <repositório>` (summary, all the acceptance criteria, prompt information, gaps) - and open the description with `--section "Card description"` when an item of the table depends on a rule, an example or a number of the card. Do not `Read` the whole file.
 - The paths of `spec.md` (Problem Statement, stories, acceptance criteria, Out of Scope, Requirement Traceability), `clarify.md`, `context.md` and `tasks.md` (including the `**Spec deviation**` entries), and `state.md` › Decisions.
 - The summary of the Verifier's `validation.md` (verdict and diff range).
-- The output of `validate_constitution.py --digest resume` (business rules BR-NNN, glossary, Definition of Done).
+- The command `validate_constitution.py --digest resume`, which you run once, at the start (business rules BR-NNN, glossary, Definition of Done).
 - The commit range of the feature (`<primeiro>^..HEAD`) and the base branch.
 - In rounds 2 to 5: the table of the previous round. Use it to prioritize, but re-derive everything.
 

@@ -5,7 +5,7 @@ Operational checklist of the `phase-batch-worker`: the complete per-task cycle, 
 ## Before the first task of the batch
 
 1. Confirm the branch (`git branch --show-current`) against the one given in the payload. Different = stop and report.
-2. Read the Constitution digest you received (`--digest execute`: code standards, errors and logs, tests, security, Definition of Done, AI rules, allowed and forbidden dependencies). Its rules beat general preferences. Dependency outside the list = stop and report.
+2. Run the Constitution digest command of the payload **once**, before the first task, and do not run it again in this batch (`--digest execute`: code standards, errors and logs, tests, security, Definition of Done, AI rules, allowed and forbidden dependencies). Its rules beat general preferences. Dependency outside the list = stop and report.
 3. Read [coding-principles.md](coding-principles.md) and, for each task with `Agent` (`Agente` in a Portuguese `tasks.md`) in `Tools`, that agent's conventions section that came in the payload.
 
 **Code: locate before reading.** The payload carries the code graph slice for the batch's tasks (outline of the `Where` files, who uses them, neighboring tests). For whatever is missing: `python3 <jarvis-root>/scripts/code_graph.py outline <arquivo>`, `symbol <Nome>` (body only), `usages <Nome>`, always with `--root <repositório> --company <id>`. No `cat` of the whole file and no blind `sed -n`. The graph locates; before editing an excerpt, read it from the real file, and a `by name`, `stale` or empty answer is confirmed in the code.

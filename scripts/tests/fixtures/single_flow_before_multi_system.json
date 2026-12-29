@@ -217,7 +217,27 @@
     "calls": 0,
     "tokens": 0
    },
-   "top_files": []
+   "top_files": [],
+   "config_read": {
+    "calls": 0,
+    "tokens": 0
+   },
+   "digest": {
+    "calls": 0,
+    "tokens": 0
+   },
+   "constitution": {
+    "digest_repeats": {
+     "calls": 0,
+     "tokens": 0
+    },
+    "sources_after_digest": {
+     "calls": 0,
+     "tokens": 0
+    },
+    "by_stage": [],
+    "by_agent": []
+   }
   },
   "live": {
    "sid": "11111111-2222-3333-4444-555555555555",
@@ -1166,7 +1186,27 @@
     "calls": 0,
     "tokens": 0
    },
-   "top_files": []
+   "top_files": [],
+   "config_read": {
+    "calls": 0,
+    "tokens": 0
+   },
+   "digest": {
+    "calls": 0,
+    "tokens": 0
+   },
+   "constitution": {
+    "digest_repeats": {
+     "calls": 0,
+     "tokens": 0
+    },
+    "sources_after_digest": {
+     "calls": 0,
+     "tokens": 0
+    },
+    "by_stage": [],
+    "by_agent": []
+   }
   },
   "live": {
    "since": "2026-09-21T12:11:40",

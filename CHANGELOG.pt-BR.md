@@ -6,6 +6,42 @@ Versões do Jarvis IA. A fonte única da versão é o arquivo [`VERSION`](VERSIO
 `python setups/bump_version.py <nova>` (grava `VERSION`, `.claude-plugin/plugin.json`, as SKILL.md e os READMEs e abre a
 seção aqui e no [CHANGELOG.md](CHANGELOG.md)) e reinstale com `python setups/setup.py --non-interactive`. `/jarvis version` mostra a versão instalada.
 
+## [2.5] - 2026-12-28
+
+**A Constitution foi medida, e o que ela põe no contexto ficou menor.** Em 83 execuções reais a etapa é 2,6% do
+custo e 1,3% do tempo ativo, e o conteúdo é usado (55 de 68 specs citam regras `BR-NNN`; 77 de 94 `tasks.md` citam as
+guidelines). O que não apareceu foi a economia prometida: os arquivos-fonte da Constitution continuaram sendo relidos
+depois do digest, a um custo parecido com o do próprio digest. Esta versão corta o item mais pesado, recorta o digest
+pela feature e passa a contar as releituras.
+
+- **Card do Jira em duas camadas:** `validate_jira.py <CHAVE> --brief` imprime o que vai para o contexto - metadados
+  em uma linha, Resumo e Critérios de aceite inteiros, Informações do prompt e Lacunas e dúvidas até `--max-chars`
+  (padrão 8000), e o índice das seções que ficam no arquivo - e `--section "<nome>"` imprime uma seção inteira. O
+  Specify carrega o resumo e a descrição; o Plan abre só o "Enriquecimento pelo código"; o `business-validator` e os
+  redatores da Entrega carregam o resumo. Nos 51 cards reais o resumo é 72% menor que o arquivo (mediana de 16,3 KB
+  para 5,7 KB). O arquivo guarda tudo; nenhum dos dois comandos é gate.
+- **Digest recortado pela área da feature:** `--digest specify|plan --area <pasta>[,<pasta>]` mantém, em
+  "Componentes e responsabilidades" e "Estrutura de pastas e camadas", só os itens que citam um caminho dessa área ou
+  nenhum caminho; os omitidos são listados pelo nome, diagramas e árvores de pastas ficam inteiros, e uma área que
+  não casa com nada deixa a seção inteira. Determinístico, sem JEV. Medido num projeto real: 9% do digest de
+  specify - as regras de negócio e o glossário, que são a maior parte, já eram recortados pelo `--for`.
+- **Regras que a ferramenta já carrega ficam no arquivo delas:** uma regra do `guidelines.md` cuja origem cita o
+  `CLAUDE.md` (Claude Code; o `AGENTS.md` também quando o `CLAUDE.md` o importa, ou no Codex) sai do digest e é
+  listada pelo nome. Nunca nas regras de segurança, na Definition of Done e nas regras de operação da IA. Documentos
+  novos citam essa regra em uma linha em vez de copiá-la. Nos documentos que existem hoje o corte é menor que 1%: a
+  maioria das linhas cita o `AGENTS.md`, que o Claude Code não carrega sozinho.
+- **`--all`** imprime o digest sem omitir nada.
+- **Reuso da Constitution no painel:** o card Leitura de código (e o `statistics.md`) mostra as chamadas do digest,
+  os digests de uma fase que o mesmo agente já tinha carregado e as fontes da Constitution relidas depois do digest
+  (manifestos, CI, configuração de lint e de teste, README, arquivos de instruções), por agente e por etapa. Um
+  subagente conta a partir do próprio digest. Os transcripts são relidos uma vez para preencher; execução com o
+  transcript apagado não mostra nada.
+- **O digest vai para o subagente como comando, não como texto:** as referências diziam "colado no payload"; nos
+  despachos medidos nunca foi - o subagente rodou o comando. O texto agora diz isso, e que ele roda uma vez por
+  subagente (os workers de lote rodavam 1,6 vez por lote).
+- Ainda não medido: se esses cortes mudam o custo de uma feature. Não há execução sem a Constitution para comparar; o
+  contador novo é o que vai dizer.
+
 ## [2.4] - 2026-12-18
 
 **O gate enxerga o teste que parou de rodar, não só a contagem menor.** A regra de contagem comparava o total de

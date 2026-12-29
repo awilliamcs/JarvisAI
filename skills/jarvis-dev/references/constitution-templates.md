@@ -51,6 +51,7 @@ sources_hash: [written by validate_constitution.py --stamp]
 | Formatting | [e.g.: Prettier, 2 spaces, 120 columns] | [e.g.: .prettierrc] |
 | Linters | [e.g.: ESLint strict; zero warnings in CI] | [e.g.: package.json scripts.lint] |
 | Language | [e.g.: code and identifiers in English; user-facing messages in the product's language] | [user decision] |
+| [e.g.: Design system] | [e.g.: only the components of the design system - one line; the detail stays in the instruction file] | [e.g.: CLAUDE.md › Design system] |
 
 ## Error handling and logs
 
