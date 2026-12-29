@@ -107,6 +107,8 @@ Exit codes: `0` ok, `1` API error (the message carries the HTTP status and the r
 
 **Long texts** (description, comment): write them to a temporary file and pass `-BodyFile` / `-DescriptionFile`, instead of building the string on the command line.
 
+**Attachments and one comment kept up to date:** `jira.ps1` does not send files. `python3 <jarvis-root>/scripts/jira_client.py --company <id> attach <KEY> --file <path> [--name <file name>]` attaches a file (a name the card already has is not sent again) and `... comment <KEY> --file <path> --marker <token>` rewrites the comment that carries the token instead of adding another one. Same credentials, same rule: only the ones of the company given. The acceptance tests of `jarvis-dev` and `jarvis-sdlc` publish through them (`scripts/publish_acceptance.py`).
+
 ## Without PowerShell: `curl`
 
 Load the company's variables into the shell session (the command prints the token: use it only inside the `eval`, never display the output) and call the API:

@@ -9,6 +9,7 @@
                                                            ├── acceptance-tester           (fresh subagent: runs the scenarios, saves the evidence)
                                                            ├── run_acceptance.py report    (results.json checked + report.html)
                                                            ├── run_acceptance.py down      (always, whatever happened)
+                                                           ├── publish_acceptance.py       (comment + report on the Jira card - asked first)
                                                            └── a scenario failed → fix (Validation mechanism) → again, max. 3 rounds
 ```
 
@@ -95,14 +96,32 @@ python3 <jarvis-root>/scripts/validate_acceptance.py <ID_Task> --company <id> --
 
 The decision holds for the current HEAD only. It goes into the Validation summary and into the text of the PR (`Acceptance tests: not run - <reason>`). Never record it without the user's answer, in any advance mode.
 
-### 6. Gate and summary
+### 6. Publish the result to the Jira card (asked first)
+
+Only when the feature came from a Jira card, and after the last round (`PASS`, or the round the user decided to publish without fixing). Show the draft:
+
+```bash
+python3 <jarvis-root>/scripts/publish_acceptance.py <ID_Task> --company <id> --root <repositório> --dry-run
+```
+
+It prints the comment and the name of the attachment and calls nothing. `result=SKIP` (the company's tests file turns the publication off, or the feature has no card) = nothing to ask. Otherwise **ask, in every advance mode** - writing to the card is seen by the whole team: publish to `<KEY>` (recommended) · do not publish. <!-- stop:acceptance-publish --> With the yes, the same command without `--dry-run`:
+
+| `result` (exit) | What to do |
+| ---------------- | ----------- |
+| `PUBLISHED` (0) | Note the card and the attachment for the summary. A later round rewrites the same comment and attaches the new report |
+| `NO_CREDENTIALS` (2) | The company has no API credentials (only the MCP). Publish the text of `--dry-run` as a comment through the Atlassian MCP, after the check of `<jarvis-root>/documents/atlassian-access.md`, and tell the user the path of `report.html` to attach by hand: the MCP does not send attachments |
+| `FAILED` (3) | Jira refused or did not answer: show the line and ask - try again · proceed without publishing. Never another site, never the credentials of another company |
+
+What goes to the card is decided by the tests file, not here: with personal data in the environment (`personal_data.env_has_real` not answered or true, and `tracker_allows` not true) the report is **not** attached and the comment carries only the id, the title and the status of each scenario. The publication is not a gate: the push does not depend on it.
+
+### 7. Gate and summary
 
 `push_feature.py` chains `validate_acceptance.py` after the Validation gate: it is green with the last report at `PASS` **on the current HEAD**, with nothing of the run still up, or when the stage does not apply. `result=BLOCKED motivo=acceptance` = one of the steps above is still open; never use `--no-chain` to get past it.
 
 Add one line to the Validation summary ([final-validation.md](final-validation.md) › step 8):
 
 ```markdown
-- Acceptance tests: [N] passed · [N] manual · round [N] · `<run_dir>/report.html` | not applicable - [reason] | not run - [reason], user decision
+- Acceptance tests: [N] passed · [N] manual · round [N] · `<run_dir>/report.html` · card `<KEY>`: published | not published - [reason] | not applicable - [reason] | not run - [reason], user decision
 ```
 
 ---

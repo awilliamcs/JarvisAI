@@ -107,6 +107,8 @@ Códigos de saída: `0` ok, `1` erro da API (a mensagem traz o status HTTP e o m
 
 **Textos longos** (descrição, comentário): grave num arquivo temporário e passe `-BodyFile` / `-DescriptionFile`, em vez de montar a string na linha de comando.
 
+**Anexos e um comentário mantido atualizado:** o `jira.ps1` não envia arquivos. `python3 <jarvis-root>/scripts/jira_client.py --company <id> attach <CHAVE> --file <caminho> [--name <nome do arquivo>]` anexa um arquivo (um nome que o card já tem não é enviado de novo) e `... comment <CHAVE> --file <caminho> --marker <token>` reescreve o comentário que carrega o token em vez de criar outro. Mesmas credenciais, mesma regra: só as da empresa informada. Os testes de aceitação do `jarvis-dev` e do `jarvis-sdlc` publicam por eles (`scripts/publish_acceptance.py`).
+
 ## Sem PowerShell: `curl`
 
 Carregue as variáveis da empresa na sessão do shell (o comando imprime o token: use-o só dentro do `eval`, nunca exiba a saída) e chame a API:

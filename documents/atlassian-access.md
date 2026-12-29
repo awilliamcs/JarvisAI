@@ -59,6 +59,7 @@ All three "yes": the channel of this run is the **MCP**, restricted to the match
 | Site | Checked against the company's on every run | The company's `base_url` |
 | Jira | The MCP's tools | `setups/jira/jira.ps1 -Company <id>` |
 | Confluence pages | The MCP's tools, following `publish_docs.py confluence-plan` | `publish_docs.py confluence` |
+| Jira attachments (the report of the acceptance tests) | Not available: the MCP does not send attachments | `jira_client.py attach` (through `publish_acceptance.py`) |
 | Confluence attachments (PNG diagrams) | The MCP's upload tool, when it has one | `publish_docs.py attach` |
 
 A company with no token works with the MCP alone; a company with a token and no MCP works as before. Having both is the most robust setup: the MCP is used, and the API covers what the MCP cannot do (the attachments, when the MCP has no upload) and the runs without an MCP.
