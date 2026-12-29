@@ -31,6 +31,10 @@ Two segments, separated by the approval of a person:
   review (unattended, after the pull request)   review-N -> fix-N -> push-N, up to `sdlc.review.max_rounds`
       an independent session reviews the whole change; findings of a blocking level (`sdlc.review.blocking`) go back
       to a fix and are reviewed again. When the last round still has one, a person decides. The flow never merges.
+      With `sdlc.review.independent_tool` the review runs on a tool that wrote no code of the card.
+
+  worktrees (optional, `sdlc.worktree.enabled`)   the run segment and the review work in the card's own worktree,
+      outside the repository, so several cards run on one machine; `close` removes it when nothing is uncommitted.
 
 Commands:
   sdlc_run.py plan    <KEY> --company <id> [--root <repo>]      runs the plan segment
@@ -98,6 +102,9 @@ STAGE_NAMES = tuple(s[0] for s in STAGES)
 # features the orchestrator would use natively when the tool has them (agent_driver.CAPABILITIES)
 WANTED = {"execute": ("structured_output", "subagents", "usage"), "validation": ("structured_output", "subagents", "usage")}
 DEFAULT_REVIEW_ROUNDS = 3
+# stages that write the card's code: with sdlc.review.independent_tool their tools never review it
+AUTHOR_STAGES = ("execute", "validation", "tests")
+AUTHOR_ROUNDS = re.compile(r"^(fix-|tests-r)\d+$")
 DEFAULT_BLOCKING = ("High",)
 DEFAULT_WANTED = ("structured_output", "usage")
 # stages whose result is checked against the company's guardrails (the ones that produce an artifact or code)
@@ -121,6 +128,7 @@ class Context:
         self.company = company
         self.tracker = tracker  # where the card lives: jira | github (companies[].tracker)
         self.root = os.path.abspath(root)
+        self.repo_root = self.root  # the repository as given; `root` becomes the card's worktree when the company has them
         self.sdlc_dir = sdlc_dir
         self.artifacts_dir = artifacts_dir  # project folder of the artifacts: outside the repository, the stages write to it
         self.cfg = cfg or {}
@@ -138,13 +146,18 @@ class Context:
         self.attempt = 1
         self.memory = None     # settings of the company's ai-memory server (memory_bridge.settings_for); None = off
         self.memory_files = {}  # stage -> file with what the memory returned for it (retrieved, untrusted)
+        self.tool_override = {}  # role -> tool the orchestrator chose for it (the independent reviewer); wins over --tool
+        self.exclude_tools = {}  # role -> tools that must not run it, not even as the pool's fallback (the authors)
         try:
             self.attempts = max(1, int(self.block.get("attempts") or DEFAULT_ATTEMPTS))
         except (TypeError, ValueError):
             self.attempts = DEFAULT_ATTEMPTS
 
     def tool_for(self, role):
-        """Tool of one stage: --tool when given, else agents.roles.<role>, else the default tool."""
+        """Tool of one stage: the orchestrator's choice for it (an independent reviewer), else --tool when given, else
+        agents.roles.<role>, else the default tool."""
+        if getattr(self, "tool_override", None) and self.tool_override.get(role):
+            return self.tool_override[role]
         return self.tool if self.tool_forced else agent_driver.tool_for(self.cfg, role, self.tool)
 
     @property
@@ -259,7 +272,8 @@ def run_agent(prompt, stage, ctx):
     tool = ctx.tool_for(stage) if hasattr(ctx, "tool_for") else ctx.tool
     if ctx.pool is None:
         return agent_driver.run(tool, prompt, **kwargs)
-    return agent_pool.run_with_pool(ctx.pool, prompt, first=tool, **kwargs)
+    exclude = (getattr(ctx, "exclude_tools", None) or {}).get(stage) or ()
+    return agent_pool.run_with_pool(ctx.pool, prompt, first=tool, exclude=exclude, **kwargs)
 
 
 # --------------------------------------------------------------------------- #
@@ -456,7 +470,7 @@ REPORTED_EVENTS = ("stage_start", "stage_end", "approved")   # what moves the ca
 
 class Orchestrator:
     def __init__(self, ctx, agent=run_agent, gate=run_gate, jira=jira_move, out=print, notify=None, branch=None, comment=None,
-                 report=None, acceptance=acceptance_applies, memory_search=None, memory_write=None):
+                 report=None, acceptance=acceptance_applies, memory_search=None, memory_write=None, cleanup=None):
         if memory_search is None or memory_write is None:
             import memory_bridge
             memory_search = memory_search or memory_bridge.query
@@ -469,7 +483,9 @@ class Orchestrator:
         self.comment = comment or (lambda text: None)  # comments on the card's pull request; never raises
         self.last_data = None
         self.notify = notify or (lambda text: None)   # sends one message to the card's thread; never raises
-        self.branch = branch or (lambda: None)        # puts the repository on the card's branch; raises on failure
+        # puts the repository on the card's branch (or the card in its worktree, returning its folder); raises on failure
+        self.branch = branch or (lambda: None)
+        self.cleanup = cleanup or (lambda: None)      # after `close`: removes the card's worktree; returns its outcome
 
     def _session(self, segment, fn):
         """One execution of a segment: the start message, the work, the end message - whatever the outcome."""
@@ -901,13 +917,25 @@ class Orchestrator:
     def plan(self, start=None):
         return self._session("plan", lambda: self.run_segment("plan", start))
 
-    def _develop(self, start=None):
+    def _enter_branch(self, command):
+        """The card's branch, before any stage that writes code: None to go on, or the exit code of the failure.
+        With worktrees, every stage from here runs in the card's own folder."""
         try:
-            self.branch()
+            path = self.branch()
         except Exception as e:
             result = self._load()
-            result["command"] = "run"
+            result["command"] = command
             return self._finish(result, sr.FAILED, stage=None, stop="branch", error=str(e))
+        if isinstance(path, str) and path:
+            if os.path.normcase(os.path.abspath(path)) != os.path.normcase(self.ctx.root):
+                self._event(event="worktree", path=path)
+            self.ctx.root = os.path.abspath(path)
+        return None
+
+    def _develop(self, start=None):
+        code = self._enter_branch("run")
+        if code is not None:
+            return code
         self.jira(self.ctx, "in_progress")
         return self.run_segment("run", start)
 
@@ -960,6 +988,29 @@ class Orchestrator:
         levels = [str(v).strip().capitalize() for v in levels] if isinstance(levels, list) and levels else list(DEFAULT_BLOCKING)
         return rounds, [v for v in levels if v in sr.FINDING_LEVELS] or list(DEFAULT_BLOCKING)
 
+    def _independent_review(self):
+        block = self.ctx.block.get("review") if isinstance(self.ctx.block.get("review"), dict) else {}
+        return block.get("independent_tool") is True
+
+    def _reviewer_tool(self, result):
+        """(tool, authors): the review's tool when it must not be one that wrote the card's code. The one asked for the
+        review (agents.roles.review, --tool, the default) when it wrote nothing; else the next of agents.order that has
+        a driver. tool None: every tool at hand wrote code."""
+        ctx = self.ctx
+        authors = sorted({s.get("tool") for s in result.get("stages", [])
+                          if s.get("tool") and (s.get("name") in AUTHOR_STAGES or AUTHOR_ROUNDS.match(str(s.get("name"))))})
+        saved = ctx.tool_override.pop("review", None)
+        wanted = ctx.tool_for("review")
+        if saved:
+            ctx.tool_override["review"] = saved
+        for tool in agent_pool.tool_order(ctx.cfg, wanted):
+            driver = agent_driver.DRIVERS.get(tool)
+            if not driver or tool in authors:
+                continue
+            if driver.get("command") or agent_driver.tool_config(ctx.cfg, tool).get("command"):
+                return tool, authors
+        return None, authors
+
     def review(self):
         result = sr.load(self.ctx.sdlc_dir)
         pending = [n for n, seg, _, _ in STAGES if seg == "run" and not (result and sr.stage_done(result, n))]
@@ -975,12 +1026,24 @@ class Orchestrator:
         result["command"] = "review"
         rounds = result.setdefault("review", {"rounds": []})["rounds"]
         max_rounds, levels = self._review_settings()
+        # the review and its fixes happen on the card's branch, whatever branch the runner checked out
+        code = self._enter_branch("review")
+        if code is not None:
+            return code
         # each answer of a person to "the rounds are over" buys one more round
         max_rounds += sum(1 for a in sr.read_jsonl(ctx.sdlc_dir, sr.ANSWERS_FILE) if a.get("stop") == "review-rounds")
         while True:
             n = sum(1 for r in rounds if r.get("closed")) + 1
             if len(rounds) < n:
                 previous = rounds[-1] if rounds else None
+                if self._independent_review():
+                    tool, authors = self._reviewer_tool(result)
+                    if tool is None:
+                        return self._finish(result, sr.FAILED, stage=f"review-{n}", stop="review-tool", error=(
+                            f"sdlc.review.independent_tool: every tool at hand wrote code of this card ({', '.join(authors)}): "
+                            f"add another tool to agents.order (with its driver and credential) or turn the option off"))
+                    ctx.tool_override["review"], ctx.exclude_tools["review"] = tool, authors
+                    self._event(event="review_tool", stage=f"review-{n}", tool=tool, authors=authors)
                 code = self.run_stage(f"review-{n}", True, False, result, kind="review", context=_review_context(n, previous))
                 if code is not None:
                     return code
@@ -1026,6 +1089,12 @@ class Orchestrator:
         result["closed_at"] = sr.now()
         sr.save(ctx.sdlc_dir, result)
         self._event(event="closed")
+        try:  # the card's worktree goes away with it when nothing is left uncommitted; never a reason to fail the close
+            tree = self.cleanup()
+        except Exception as e:  # noqa: BLE001
+            tree = f"FAILED: {e}"[:300]
+        if tree and tree != "NONE":
+            self._event(event="worktree_removed" if tree == "REMOVED" else "worktree_kept", outcome=tree)
         self.notify(slack_notify.closed_text(ctx.key, ctx.language, result.get("pr_url")))
         self.out(f"result=CLOSED key={ctx.key}")
         return 0
@@ -1268,6 +1337,25 @@ def record_thread(ctx, env=None):
     return True
 
 
+def make_branch(ctx):
+    """The card's branch: in a worktree of its own (sdlc.worktree.enabled, returns its folder) or the repository itself
+    put on it (returns None)."""
+    def branch():
+        if open_pr.worktree_on(ctx.block):
+            _, path, _ = open_pr.ensure_worktree(ctx.repo_root, ctx.block, ctx.key)
+            return path
+        open_pr.ensure_branch(ctx.repo_root, ctx.block, ctx.key)
+        return None
+    return branch
+
+
+def make_cleanup(ctx):
+    """After `close`: the card's worktree is removed when it has nothing uncommitted. NONE without worktrees."""
+    def cleanup():
+        return open_pr.remove_worktree(ctx.repo_root, ctx.block, ctx.key) if open_pr.worktree_on(ctx.block) else "NONE"
+    return cleanup
+
+
 def make_comment(ctx):
     """Comments on the card's pull request: never raises; a refused comment is recorded as an event."""
     def comment(text):
@@ -1387,7 +1475,7 @@ def main(argv=None):
                 raise UsageError(f"Slack is not configured for the company '{ctx.company}' (missing {lack}): every execution "
                                  f"of a card sends its start and end message. Use --offline only for a local test")
         report = make_report(ctx)
-        orch = Orchestrator(ctx, notify=make_notify(ctx), branch=lambda: open_pr.ensure_branch(ctx.root, ctx.block, ctx.key),
+        orch = Orchestrator(ctx, notify=make_notify(ctx), branch=make_branch(ctx), cleanup=make_cleanup(ctx),
                             comment=make_comment(ctx), report=report)
         try:
             with CardLock(ctx.sdlc_dir):

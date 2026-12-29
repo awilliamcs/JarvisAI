@@ -171,14 +171,18 @@ Complete o bloco `sdlc`:
   "attempts": 3,
   "artifacts_repo": "https://github.com/acme-org/acme-jarvis-artifacts.git",
   "branch": "feature/{key}",
+  "worktree": { "enabled": null, "dir": null },
   "pr": { "enabled": true, "base": "main", "draft": false, "token": null },
   "slack": { "channel": "C0123456789", "token": null, "webhook": null },
-  "review": { "max_rounds": 3, "blocking": ["High"] },
+  "review": { "max_rounds": 3, "blocking": ["High"], "independent_tool": null },
   "jira_status": { "approved": "Aprovado", "in_progress": "Em andamento", "in_review": "Em revisão", "blocked": "Bloqueado", "done": "Concluído" }
 }
 ```
 
 `approvers` guarda os nomes exatamente como serão escritos na aprovação. Lista vazia não aprova ninguém.
+`worktree.enabled: true` roda cada card numa worktree própria, para vários cards na mesma máquina (runner self-hosted
+ou a sua), e `review.independent_tool: true` tira a revisão das ferramentas que escreveram o código - os dois explicados
+em [sdlc.md](sdlc.md#ferramentas-de-llm).
 
 Depois, dentro de um clone do repositório de código, com a ferramenta de LLM instalada e logada na sua máquina:
 

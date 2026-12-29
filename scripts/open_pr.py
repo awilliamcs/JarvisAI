@@ -8,6 +8,9 @@ open_pr.py - the branch and the pull request of one card in jarvis-sdlc.
   open <KEY>     after the Delivery: opens the pull request of the card's branch with the text of `pull-request.md`
                  (first heading = title, the rest = description). A pull request already open for the branch is
                  updated instead of duplicated.
+  worktree <KEY> with `sdlc.worktree.enabled`: the card's branch in a worktree of its own, outside the repository
+                 (`<dir>/<KEY>`), so several cards run on one machine and the main checkout is never switched.
+  worktree-remove <KEY>  after the card is closed: removes its worktree when nothing is uncommitted (the branch stays).
 
 It never merges, never approves and never pushes: the review of the pull request is a person's.
 
@@ -16,6 +19,8 @@ Configuration (`companies[].sdlc`):
   pr.enabled  null/true = opens the pull request; false = skips this step (`result=DISABLED`)
   pr.base     target branch (null = the remote's default branch)
   pr.draft    true = opens as a draft (null = false)
+  worktree.enabled  true = one worktree per card (null = the repository itself is put on the card's branch)
+  worktree.dir      folder of the worktrees; relative = from the parent of the repository (null = <repository>-worktrees)
   pr.token    token of the forge; without it, the variable JARVIS_GITHUB_TOKEN_<ID> of the company and then the
               GITHUB_TOKEN / GH_TOKEN the runner gives to the repository being built
 
@@ -24,8 +29,9 @@ Forge: GitHub (github.com and GitHub Enterprise), through the REST API. Another 
 Usage:
   python3 <jarvis-root>/scripts/open_pr.py branch <KEY> --company <id> --root <repository>
   python3 <jarvis-root>/scripts/open_pr.py open   <KEY> --company <id> --root <repository>
+  python3 <jarvis-root>/scripts/open_pr.py worktree <KEY> --company <id> --root <repository>
 
-Exit code: 0 ok (`result=CREATED|EXISTING|OPENED|UPDATED|DISABLED`) · 3 cannot proceed (`DIRTY`, `NO_TOKEN`,
+Exit code: 0 ok (`result=CREATED|EXISTING|MAIN|OPENED|UPDATED|DISABLED|REMOVED|KEPT|NONE`) · 3 cannot proceed (`DIRTY`, `NO_TOKEN`,
 `UNSUPPORTED`, `NO_TEXT`, `NOT_PUSHED`, `FAILED`) · 2 configuration.
 """
 
@@ -87,6 +93,124 @@ def ensure_branch(root, block, key):
     if rc != 0:
         raise PrError("FAILED", f"could not switch to '{name}': {err}")
     return "EXISTING", name
+
+
+# --------------------------------------------------------------------------- #
+# One worktree per card (sdlc.worktree.enabled): cards in parallel on one machine
+# --------------------------------------------------------------------------- #
+
+def worktree_settings(block):
+    """{"enabled": bool, "dir": str | None} of `companies[].sdlc.worktree` (true alone also turns it on)."""
+    raw = block.get("worktree")
+    if raw is True:
+        return {"enabled": True, "dir": None}
+    raw = raw if isinstance(raw, dict) else {}
+    folder = str(raw.get("dir") or "").strip() or None
+    return {"enabled": raw.get("enabled") is True, "dir": folder}
+
+
+def worktree_on(block):
+    return worktree_settings(block)["enabled"]
+
+
+def _main_checkout(root):
+    import jarvis_paths as jp
+    return jp.repo_root(root) or os.path.abspath(root)
+
+
+def _same(a, b):
+    return os.path.normcase(os.path.normpath(os.path.abspath(a))) == os.path.normcase(os.path.normpath(os.path.abspath(b)))
+
+
+def _inside(path, folder):
+    path, folder = os.path.normcase(os.path.abspath(path)), os.path.normcase(os.path.abspath(folder))
+    return path == folder or path.startswith(folder.rstrip(os.sep) + os.sep)
+
+
+def worktree_path(root, block, key):
+    """Folder of the card's worktree: <dir>/<key>, where dir defaults to `<parent of the repository>/<repository>-worktrees`.
+    A relative `dir` is taken from the parent of the repository. Never inside the repository: the main checkout would
+    see every card's tree as untracked files."""
+    main = _main_checkout(root)
+    parent, name = os.path.dirname(main), os.path.basename(os.path.normpath(main))
+    folder = worktree_settings(block)["dir"] or f"{name}-worktrees"
+    folder = os.path.abspath(os.path.join(parent, os.path.expanduser(folder)))
+    if _inside(folder, main):
+        raise PrError("FAILED", f"sdlc.worktree.dir ({folder}) is inside the repository: put the worktrees outside it")
+    slug = re.sub(r"[^\w.-]", "-", str(key)).strip("-") or "card"
+    return os.path.join(folder, slug)
+
+
+def _worktrees(main):
+    """{path: branch} of the worktrees of the repository (`git worktree list --porcelain`)."""
+    rc, out, _ = git(main, "worktree", "list", "--porcelain")
+    found, path = {}, None
+    for line in (out.splitlines() if rc == 0 else []):
+        if line.startswith("worktree "):
+            path = line[len("worktree "):].strip()
+            found[path] = None
+        elif line.startswith("branch ") and path:
+            found[path] = line[len("branch "):].strip().replace("refs/heads/", "", 1)
+    return found
+
+
+def ensure_worktree(root, block, key):
+    """Puts the card's branch in a worktree of its own. Returns (CREATED | EXISTING | MAIN, path, branch).
+
+    MAIN: the branch is already checked out in the main checkout (a run before the worktrees were turned on); the card
+    goes on there instead of failing - git refuses one branch in two trees. The main checkout's own state is never
+    touched, so it does not need to be clean."""
+    name = branch_name(block, key)
+    main = _main_checkout(root)
+    path = worktree_path(main, block, key)
+    trees = _worktrees(main)
+    for tree, branch in trees.items():
+        if branch != name:
+            continue
+        if _same(tree, path):
+            return "EXISTING", path, name
+        if _same(tree, main):
+            return "MAIN", main, name
+        raise PrError("FAILED", f"the branch '{name}' is checked out in another worktree ({tree}): remove it or set "
+                                f"sdlc.worktree.dir to that folder's parent")
+    if os.path.exists(path) and os.listdir(path):
+        raise PrError("FAILED", f"{path} exists and is not the worktree of '{name}': move it away")
+    git(main, "worktree", "prune")
+    head = git(main, "rev-parse", "--abbrev-ref", "HEAD")[1]
+    remote, _ = pick_remote(main, head, None)
+    if remote:
+        git(main, "fetch", "--quiet", remote, timeout=120)
+    os.makedirs(os.path.dirname(path), exist_ok=True)
+    if git(main, "rev-parse", "--verify", "--quiet", "refs/heads/" + name)[0] == 0:
+        rc, _, err = git(main, "worktree", "add", path, name, timeout=300)
+        result = "EXISTING"
+    elif remote and git(main, "rev-parse", "--verify", "--quiet", f"refs/remotes/{remote}/{name}")[0] == 0:
+        rc, _, err = git(main, "worktree", "add", "--track", "-b", name, path, f"{remote}/{name}", timeout=300)
+        result = "EXISTING"
+    else:
+        base = remote_default_branch(main, remote) if remote else None
+        rc, _, err = git(main, "worktree", "add", "--no-track", "-b", name, path, f"{remote}/{base}" if base else "HEAD",
+                         timeout=300)
+        result = "CREATED"
+    if rc != 0:
+        raise PrError("FAILED", f"could not create the worktree of '{name}' in {path}: {err}")
+    return result, path, name
+
+
+def remove_worktree(root, block, key):
+    """After the card is closed: removes its worktree when it has nothing uncommitted (the branch stays).
+    Returns REMOVED, KEPT (uncommitted changes - a person looks) or NONE."""
+    main = _main_checkout(root)
+    path = worktree_path(main, block, key)
+    if not any(_same(tree, path) for tree in _worktrees(main)):
+        return "NONE"
+    if git(path, "status", "--porcelain")[1]:
+        return "KEPT"
+    rc, _, err = git(main, "worktree", "remove", path, timeout=120)
+    if rc != 0:
+        raise PrError("FAILED", f"could not remove the worktree {path}: {err}")
+    git(main, "worktree", "prune")
+    return "REMOVED"
 
 
 def split_text(text):
@@ -193,7 +317,7 @@ def main(argv=None):
     import jarvis_company
     import jarvis_paths as jp
     p = argparse.ArgumentParser(prog="open_pr.py", description="Branch and pull request of one card in jarvis-sdlc.")
-    p.add_argument("action", choices=("branch", "open"))
+    p.add_argument("action", choices=("branch", "open", "worktree", "worktree-remove"))
     p.add_argument("key")
     jp.add_arguments(p)
     p.add_argument("--config", default=None, help=argparse.SUPPRESS)
@@ -215,6 +339,13 @@ def main(argv=None):
         if args.action == "branch":
             result, name = ensure_branch(root, block, args.key)
             print(f"result={result} branch={name}")
+            return 0
+        if args.action == "worktree":
+            result, path, name = ensure_worktree(root, block, args.key)
+            print(f"result={result} branch={name} path={path}")
+            return 0
+        if args.action == "worktree-remove":
+            print(f"result={remove_worktree(root, block, args.key)}")
             return 0
         path = jp.from_args(args, "open_pr").doc(args.key, "pull-request")
         text = ""

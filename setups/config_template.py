@@ -60,6 +60,10 @@ SDLC = {
     "attempts": None,     # attempts of one stage until its gate is green; null = 3
     "artifacts_repo": None,  # git repository that carries the artifacts between runners; null = local artifacts only
     "branch": None,       # branch of a card, with {key}; null = feature/{key}
+    "worktree": {         # one worktree per card: several cards on one machine, the main checkout never switched
+        "enabled": None,  # true = the run and the review work in <dir>/<KEY>; null = the repository is put on the branch
+        "dir": None,      # folder of the worktrees, outside the repository; relative = from its parent; null = <repo>-worktrees
+    },
     "pr": {
         "enabled": None,  # null/true = opens the pull request after the Delivery; false = stops at the push
         "base": None,     # target branch; null = the remote's default branch
@@ -74,6 +78,7 @@ SDLC = {
     "review": {
         "max_rounds": None,  # rounds of agent review on the PR; null = 3
         "blocking": None,    # levels that send the PR back to the fix; null = ["High"]
+        "independent_tool": None,  # true = the review runs on a tool that wrote no code of the card; null = any tool
     },
     "jira_status": {      # names of the statuses of the company's board (exactly as in Jira); null = no transition
         "approved": None,

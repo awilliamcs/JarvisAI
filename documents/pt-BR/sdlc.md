@@ -134,6 +134,20 @@ ferramenta, modelo, desfecho (`done`, `retry`, `needs_input`, `failed`, `skipped
 nova tentativa, o que a parou - e o prompt de cada etapa e tentativa seguinte leva o resumo dele (as linhas mais
 recentes, cerca de 3.000 caracteres). `python scripts/task_memory.py show <CHAVE> --company <id>` mostra tudo.
 
+**Revisor independente (opcional).** Com `sdlc.review.independent_tool: true`, a revisão por agentes do pull request
+nunca roda numa ferramenta que escreveu código do card (as ferramentas registradas em `execute`, `validation`, `tests`
+e em cada `fix-N`): usa a ferramenta pedida para a revisão quando ela não escreveu nada, senão a próxima de
+`agents.order`, e o fallback do pool de credenciais também pula os autores. Quando todas as ferramentas disponíveis
+escreveram código, o card para com `stop=review-tool`. A ferramenta de cada rodada fica nos eventos (`review_tool`).
+
+**Vários cards na mesma máquina (opcional).** Com `sdlc.worktree.enabled: true`, o segmento run e a revisão trabalham
+numa worktree do próprio card - `<dir>/<CHAVE>`, por padrão `<pasta-pai do repositório>/<repositório>-worktrees/<CHAVE>`,
+nunca dentro do repositório - em vez de trocar o repositório para a branch do card. O checkout principal nunca é
+tocado (não precisa estar limpo), dois cards rodam lado a lado e os artefatos continuam no mesmo projeto. O `close`
+remove a worktree quando nada nela está sem commit (a branch fica). Num runner do GitHub cada job tem o próprio
+checkout, então a opção vale para um runner self-hosted ou para a máquina de um desenvolvedor. O `review` sempre põe o
+repositório (ou a worktree) na branch do card antes de começar.
+
 ## Configuração
 
 Tudo fica no arquivo de uso (`jarvis.config.json`, fora do repositório); toda propriedade começa como `null`. O modelo
@@ -159,9 +173,10 @@ Por empresa:
   "attempts": 3,
   "artifacts_repo": "https://github.com/acme-org/acme-artifacts.git",
   "branch": "feature/{key}",
+  "worktree": { "enabled": null, "dir": null },
   "pr": { "enabled": true, "base": "main", "draft": false, "token": null },
   "slack": { "channel": "C0123456789", "token": null, "webhook": null },
-  "review": { "max_rounds": 3, "blocking": ["High"] },
+  "review": { "max_rounds": 3, "blocking": ["High"], "independent_tool": null },
   "jira_status": { "approved": "Aprovado", "in_progress": "Em andamento", "in_review": "Em revisão", "blocked": "Bloqueado", "done": "Concluído" }
 }
 ```

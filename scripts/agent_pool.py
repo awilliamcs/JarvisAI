@@ -277,15 +277,16 @@ class Pool:
             return Lease(tool, f"{tool}-api", "api_key", self._env_for(tool, "api_key", key)), None
         return None, "limit"
 
-    def acquire(self, first=None):
+    def acquire(self, first=None, exclude=()):
         """A lease of the first tool that has a credential; waits up to `wait_s` while tokens are only busy.
 
+        exclude: tools never used for this run (the authors of the code, when the review must be independent).
         Returns (lease, reason): lease None with reason 'busy' or 'limit'."""
         deadline = self.clock() + self.wait_s
         while True:
             reasons = []
             for tool in tool_order(self.cfg, first):
-                if tool not in agent_driver.DRIVERS:
+                if tool not in agent_driver.DRIVERS or tool in (exclude or ()):
                     continue
                 lease, reason = self.try_acquire(tool)
                 if lease:
@@ -328,14 +329,15 @@ def _number(value, default):
         return default
 
 
-def run_with_pool(pool, prompt, first=None, runner=agent_driver.run, **kwargs):
-    """Runs the prompt with a credential of the pool; on a reached limit, sets the credential aside and tries the next.
+def run_with_pool(pool, prompt, first=None, runner=agent_driver.run, exclude=(), **kwargs):
+    """Runs the prompt with a credential of the pool; on a reached limit, sets the credential aside and tries the next
+    (never a tool of `exclude`).
 
     Returns the record of agent_driver.run plus `credential` (its name, never the secret). With nothing left:
     {"ok": False, "limit": True, "exhausted": "limit" | "busy"}."""
     tried = []
     while True:
-        lease, reason = pool.acquire(first)
+        lease, reason = pool.acquire(first, exclude) if exclude else pool.acquire(first)
         if lease is None:
             return {"ok": False, "limit": True, "exhausted": reason, "tool": first, "credential": None, "tried": tried,
                     "exit": 1, "reduced": [], "usage": None}

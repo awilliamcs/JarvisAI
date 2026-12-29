@@ -578,7 +578,7 @@ The publication is a repository for the documents, never part of them: **Local**
 | Tool adapter (`scripts/agent_driver.py`) | Runs Claude Code (reference), Codex or GitHub Copilot CLI behind one contract. What a tool lacks runs through a neutral path and is reported as `reduced` in the result |
 | Credential pool (`scripts/agent_pool.py`) | Rotates the company's subscription tokens (one per run, cooldown on limit); the API key is used only when every token is at its limit |
 | Approval (`scripts/card_ready.py`, `scripts/approval.py`) | Development starts only with the OK of a person listed in `sdlc.approvers`, recorded in the checkpoints as `sdlc (OK by <approver>, <link>)` |
-| Integrations | Jira (`jira_client.py`: read, comment, move) or, for a company that plans in GitHub, the issue (`github_issues_client.py`: read, comment, labels, close - [documents/github-issues.md](documents/github-issues.md)), GitHub (`open_pr.py`: branch and pull request, never merged), Slack (`slack_notify.py`: start and end message of every execution, in the card's thread), artifacts carried between runners in a git repository (`artifacts_sync.py`) |
+| Integrations | Jira (`jira_client.py`: read, comment, move) or, for a company that plans in GitHub, the issue (`github_issues_client.py`: read, comment, labels, close - [documents/github-issues.md](documents/github-issues.md)), GitHub (`open_pr.py`: branch - optionally one worktree per card - and pull request, never merged), Slack (`slack_notify.py`: start and end message of every execution, in the card's thread), artifacts carried between runners in a git repository (`artifacts_sync.py`) |
 | Runner (`setups/github/`) | Four GitHub Actions workflows: the flow, the retry of cards that stopped for lack of credential, the closing after the publication and the placeholder of the future automated tests |
 | Slack bridge (`setups/slack/`) | Turns mentions to the bot into `plan`, `answer` and `approve`; accepts the OK only from the Slack user ids listed as approvers |
 | Central dashboard (`setups/dashboard/`, optional) | One page with every card and its stage, fed by what the runs send |
@@ -587,7 +587,7 @@ The publication is a repository for the documents, never part of them: **Local**
 
 - A doubt during the planning becomes a question to people; after the approval, a product decision is never assumed - the card stops and asks.
 - A red gate is never skipped: the stage runs again with the gate's output, up to `sdlc.attempts`, and then the card fails.
-- A High finding of the review is never discarded; the agent review runs up to `sdlc.review.max_rounds` rounds of fix.
+- A High finding of the review is never discarded; the agent review runs up to `sdlc.review.max_rounds` rounds of fix and, with `sdlc.review.independent_tool`, on a tool that wrote none of the card's code.
 - Every execution posts a start and an end message in Slack; without Slack configured it does not run.
 - The flow opens the pull request and never merges it. Credentials are never shared between companies.
 

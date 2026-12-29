@@ -133,6 +133,20 @@ outcome (`done`, `retry`, `needs_input`, `failed`, `skipped`), the stage's own s
 it - and the prompt of every following stage and attempt carries the brief of it (the newest lines, about 3,000
 characters). `python scripts/task_memory.py show <KEY> --company <id>` prints it whole.
 
+**Independent reviewer (optional).** With `sdlc.review.independent_tool: true`, the agent review of the pull request
+never runs on a tool that wrote code of the card (the tools recorded for `execute`, `validation`, `tests` and every
+`fix-N`): it takes the tool asked for the review when that one wrote nothing, else the next one of `agents.order`, and
+the credential pool's fallback skips the authors too. When every tool at hand wrote code, the card stops with
+`stop=review-tool`. The tool of each round is in the events (`review_tool`).
+
+**Several cards on one machine (optional).** With `sdlc.worktree.enabled: true`, the run segment and the review work in
+a worktree of the card's own - `<dir>/<KEY>`, by default `<parent of the repository>/<repository>-worktrees/<KEY>`,
+never inside the repository - instead of switching the repository to the card's branch. The main checkout is never
+touched (it does not need to be clean), two cards run side by side, and the artifacts still resolve to the same project.
+`close` removes the worktree when nothing in it is uncommitted (the branch stays). On a GitHub runner each job has its
+own checkout, so the option matters on a self-hosted runner or a developer's machine. `review` always puts the
+repository (or the worktree) on the card's branch first.
+
 ## Configuration
 
 Everything lives in the usage file (`jarvis.config.json`, outside the repository); every property starts as `null`.
@@ -158,9 +172,10 @@ Per company:
   "attempts": 3,
   "artifacts_repo": "https://github.com/acme-org/acme-artifacts.git",
   "branch": "feature/{key}",
+  "worktree": { "enabled": null, "dir": null },
   "pr": { "enabled": true, "base": "main", "draft": false, "token": null },
   "slack": { "channel": "C0123456789", "token": null, "webhook": null },
-  "review": { "max_rounds": 3, "blocking": ["High"] },
+  "review": { "max_rounds": 3, "blocking": ["High"], "independent_tool": null },
   "jira_status": { "approved": "Approved", "in_progress": "In Progress", "in_review": "In Review", "blocked": "Blocked", "done": "Done" }
 }
 ```

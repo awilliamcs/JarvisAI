@@ -578,7 +578,7 @@ O `jarvis-sdlc` leva um card - um card do Jira ou, para a empresa que planeja no
 | Adaptador de ferramenta (`scripts/agent_driver.py`) | Roda Claude Code (referência), Codex ou GitHub Copilot CLI sob um mesmo contrato. O que falta numa ferramenta roda por um caminho neutro e aparece como `reduced` no resultado |
 | Pool de credenciais (`scripts/agent_pool.py`) | Reveza os tokens de assinatura da empresa (um por execução, espera ao bater no limite); a chave de API só é usada quando todos os tokens estão no limite |
 | Aprovação (`scripts/card_ready.py`, `scripts/approval.py`) | O desenvolvimento só começa com o OK de uma pessoa listada em `sdlc.approvers`, gravado nos checkpoints como `sdlc (OK by <aprovador>, <link>)` |
-| Integrações | Jira (`jira_client.py`: ler, comentar, mover) ou, para uma empresa que planeja no GitHub, a issue (`github_issues_client.py`: ler, comentar, labels, fechar - [documents/pt-BR/github-issues.md](documents/pt-BR/github-issues.md)), GitHub (`open_pr.py`: branch e pull request, nunca merge), Slack (`slack_notify.py`: mensagem de início e de fim de toda execução, na thread do card), artefatos levados de um runner a outro num repositório git (`artifacts_sync.py`) |
+| Integrações | Jira (`jira_client.py`: ler, comentar, mover) ou, para uma empresa que planeja no GitHub, a issue (`github_issues_client.py`: ler, comentar, labels, fechar - [documents/pt-BR/github-issues.md](documents/pt-BR/github-issues.md)), GitHub (`open_pr.py`: branch - opcionalmente uma worktree por card - e pull request, nunca merge), Slack (`slack_notify.py`: mensagem de início e de fim de toda execução, na thread do card), artefatos levados de um runner a outro num repositório git (`artifacts_sync.py`) |
 | Runner (`setups/github/`) | Quatro workflows do GitHub Actions: o fluxo, a retomada dos cards que pararam por falta de credencial, o encerramento depois da publicação e a reserva dos futuros testes automatizados |
 | Ponte do Slack (`setups/slack/`) | Transforma menções ao bot em `plan`, `answer` e `approve`; só aceita o OK dos ids de usuário do Slack listados como aprovadores |
 | Painel central (`setups/dashboard/`, opcional) | Uma página com todos os cards e a etapa de cada um, alimentada pelo que as execuções enviam |
@@ -587,7 +587,7 @@ O `jarvis-sdlc` leva um card - um card do Jira ou, para a empresa que planeja no
 
 - Uma dúvida durante o planejamento vira pergunta para as pessoas; depois da aprovação, uma decisão de produto nunca é presumida - o card para e pergunta.
 - Gate vermelho nunca é pulado: a etapa roda de novo com a saída do gate, até `sdlc.attempts`, e depois o card falha.
-- Um achado Alto da revisão nunca é descartado; a revisão por agentes roda até `sdlc.review.max_rounds` rodadas de correção.
+- Um achado Alto da revisão nunca é descartado; a revisão por agentes roda até `sdlc.review.max_rounds` rodadas de correção e, com `sdlc.review.independent_tool`, numa ferramenta que não escreveu código do card.
 - Toda execução publica mensagem de início e de fim no Slack; sem Slack configurado ela não roda.
 - O fluxo abre o pull request e nunca faz o merge. Credenciais nunca são compartilhadas entre empresas.
 
