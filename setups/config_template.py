@@ -174,6 +174,8 @@ ROOT = {
         "order": None,        # tools tried in order when the current one has no credential left; null = never changes tool
         "wait_s": None,       # seconds to wait for a free credential before failing; null = 0
         "cooldown_s": None,   # seconds a credential stays aside after reaching its limit; null = 3600
+        "roles": {},          # tool per stage (the session belongs to the card, not to the tool): {"execute": "codex",
+                              # "review": "copilot"}; a stage not listed uses `default`. The model per stage is in tools.<tool>.models
         "tools": {
             "claude": AGENT_TOOL,
             "codex": AGENT_TOOL,

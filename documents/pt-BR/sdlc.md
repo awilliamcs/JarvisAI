@@ -122,6 +122,18 @@ API é usada **somente** quando todos os tokens estão no limite - nunca porque 
 `agents.order` lista as ferramentas de reserva. Sem nada disponível, o card para com `limit=true` (código de saída 12) e o workflow de retry o
 retoma depois.
 
+**Um card, várias ferramentas.** `agents.roles` escolhe a ferramenta de cada etapa (`constitution`, `specify`, `plan`,
+`approve`, `tasks`, `execute`, `validation`, `tests`, `delivery`, e as sessões de `review`, `fix` e `guardrail`); a
+etapa que não está na lista usa `agents.default`, e o `--tool` na linha de comando vale sobre os dois. O modelo de uma
+etapa é `agents.tools.<ferramenta>.models.<etapa>` (senão `.default`, senão o da própria ferramenta). O resultado do
+card registra a ferramenta e o modelo de cada etapa.
+
+**O diário do card.** Nenhuma sessão lembra da anterior, e a anterior pode ter sido outra ferramenta. Depois de cada
+tentativa de uma etapa, o orquestrador acrescenta uma linha em `Plan/<CHAVE>/diary.jsonl` - etapa, tentativa,
+ferramenta, modelo, desfecho (`done`, `retry`, `needs_input`, `failed`, `skipped`), o resumo da própria etapa e, numa
+nova tentativa, o que a parou - e o prompt de cada etapa e tentativa seguinte leva o resumo dele (as linhas mais
+recentes, cerca de 3.000 caracteres). `python scripts/task_memory.py show <CHAVE> --company <id>` mostra tudo.
+
 ## Configuração
 
 Tudo fica no arquivo de uso (`jarvis.config.json`, fora do repositório); toda propriedade começa como `null`. O modelo
@@ -132,6 +144,7 @@ Raiz:
 ```json
 "agents": {
   "default": "claude", "order": ["claude", "codex"], "wait_s": 600, "cooldown_s": 3600,
+  "roles": { "execute": "codex", "review": "copilot" },
   "tools": { "claude": { "credentials": null, "api_key": null, "timeout_s": 3600, "models": { "default": null } } }
 },
 "dashboard": { "url": null, "token": null }

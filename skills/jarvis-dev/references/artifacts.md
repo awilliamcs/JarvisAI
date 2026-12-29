@@ -31,6 +31,7 @@ Before writing any artifact, resolve the paths with `python3 <jarvis-root>/scrip
     │   └── [ID_Task]/          # every document below exists in _vN versions (one per run that created/changed it)
     │       ├── executions.json  # Record of the skill's runs for this ID_Task: N, session, start (managed by the scripts)
     │       ├── handoff.md      # Pause snapshot of this feature (overwritten whole on every pause; state_memory.py handoff path)
+    │       ├── diary.jsonl     # One line per stage attempt: stage, tool, model, outcome, summary (task_memory.py; written by jarvis-sdlc) - append-only
     │       ├── spec_vN.md      # Requirements with traceable IDs
     │       ├── clarify_vN.md   # Clarify pass: edge cases, empty states, errors + developer checkpoint (always together with the spec)
     │       ├── context_vN.md   # User decisions about gray areas (only when discuss is triggered)

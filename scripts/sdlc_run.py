@@ -125,6 +125,7 @@ class Context:
         self.cfg = cfg or {}
         self.block = card_ready.sdlc_block(self.cfg, company)
         self.tool = (tool or agent_driver.default_tool(self.cfg)).lower()
+        self.tool_forced = bool(tool)  # --tool on the command line wins over agents.roles for every stage
         self.language = language
         self.offline = offline
         self.pool = None  # agent_pool.Pool: credentials switched on busy / limit; None = the machine's own login
@@ -138,6 +139,15 @@ class Context:
             self.attempts = max(1, int(self.block.get("attempts") or DEFAULT_ATTEMPTS))
         except (TypeError, ValueError):
             self.attempts = DEFAULT_ATTEMPTS
+
+    def tool_for(self, role):
+        """Tool of one stage: --tool when given, else agents.roles.<role>, else the default tool."""
+        return self.tool if self.tool_forced else agent_driver.tool_for(self.cfg, role, self.tool)
+
+    @property
+    def task_dir(self):
+        """Plan/<KEY>/ - the folder of the card's artifacts, where its diary lives."""
+        return os.path.dirname(self.sdlc_dir)
 
     @property
     def stage_file(self):
@@ -240,9 +250,10 @@ def stage_env(stage, ctx):
 def run_agent(prompt, stage, ctx):
     kwargs = dict(cwd=ctx.root, cfg=ctx.cfg, role=stage, wanted=WANTED.get(stage, DEFAULT_WANTED),
                   dirs=[ctx.artifacts_dir] if ctx.artifacts_dir else [], extra_env=stage_env(stage, ctx))
+    tool = ctx.tool_for(stage) if hasattr(ctx, "tool_for") else ctx.tool
     if ctx.pool is None:
-        return agent_driver.run(ctx.tool, prompt, **kwargs)
-    return agent_pool.run_with_pool(ctx.pool, prompt, first=ctx.tool, **kwargs)
+        return agent_driver.run(tool, prompt, **kwargs)
+    return agent_pool.run_with_pool(ctx.pool, prompt, first=tool, **kwargs)
 
 
 # --------------------------------------------------------------------------- #
@@ -294,11 +305,44 @@ def build_prompt(stage, ctx, attempt=1, feedback=None, references=REFERENCES, co
             lines += ["", f"- **Stage:** {a.get('stage')} · **Answered by:** {a.get('by') or 'not informed'} · {a.get('at')}",
                       f"  - **Question:** {a.get('question')}", f"  - **Answer:** {a.get('text')}"]
         parts.append("\n".join(lines))
+    diary = card_diary(ctx) if stage != "guardrail" else ""
+    if diary:
+        parts.append("## What this card went through so far\n\n"
+                     "One line per stage attempt, the newest last - which tool and model ran it and how it ended. Earlier "
+                     "stages may have run on another tool: their result is in the artifacts, not in your memory. Use this "
+                     "to avoid repeating what already failed.\n\n" + diary)
     if feedback:
         parts.append(f"## Attempt {attempt} of {ctx.attempts}: what stopped the previous one\n\n"
                      "The previous attempt of this stage did not pass. Fix exactly this and finish the stage again:\n\n"
                      "```text\n" + feedback[-FEEDBACK_CHARS:].strip() + "\n```")
     return render("\n\n".join(p.strip() for p in parts) + "\n", values)
+
+
+DIARY_CHARS = 3000
+
+
+def card_diary(ctx):
+    """Brief of the card's diary (task_memory.py) for the prompt of a stage; '' when there is none."""
+    task_dir = getattr(ctx, "task_dir", None)
+    if not task_dir:
+        return ""
+    import task_memory
+    return task_memory.brief(task_dir, DIARY_CHARS)
+
+
+def diary_note(ctx, stage, outcome, run=None, summary="", feedback=None):
+    """One line of the card's diary for a stage attempt. Never raises: the diary helps, it does not gate."""
+    task_dir = getattr(ctx, "task_dir", None)
+    if not task_dir:
+        return
+    try:
+        import task_memory
+        run = run or {}
+        task_memory.append(task_dir, stage, outcome, summary or "", tool=run.get("tool"), model=run.get("model"),
+                           credential=run.get("credential"), run=getattr(ctx, "run_id", None),
+                           attempt=getattr(ctx, "attempt", 1), feedback=feedback, seconds=run.get("seconds"))
+    except Exception:  # noqa: BLE001
+        pass
 
 
 def guardrails_section(ctx, checking=False):
@@ -723,16 +767,21 @@ class Orchestrator:
                                 (":\n" + run["stderr"] if run.get("stderr") else "")
                 if run.get("denials"):
                     feedback += f"\nThe tool refused {run['denials']} action(s) for lack of permission."
+                diary_note(ctx, kind, "retry", run, feedback=feedback)
                 continue
             entry["summary"] = data.get("summary")
+            entry["model"] = run.get("model") or entry.get("model")
             if data["status"] == "needs_input":
+                diary_note(ctx, kind, "needs_input", run, data.get("summary"), feedback=(data.get("question") or {}).get("text"))
                 close("needs_input")
                 return self._finish(result, sr.NEEDS_INPUT, question=data["question"], stop=data["question"].get("stop"))
             if data["status"] == "failed":
+                diary_note(ctx, kind, "failed", run, data.get("summary"), feedback=data.get("error"))
                 close("failed")
                 return self._finish(result, sr.FAILED, error=data.get("error"), stop=data.get("stop") or "stage-failed")
             if data.get("skipped"):
                 if optional:
+                    diary_note(ctx, kind, "skipped", run, data.get("summary"))
                     close("skipped")
                     sr.save(ctx.sdlc_dir, result)
                     return None
@@ -749,8 +798,10 @@ class Orchestrator:
             if ok:
                 refused = self._guardrail(stage, kind, entry)
                 if refused:
+                    diary_note(ctx, kind, "needs_input", run, data.get("summary"), feedback="the company's guardrails check failed")
                     close("needs_input")
                     return self._finish(result, sr.NEEDS_INPUT, question=_guardrail_question(stage, refused), stop=GUARDRAIL_STOP)
+                diary_note(ctx, kind, "done", run, data.get("summary"))
                 if kind == "execute":
                     waived = no_red_tasks(ctx)
                     if waived:
@@ -760,6 +811,7 @@ class Orchestrator:
                 sr.save(ctx.sdlc_dir, result)
                 return None
             feedback = output
+            diary_note(ctx, kind, "retry", run, data.get("summary"), feedback="exit gate red: " + (output or "")[-300:])
         close("failed")
         return self._finish(result, sr.FAILED, stop="gate-red",
                             error=f"the stage {stage} did not pass after {ctx.attempts} attempt(s):\n{(feedback or '')[-FEEDBACK_CHARS:]}")
@@ -1075,7 +1127,9 @@ def make_context(args):
     tool = (args.tool or agent_driver.default_tool(cfg)).lower()
     if tool not in agent_driver.tools():
         raise UsageError(f"unknown tool: {tool} (use {', '.join(agent_driver.tools())})")
-    ctx = Context(args.key, company["id"], args.root, os.path.join(paths.task(args.key), "sdlc"), cfg=cfg, tool=tool,
+    # only an explicit --tool forces every stage; without it agents.roles picks the tool of each stage
+    ctx = Context(args.key, company["id"], args.root, os.path.join(paths.task(args.key), "sdlc"), cfg=cfg,
+                  tool=tool if args.tool else None,
                   language=company["language"], offline=args.offline, artifacts_dir=paths.project_dir, tracker=tracker)
     ctx.base_dir = paths.base
     ctx.guardrails = company.get("guardrails")

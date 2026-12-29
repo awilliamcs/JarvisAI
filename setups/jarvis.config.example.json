@@ -46,6 +46,7 @@
     "order": null,
     "wait_s": null,
     "cooldown_s": null,
+    "roles": {},
     "tools": {
       "claude": {
         "command": null,

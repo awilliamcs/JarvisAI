@@ -178,6 +178,14 @@ def model_for(tcfg, role):
     return str(models.get(role) or models.get("default") or "").strip() or None
 
 
+def tool_for(cfg, role, fallback=None):
+    """Tool of a stage: `agents.roles.<role>` when it names a known tool, else `fallback` (default: agents.default).
+    The session belongs to the card, not to the tool: two stages of one card may run on different tools."""
+    roles = agents_block(cfg).get("roles")
+    chosen = str((roles or {}).get(role) or "").strip().lower() if isinstance(roles, dict) else ""
+    return chosen if chosen in DRIVERS else (fallback or default_tool(cfg))
+
+
 def _flag(flag, value):
     """A flag and its value as the tool writes them: `--flag value`, or `--flag=value` when the flag ends in "="."""
     return [flag + value] if flag.endswith("=") else [flag, value]
@@ -329,6 +337,7 @@ def run(tool, prompt, cwd=None, cfg=None, role="default", timeout=None, env=None
         "reduced": reduced_features(tool, wanted),
         "denials": denials,
         "command": argv[0],
+        "model": model_for(tcfg, role) or "default",  # the configured one; "default" = the tool's own choice
     }
 
 

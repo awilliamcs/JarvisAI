@@ -121,6 +121,18 @@ is used **only** when every token is at its limit - never because the tokens are
 `agents.order` lists the tools to fall back to. With nothing left, the card stops with `limit=true` (exit code 12) and the retry workflow
 resumes it later.
 
+**One card, several tools.** `agents.roles` picks the tool of each stage (`constitution`, `specify`, `plan`, `approve`,
+`tasks`, `execute`, `validation`, `tests`, `delivery`, and the `review`, `fix` and `guardrail` sessions); a stage not
+listed uses `agents.default`, and `--tool` on the command line wins over both. The model of a stage is
+`agents.tools.<tool>.models.<stage>` (else `.default`, else the tool's own). The result of the card records the tool and
+the model of every stage.
+
+**The card's diary.** No session remembers the previous one, and the previous one may have been another tool. After
+every attempt of a stage the orchestrator appends one line to `Plan/<KEY>/diary.jsonl` - stage, attempt, tool, model,
+outcome (`done`, `retry`, `needs_input`, `failed`, `skipped`), the stage's own summary and, for a retry, what stopped
+it - and the prompt of every following stage and attempt carries the brief of it (the newest lines, about 3,000
+characters). `python scripts/task_memory.py show <KEY> --company <id>` prints it whole.
+
 ## Configuration
 
 Everything lives in the usage file (`jarvis.config.json`, outside the repository); every property starts as `null`.
@@ -131,6 +143,7 @@ Root:
 ```json
 "agents": {
   "default": "claude", "order": ["claude", "codex"], "wait_s": 600, "cooldown_s": 3600,
+  "roles": { "execute": "codex", "review": "copilot" },
   "tools": { "claude": { "credentials": null, "api_key": null, "timeout_s": 3600, "models": { "default": null } } }
 },
 "dashboard": { "url": null, "token": null }

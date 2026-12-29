@@ -9,6 +9,8 @@
 
 Several features of the same project can be under way at the same time - other terminals, other worktrees, the unattended jarvis-sdlc with each stage on a different tool. That is why the snapshot lives in the feature's own folder (a pause of one feature never touches another's) and why the AD numbers come from the script, which takes the next number under a lock: two features never take the same AD-NNN. (Lowercase names; a legacy `STATE.md` is renamed to `state.md` the first time the flow touches it.)
 
+**Diary of the feature** (`Plan/[ID_Task]/diary.jsonl`): one line per stage attempt - stage, tool, model, outcome, summary. jarvis-sdlc writes it on its own after every stage; in this skill it is optional - `task_memory.py note <ID_Task> --stage <stage> --summary "<what happened>" --company <id>` at a pause adds context that the Handoff does not keep (what was tried and failed). On resume, `task_memory.py brief <ID_Task> --company <id>` shows it, when there is one.
+
 **Former layout:** older projects keep a single `## Handoff` section at the end of `state.md`, shared by every feature. It is still read - `state_memory.py handoff show <ID_Task>` falls back to it when the feature has no `handoff.md` and that section names the feature - but never written again: the next pause writes the feature's `handoff.md`, and the old section stays as it is.
 
 ```
