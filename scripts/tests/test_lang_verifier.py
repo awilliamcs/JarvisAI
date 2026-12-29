@@ -104,6 +104,7 @@ HANDOFF_PT = """## Handoff
 - **Blockers**: [none | description]
 - **Uncommitted files**: [list or "none"]
 - **Branch**: [git branch name]
+- **Worktree**: [folder of the feature]
 - **Modo de avanço**: [confirmado | automático ("<literal excerpt of the prompt>")]
 - **Idioma**: [pt-BR | language requested by the user]
 """
