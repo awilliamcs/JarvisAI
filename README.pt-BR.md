@@ -15,7 +15,7 @@
 
 <p><a href="README.md">English</a> · <b>Português</b></p>
 
-**Versão:** 2.12 · [CHANGELOG](CHANGELOG.pt-BR.md) · `/jarvis version` mostra a versão instalada
+**Versão:** 2.13 · [CHANGELOG](CHANGELOG.pt-BR.md) · `/jarvis version` mostra a versão instalada
 
 </div>
 
@@ -622,7 +622,7 @@ Num runner os mesmos comandos são iniciados pelos workflows; no Slack, menciona
 | App e ponte do Slack | [setups/slack/README.pt-BR.md](setups/slack/README.pt-BR.md) |
 | Painel central | [setups/dashboard/README.pt-BR.md](setups/dashboard/README.pt-BR.md) |
 
-**Estado na versão 2.12.** Os scripts são cobertos pelos testes automatizados, com LLM, Slack, GitHub, Jira e GitHub Issues falsos. Ainda não exercitado: um card de ponta a ponta com LLM real, os workflows num runner real, os serviços reais, a etapa de testes de aceitação com modelo real, o servidor ai-memory e os adaptadores do Codex, do Copilot e do Antigravity (escritos pela documentação de cada ferramenta).
+**Estado na versão 2.13.** Os scripts são cobertos pelos testes automatizados, com LLM, Slack, GitHub, Jira e GitHub Issues falsos. Ainda não exercitado: um card de ponta a ponta com LLM real, os workflows num runner real, os serviços reais, a etapa de testes de aceitação com modelo real, o servidor ai-memory e os adaptadores do Codex, do Copilot e do Antigravity (escritos pela documentação de cada ferramenta).
 
 ## Jira
 

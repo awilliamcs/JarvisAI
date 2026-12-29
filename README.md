@@ -15,7 +15,7 @@
 
 <p><b>English</b> · <a href="README.pt-BR.md">Português</a></p>
 
-**Version:** 2.12 · [CHANGELOG](CHANGELOG.md) · `/jarvis version` shows the installed version
+**Version:** 2.13 · [CHANGELOG](CHANGELOG.md) · `/jarvis version` shows the installed version
 
 </div>
 
@@ -622,7 +622,7 @@ On a runner the same commands are started by the workflows; in Slack, by mention
 | Slack app and bridge | [setups/slack/README.md](setups/slack/README.md) |
 | Central dashboard | [setups/dashboard/README.md](setups/dashboard/README.md) |
 
-**State in version 2.12.** The scripts are covered by the automated tests, with a fake LLM, Slack, GitHub, Jira and GitHub Issues. Not yet exercised: a card from end to end with a real LLM, the workflows on a real runner, the real services, the acceptance tests stage with a real model, the ai-memory server and the Codex, Copilot and Antigravity adapters (written from each tool's documentation).
+**State in version 2.13.** The scripts are covered by the automated tests, with a fake LLM, Slack, GitHub, Jira and GitHub Issues. Not yet exercised: a card from end to end with a real LLM, the workflows on a real runner, the real services, the acceptance tests stage with a real model, the ai-memory server and the Codex, Copilot and Antigravity adapters (written from each tool's documentation).
 
 ## Jira
 
