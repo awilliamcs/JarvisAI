@@ -76,12 +76,12 @@ A company whose cards are GitHub issues (`tracker: "github"`) needs `tracker` in
 | `JARVIS_AGENT_KEYS` | Yes | Credentials of the LLM providers, a JSON object: `{"claude": {"subscription": "...", "api_key": "..."}, "codex": {"api_key": "..."}}`. At most one subscription and one API key per provider. The subscriptions are used by the priority of `agents.order`, then the API keys in the same order ([sdlc.md](../../documents/sdlc.md#llm-tools-and-providers)) |
 | `JARVIS_SLACK_TOKEN` | Yes | Bot token with `chat:write` (or `JARVIS_SLACK_WEBHOOK`, which cannot reply in a thread) |
 | `JARVIS_JIRA_TOKEN` | Yes, for Jira cards | API token of the company's Jira service account (not used when the cards are GitHub issues) |
-| `JARVIS_PR_TOKEN` | Recommended | Token (GitHub App or fine-grained) with `contents` and `pull requests` write on the code repository and write on the artifacts repository; with cards in GitHub Issues, also `issues` write on the repository of the issues |
+| `JARVIS_PR_TOKEN` | Recommended | Token (GitHub App or fine-grained) with `contents` and `pull requests` write and `checks` and `commit statuses` read on the code repository, and write on the artifacts repository; with cards in GitHub Issues, also `issues` write on the repository of the issues |
 | `JARVIS_DASHBOARD_TOKEN` | No | Token of the central dashboard, when `dashboard.url` is in the configuration (setups/dashboard/README.md) |
 | `JARVIS_TEST_SECRETS` | Only with acceptance tests | A JSON object `{"<NAME>": "<value>"}` with the secrets the company's tests file names (`user_env`, `password_env`, `key_env`); each one reaches the scripts as `JARVIS_TEST_<ID>_<NAME>` |
 | `JARVIS_REPO_TOKEN` | When Jarvis IA is private | Token that reads the Jarvis IA repository |
 
-Without `JARVIS_PR_TOKEN` the job's own token opens the pull request, and GitHub does not start other workflows for it: the checks of the pull request would not run. The job's token also cannot reach another repository, so the artifacts repository needs this secret.
+Without `JARVIS_PR_TOKEN` the job's own token opens the pull request, and GitHub does not start other workflows for it: the checks of the pull request would not run, and the stage `ci` would find no CI for the published commit (`NONE`, which stops the card only with `ci.required`). The stage `ci` waits in the same job for the checks to finish (`ci.timeout_s`, 30 minutes by default), inside the job's `timeout-minutes`. The job's token also cannot reach another repository, so the artifacts repository needs this secret.
 
 The workflows request `issues: write`, and `jarvis-sdlc-close.yml` passes `PR_TOKEN` (`JARVIS_PR_TOKEN`, else the job's token) so that it can close the card's issue. Without `JARVIS_PR_TOKEN`, the job's token labels, comments and closes issues of this repository only; issues in another repository need `JARVIS_PR_TOKEN` with `issues` write on it.
 

@@ -7,9 +7,12 @@ open_pr.py - the branch and the pull request of one card in jarvis-sdlc.
                  branch, so `push_feature.py` can publish without asking.
   open <KEY>     after the Delivery: opens the pull request of the card's branch with the text of `pull-request.md`
                  (first heading = title, the rest = description). A pull request already open for the branch is
-                 updated instead of duplicated.
-  worktree <KEY> with `sdlc.worktree.enabled`: the card's branch in a worktree of its own, outside the repository
-                 (`<dir>/<KEY>`), so several cards run on one machine and the main checkout is never switched.
+                 updated instead of duplicated. Only from the commit push_feature.py published (push.json). With the
+                 CI check on (`companies[].ci.enabled`, the default), it is opened as a draft: ci_status.py marks it
+                 ready for review when the checks of that commit are green.
+  worktree <KEY> with worktrees on: the card's branch in a worktree of its own, outside the repository
+                 (`<dir>/<KEY>`), so several cards run on one machine and the main checkout is never switched. A new
+                 worktree gets the company's `worktree.copy` files and runs its `worktree.setup`.
   worktree-remove <KEY>  after the card is closed: removes its worktree when nothing is uncommitted (the branch stays).
 
 It never merges, never approves and never pushes: the review of the pull request is a person's.
@@ -19,8 +22,11 @@ Configuration (`companies[].sdlc`):
   pr.enabled  null/true = opens the pull request; false = skips this step (`result=DISABLED`)
   pr.base     target branch (null = the remote's default branch)
   pr.draft    true = opens as a draft (null = false)
-  worktree.enabled  true = one worktree per card (null = the repository itself is put on the card's branch)
-  worktree.dir      folder of the worktrees; relative = from the parent of the repository (null = <repository>-worktrees)
+  worktree.enabled  true = one worktree per card; false = the repository itself is put on the card's branch; null =
+                    the company's `worktree.enabled` (on by default), except under a CI runner (CI / GITHUB_ACTIONS
+                    set), whose checkout is already the card's alone
+  worktree.dir      folder of the worktrees; relative = from the parent of the repository (null = the company's
+                    `worktree.dir`, else <repository>-worktrees)
   pr.token    token of the forge; without it, the variable JARVIS_GITHUB_TOKEN_<ID> of the company and then the
               GITHUB_TOKEN / GH_TOKEN the runner gives to the repository being built
 
@@ -46,6 +52,7 @@ if HERE not in sys.path:
     sys.path.insert(0, HERE)
 
 import github_api  # noqa: E402
+import worktree  # noqa: E402
 from github_api import REMOTE_RE, api_base, parse_remote  # noqa: E402,F401  (kept importable from here)
 from push_feature import git, is_protected, pick_remote, remote_default_branch  # noqa: E402
 
@@ -99,124 +106,97 @@ def ensure_branch(root, block, key):
 # One worktree per card (sdlc.worktree.enabled): cards in parallel on one machine
 # --------------------------------------------------------------------------- #
 
-def worktree_settings(block):
-    """{"enabled": bool, "dir": str | None} of `companies[].sdlc.worktree` (true alone also turns it on)."""
+CI_ENV = ("CI", "GITHUB_ACTIONS", "TF_BUILD", "GITLAB_CI", "BUILDKITE", "JENKINS_URL")
+
+
+def under_ci(env=None):
+    """True on a CI runner: its checkout belongs to one card, a worktree would only cost a second checkout."""
+    env = os.environ if env is None else env
+    return any(str(env.get(name) or "").strip().lower() not in ("", "0", "false", "no") for name in CI_ENV)
+
+
+def worktree_settings(block, company=None, env=None):
+    """{"enabled", "dir", "copy", "setup"} of the card's worktree. `companies[].sdlc.worktree` decides when it says true or
+    false (true alone also turns it on); null inherits the company's `worktree` block (`company`: its raw value, {} when
+    missing - on by default), except under a CI runner. Without `company` (not given), null means off."""
     raw = block.get("worktree")
-    if raw is True:
-        return {"enabled": True, "dir": None}
-    raw = raw if isinstance(raw, dict) else {}
-    folder = str(raw.get("dir") or "").strip() or None
-    return {"enabled": raw.get("enabled") is True, "dir": folder}
+    own = raw if isinstance(raw, dict) else {}
+    inherited = worktree.settings(company) if company is not None else {}
+    if isinstance(raw, bool):
+        enabled = raw
+    elif isinstance(own.get("enabled"), bool):
+        enabled = own["enabled"]
+    else:
+        enabled = bool(inherited.get("enabled")) and not under_ci(env)
+    folder = str(own.get("dir") or "").strip() or inherited.get("dir")
+    return {"enabled": enabled, "dir": folder, "copy": inherited.get("copy") or [], "setup": inherited.get("setup")}
 
 
-def worktree_on(block):
-    return worktree_settings(block)["enabled"]
+def worktree_on(block, company=None, env=None):
+    return worktree_settings(block, company, env)["enabled"]
 
 
 def _main_checkout(root):
-    import jarvis_paths as jp
-    return jp.repo_root(root) or os.path.abspath(root)
+    return worktree.main_checkout(root)
 
 
 def _real(path):
-    """The path as the file system names it: realpath also expands a Windows short name (C:\\Users\\RUNNER~1), which
-    git never prints - abspath alone would see two names of one folder as two folders."""
-    return os.path.normcase(os.path.normpath(os.path.realpath(path)))
+    return worktree.real(path)
 
 
 def _same(a, b):
-    return _real(a) == _real(b)
+    return worktree.same(a, b)
 
 
 def _inside(path, folder):
-    path, folder = _real(path), _real(folder)
-    return path == folder or path.startswith(folder.rstrip(os.sep) + os.sep)
+    return worktree.inside(path, folder)
 
 
-def worktree_path(root, block, key):
-    """Folder of the card's worktree: <dir>/<key>, where dir defaults to `<parent of the repository>/<repository>-worktrees`.
-    A relative `dir` is taken from the parent of the repository. Never inside the repository: the main checkout would
-    see every card's tree as untracked files."""
-    main = _main_checkout(root)
-    parent, name = os.path.dirname(main), os.path.basename(os.path.normpath(main))
-    folder = worktree_settings(block)["dir"] or f"{name}-worktrees"
-    folder = os.path.abspath(os.path.join(parent, os.path.expanduser(folder)))
-    if _inside(folder, main):
-        raise PrError("FAILED", f"sdlc.worktree.dir ({folder}) is inside the repository: put the worktrees outside it")
-    slug = re.sub(r"[^\w.-]", "-", str(key)).strip("-") or "card"
-    return os.path.join(folder, slug)
+def worktree_path(root, block, key, company=None):
+    """Folder of the card's worktree: <dir>/<key>, where dir defaults to `<parent of the repository>/<repository>-worktrees`
+    (worktree.path_for)."""
+    try:
+        return worktree.path_for(root, worktree_settings(block, company)["dir"], key, "sdlc.worktree.dir")
+    except worktree.WorktreeError as e:
+        raise PrError(e.result, str(e))
 
 
 def _worktrees(main):
-    """{path: branch} of the worktrees of the repository (`git worktree list --porcelain`)."""
-    rc, out, _ = git(main, "worktree", "list", "--porcelain")
-    found, path = {}, None
-    for line in (out.splitlines() if rc == 0 else []):
-        if line.startswith("worktree "):
-            path = line[len("worktree "):].strip()
-            found[path] = None
-        elif line.startswith("branch ") and path:
-            found[path] = line[len("branch "):].strip().replace("refs/heads/", "", 1)
-    return found
+    return worktree.listing(main)
 
 
-def ensure_worktree(root, block, key):
-    """Puts the card's branch in a worktree of its own. Returns (CREATED | EXISTING | MAIN, path, branch).
-
-    MAIN: the branch is already checked out in the main checkout (a run before the worktrees were turned on); the card
-    goes on there instead of failing - git refuses one branch in two trees. The main checkout's own state is never
-    touched, so it does not need to be clean."""
-    name = branch_name(block, key)
-    main = _main_checkout(root)
-    path = worktree_path(main, block, key)
-    trees = _worktrees(main)
-    for tree, branch in trees.items():
-        if branch != name:
-            continue
-        if _same(tree, path):
-            return "EXISTING", path, name
-        if _same(tree, main):
-            return "MAIN", main, name
-        raise PrError("FAILED", f"the branch '{name}' is checked out in another worktree ({tree}): remove it or set "
-                                f"sdlc.worktree.dir to that folder's parent")
-    if os.path.exists(path) and os.listdir(path):
-        raise PrError("FAILED", f"{path} exists and is not the worktree of '{name}': move it away")
-    git(main, "worktree", "prune")
-    head = git(main, "rev-parse", "--abbrev-ref", "HEAD")[1]
-    remote, _ = pick_remote(main, head, None)
-    if remote:
-        git(main, "fetch", "--quiet", remote, timeout=120)
-    os.makedirs(os.path.dirname(path), exist_ok=True)
-    if git(main, "rev-parse", "--verify", "--quiet", "refs/heads/" + name)[0] == 0:
-        rc, _, err = git(main, "worktree", "add", path, name, timeout=300)
-        result = "EXISTING"
-    elif remote and git(main, "rev-parse", "--verify", "--quiet", f"refs/remotes/{remote}/{name}")[0] == 0:
-        rc, _, err = git(main, "worktree", "add", "--track", "-b", name, path, f"{remote}/{name}", timeout=300)
-        result = "EXISTING"
-    else:
-        base = remote_default_branch(main, remote) if remote else None
-        rc, _, err = git(main, "worktree", "add", "--no-track", "-b", name, path, f"{remote}/{base}" if base else "HEAD",
-                         timeout=300)
-        result = "CREATED"
-    if rc != 0:
-        raise PrError("FAILED", f"could not create the worktree of '{name}' in {path}: {err}")
-    return result, path, name
+def ensure_worktree(root, block, key, company=None, log=None):
+    """Puts the card's branch in a worktree of its own. Returns (CREATED | EXISTING | MAIN, path, branch) (worktree.ensure:
+    a new branch starts from the remote's default branch; MAIN = the branch is already in the main checkout). A new
+    worktree is prepared with the company's copy/setup; a branch with no commits of its own is brought up to its base
+    (worktree.catch_up), so a card planned days before its development starts from a fresh base."""
+    log = log or (lambda text: print(text, file=sys.stderr))
+    cfg = worktree_settings(block, company)
+    try:
+        result, path, branch = worktree.ensure(root, key, branch_name(block, key), cfg["dir"],
+                                               setting_name="sdlc.worktree.dir")
+    except worktree.WorktreeError as e:
+        raise PrError(e.result, str(e))
+    if result == "CREATED":
+        for w in worktree.prepare(path, worktree.main_checkout(root), cfg, log):
+            log(f"  WARN  {w}")
+    elif result == "EXISTING":
+        pr = block.get("pr") if isinstance(block.get("pr"), dict) else {}
+        base_ref = worktree.base_ref_for(path, str(pr.get("base") or "").strip() or None)
+        if base_ref:
+            worktree.fetch_base(path, base_ref)
+            if worktree.catch_up(path, base_ref) == "UPDATED":
+                log(f"  the branch {branch} had no commits of its own: brought up to {base_ref}")
+    return result, path, branch
 
 
-def remove_worktree(root, block, key):
+def remove_worktree(root, block, key, company=None):
     """After the card is closed: removes its worktree when it has nothing uncommitted (the branch stays).
     Returns REMOVED, KEPT (uncommitted changes - a person looks) or NONE."""
-    main = _main_checkout(root)
-    path = worktree_path(main, block, key)
-    if not any(_same(tree, path) for tree in _worktrees(main)):
-        return "NONE"
-    if git(path, "status", "--porcelain")[1]:
-        return "KEPT"
-    rc, _, err = git(main, "worktree", "remove", path, timeout=120)
-    if rc != 0:
-        raise PrError("FAILED", f"could not remove the worktree {path}: {err}")
-    git(main, "worktree", "prune")
-    return "REMOVED"
+    try:
+        return worktree.remove(root, key, worktree_settings(block, company)["dir"], "sdlc.worktree.dir")
+    except worktree.WorktreeError as e:
+        raise PrError(e.result, str(e))
 
 
 def split_text(text):
@@ -251,16 +231,28 @@ class GitHub:
         except github_api.GitHubApiError as e:
             raise PrError("FAILED", f"the forge {e}".replace(f"/repos/{self.owner}/{self.repo}", "", 1))
 
-    def open_or_update(self, head, base, title, body, draft=False):
-        """(OPENED | UPDATED, url). One pull request per branch: an open one is updated."""
+    def open_or_update(self, head, base, title, body, draft=False, details=None):
+        """(OPENED | UPDATED, url). One pull request per branch: an open one is updated. `details`, when given, is filled
+        with what the CI check needs: number, head_sha, node_id, draft."""
         query = urllib.parse.urlencode({"head": f"{self.owner}:{head}", "state": "open"})
         existing = self.request("GET", f"/pulls?{query}") or []
         if existing:
             number = existing[0]["number"]
             updated = self.request("PATCH", f"/pulls/{number}", {"title": title, "body": body}) or existing[0]
+            _details(details, updated, existing[0])
             return "UPDATED", updated.get("html_url") or existing[0].get("html_url")
         created = self.request("POST", "/pulls", {"title": title, "head": head, "base": base, "body": body, "draft": bool(draft)})
+        _details(details, created or {}, {})
         return "OPENED", (created or {}).get("html_url")
+
+
+def _details(target, pr, fallback):
+    if target is None:
+        return
+    pick = lambda key: pr.get(key) if pr.get(key) is not None else fallback.get(key)  # noqa: E731
+    head = pick("head") if isinstance(pick("head"), dict) else {}
+    target.update(number=pick("number"), head_sha=head.get("sha"), node_id=pick("node_id"), draft=pick("draft"),
+                  url=pick("html_url"))
 
 
 def comment(root, block, company_id, text, opener=None, env=None):
@@ -285,8 +277,13 @@ def comment(root, block, company_id, text, opener=None, env=None):
     return "COMMENTED"
 
 
-def open_pr(root, block, company_id, key, text, opener=None, env=None):
-    """Opens (or updates) the pull request of the card's branch. Returns (result, url)."""
+def open_pr(root, block, company_id, key, text, opener=None, env=None, pushed=None, draft=None, details=None):
+    """Opens (or updates) the pull request of the card's branch. Returns (result, url).
+
+    pushed: the push.json of the feature (push_feature.py) - the pull request is only opened from the commit that was
+    validated and published: HEAD must still be that commit, and the pull request's head must be it too.
+    draft: True/False overrides `sdlc.pr.draft` (the CI check opens it as a draft and marks it ready when the checks
+    are green). details: filled with number, head_sha, node_id, draft and url."""
     pr = block.get("pr") if isinstance(block.get("pr"), dict) else {}
     if pr.get("enabled") is False:
         return "DISABLED", None
@@ -312,10 +309,20 @@ def open_pr(root, block, company_id, key, text, opener=None, env=None):
     host, owner, repo = parsed
     if "github" not in host and not opener:
         raise PrError("UNSUPPORTED", f"the forge of {host} is not supported (GitHub only)")
+    local = git(root, "rev-parse", "HEAD")[1]
+    if pushed and pushed.get("sha") and pushed["sha"] != local:
+        raise PrError("NOT_PUSHED", f"HEAD ({local[:12]}) is not the commit that was validated and published "
+                                    f"({pushed['sha'][:12]}): run the Validation and the push again")
     token = token_for(block, company_id, env)
     if not token:
         raise PrError("NO_TOKEN", "no token to open the pull request (sdlc.pr.token, JARVIS_GITHUB_TOKEN_<ID> or GITHUB_TOKEN)")
-    return GitHub(host, owner, repo, token, opener).open_or_update(head, base, title, body, pr.get("draft") is True)
+    info = {} if details is None else details
+    as_draft = pr.get("draft") is True if draft is None else bool(draft)
+    result = GitHub(host, owner, repo, token, opener).open_or_update(head, base, title, body, as_draft, info)
+    if pushed and info.get("head_sha") and info["head_sha"] != pushed.get("sha"):
+        raise PrError("FAILED", f"the pull request's head is {info['head_sha'][:12]}, not the validated commit "
+                                f"{pushed['sha'][:12]}: someone moved the branch - a person decides")
+    return result
 
 
 def main(argv=None):
@@ -340,6 +347,7 @@ def main(argv=None):
         print(f"open_pr: {e}", file=sys.stderr)
         return 2
     block = card_ready.sdlc_block(cfg, company["id"])
+    trees = card_ready.company_block(cfg, company["id"], "worktree")
     root = os.path.abspath(args.root)
     try:
         if args.action == "branch":
@@ -347,19 +355,29 @@ def main(argv=None):
             print(f"result={result} branch={name}")
             return 0
         if args.action == "worktree":
-            result, path, name = ensure_worktree(root, block, args.key)
+            result, path, name = ensure_worktree(root, block, args.key, trees)
             print(f"result={result} branch={name} path={path}")
             return 0
         if args.action == "worktree-remove":
-            print(f"result={remove_worktree(root, block, args.key)}")
+            print(f"result={remove_worktree(root, block, args.key, trees)}")
             return 0
         path = jp.from_args(args, "open_pr").doc(args.key, "pull-request")
         text = ""
         if os.path.isfile(path):
             with open(path, encoding="utf-8-sig") as f:
                 text = f.read()
-        result, url = open_pr(root, block, company["id"], args.key, text)
-        print(f"result={result}" + (f" url={url}" if url else ""))
+        import push_feature
+        paths = jp.from_args(args, "open_pr")
+        pushed = push_feature.read_push(paths.task(args.key))
+        # with the CI check on, the pull request is born a draft: its checks run, and it is marked ready for review only
+        # when they are green (ci_status.py ready) - a person never gets a pull request whose CI is red
+        import ci_status
+        ci_on = ci_status.settings(card_ready.company_block(cfg, company["id"], "ci"))["enabled"]
+        details = {}
+        result, url = open_pr(root, block, company["id"], args.key, text, pushed=pushed,
+                              draft=True if ci_on and ci_status.github_remote(root) else None, details=details)
+        extra = "".join(f" {k}={details[k]}" for k in ("number", "head_sha", "draft") if details.get(k) is not None)
+        print(f"result={result}" + (f" url={url}" if url else "") + extra)
         return 0
     except PrError as e:
         print(f"open_pr: {e}", file=sys.stderr)

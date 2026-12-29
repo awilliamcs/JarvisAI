@@ -239,7 +239,7 @@ issue of the same repository; an issue in another repository needs `JARVIS_PR_TO
 | --- | --- |
 | `JARVIS_JIRA_TOKEN` | API token of the Jira service account (step 1); not needed when the cards are GitHub issues |
 | `JARVIS_SLACK_TOKEN` | Bot token of the Slack app (step 3) |
-| `JARVIS_PR_TOKEN` | Token of the pull request and of the artifacts repository |
+| `JARVIS_PR_TOKEN` | Token of the pull request, of its CI (checks and commit statuses read) and of the artifacts repository |
 | `JARVIS_AGENT_KEYS` | Credentials of the LLM providers, a JSON object: `{"claude": {"subscription": "...", "api_key": "..."}, "codex": {"api_key": "..."}, "deepseek": {"api_key": "..."}}`. One subscription and one API key per provider at most; the API keys are used only when every subscription is at its limit |
 | `JARVIS_REPO_TOKEN` | Only when the Jarvis IA repository is private |
 | `JARVIS_DASHBOARD_TOKEN` | Only with the central dashboard (step 8) |
@@ -313,7 +313,7 @@ One page with every card and its stage, for the cards that ran on runners. Guide
 | 2 | Flow | Constitution, Specify, Plan | A question in the thread, or "waiting for the OK of an approver" |
 | 3 | Person | Answers with `@jarvis <answer>` (as many times as there are questions) | The planning resumes |
 | 4 | Approver | Reads spec and plan in the artifacts repository and writes `@jarvis ok` | Card → approved, then in progress; development starts |
-| 5 | Flow | Tasks, Execute, Validation, push, Delivery | Commits on `feature/ABC-123`; pull request opened; card → in review |
+| 5 | Flow | Tasks, Execute, Validation, push, Delivery, CI | Commits on `feature/ABC-123`; pull request opened as a draft and marked ready once its CI is green; card → in review |
 | 6 | Flow | Rounds of agent review, with fixes | A comment per round on the pull request |
 | 7 | Person | Reviews and merges the pull request | - |
 | 8 | Pipeline or person | Runs `jarvis-sdlc-close` after the publication | Card → done; closing message in the thread |
@@ -352,6 +352,9 @@ the thread, and the card goes to the `blocked` status when the flow needs a pers
 | `limit=true`, exit code 12 | Every subscription and every API key of `agents.order` reached its usage limit | Nothing: `jarvis-sdlc-retry` resumes the card (twice an hour). If it is frequent, add an API key or another provider to the order |
 | The card stops with `agents.tools.<id>.credentials ... is no longer read` | A configuration of before 2.12 with a list of tokens | Move one token to `agents.tools.<id>.subscription` and remove `credentials` (one account per provider) |
 | Pull request opened but its checks do not run | It was opened with the job's own token | Set `JARVIS_PR_TOKEN` |
+| The card stops with `ci-red`, `ci-pending` or `ci-none` | The CI of the published commit failed after `ci.max_rounds` fix rounds, is still running after `ci.timeout_s`, or does not exist with `ci.required` | Answer in the thread: "proceed" hands the pull request over as it is; any other answer gives one more round |
+| The card stops with `base-conflict` | The branch conflicts with the base of the pull request | Bring the base into the card's branch (merge or rebase) and answer, or answer "proceed" to publish it as it is |
+| `ci_status.py` ends with `NO_TOKEN` | No GitHub token for the company | `JARVIS_GITHUB_TOKEN_<ID>` locally, `JARVIS_PR_TOKEN` on the runner, or `gh auth login` on a developer's machine |
 | The card does not change status | Status name different from the board's, or transition not allowed from the current status | `jira_client.py ... transitions <KEY>` |
 | The GitHub issue keeps its label or is not closed | The token has no Issues write on the repository of the issues (403), or the issues are in another repository than the workflow's | `JARVIS_PR_TOKEN` with Issues read/write on it; `github_issues_client.py --company <id> get <KEY>` shows the error |
 | An answer in the thread ends the job with a usage error | The card was not waiting for an answer | Answers are accepted only in `NEEDS_INPUT` |

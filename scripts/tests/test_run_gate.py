@@ -317,7 +317,7 @@ class RunTest(unittest.TestCase):
         recs = e.log()
         self.assertEqual(len(recs), 1)
         r = recs[0]
-        self.assertEqual(list(r), ["ts", "feature", "level", "command", "task", "stage", "head", "tree", "scoped", "eol_fixed",
+        self.assertEqual(list(r), ["ts", "feature", "level", "command", "task", "stage", "head", "tree", "content", "scoped", "eol_fixed",
                                    "allow_decrease", "no_red", "base_ref", "exit", "tests_total", "tests_passed", "tests_failed", "tests_skipped",
                                    "runner", "duration_s", "result", "timeout"])
         self.assertEqual((r["stage"], r["result"], r["tree"], r["timeout"]), ("execute", "PASS", None, None))  # fora do git: sem árvore

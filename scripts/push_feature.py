@@ -12,16 +12,27 @@ What it does, in this order:
   1. Chains the Validation gate (validate_validation -> validate_state) and then the gate of the acceptance tests
      (validate_acceptance: the scenarios of the feature passed on HEAD, or the stage does not apply to this
      repository). Red = does not publish.
-  2. Checks the repository: HEAD on a branch (not detached) and clean working tree.
+  2. Checks the repository: HEAD on a branch (not detached), clean working tree, and no other feature holding the
+     lock of the working folder (worktree.py); the lock is freed once the feature is published.
   3. No remote configured: warns, `result=NO_REMOTE`, exits with 0 (nothing to publish).
   4. Protected branch (main, master, develop, development, release/*, hotfix/* or the remote's
      default branch): does NOT publish, `result=PROTECTED`, exits with 3 - the orchestrator stops
      and asks; with the user's answer, it runs again with --allow-protected.
-  5. Nothing ahead of the remote: `result=UP_TO_DATE`, exits with 0.
+  5. The merge with the base of the pull request (`--base-branch`, else `sdlc.pr.base` of the company, else the
+     remote's default branch; fetched first) is computed without touching any tree (`git merge-tree`): a conflict is
+     `result=CONFLICT`, exits with 5, with the conflicted files - the orchestrator stops and asks (the flow never
+     merges nor rebases on its own; `--allow-conflict` publishes anyway, only with the user's decision). With
+     `companies[].ci.merged_build` true and the base ahead, the Build also runs on that merge
+     (`run_gate.py --level merged`): red = `result=BLOCKED motivo=merged-build`.
+     Nothing ahead of the remote: `result=UP_TO_DATE`, exits with 0.
   6. `git push [-u] <remote> <branch>` - always to the branch of the SAME name on the remote, never
      --force. Without an upstream, it uses -u; an upstream pointing to another branch is not changed.
      Failed (rejected, no credentials, no network, timeout): `result=REJECTED`, exits with 4 - the
      orchestrator stops and asks. It never retries with --force nor does pull/rebase on its own.
+  7. Confirms on the remote (`git ls-remote`) that the branch points at the validated HEAD - also when there was
+     nothing to publish: a branch that someone moved after the validation is `result=REMOTE_MOVED`, exits with 4.
+     The published commit goes to <artifacts>/Plan/<ID_Task>/push.json ({sha, branch, remote, ts, verified}): the
+     pull request (open_pr.py) and the CI check (ci_status.py) are tied to that commit.
 
 Usage:
   python3 <jarvis-root>/scripts/push_feature.py <ID_Task | directory Plan/<ID_Task>>
@@ -35,13 +46,15 @@ Usage:
   --no-chain         Does not run the Validation gate nor the acceptance tests gate first (for tests; in the flow, never).
   --unattended       No person at the keyboard: passed on to the acceptance tests gate.
 
-The last line is always `result=<PUSHED|UP_TO_DATE|NO_REMOTE|DRY_RUN|PROTECTED|REJECTED|BLOCKED> ...`.
+The last line is always `result=<PUSHED|UP_TO_DATE|NO_REMOTE|DRY_RUN|PROTECTED|REJECTED|REMOTE_MOVED|CONFLICT|BLOCKED> ...`.
 Exit codes: 0 published / nothing to publish, 1 precondition not met, 2 usage error,
-3 protected branch, 4 push failed.
+3 protected branch, 4 push failed or the remote branch is not at the validated commit, 5 conflict with the base.
 """
 
 import argparse
+import datetime
 import fnmatch
+import json
 import os
 import subprocess
 import sys
@@ -117,6 +130,116 @@ def _eval_candidates(args):
         pass
 
 
+def remote_sha(root, remote, branch, timeout=60):
+    """Commit the branch points at on the remote (`git ls-remote`): the id, "" when the branch is not there, None when
+    the remote did not answer."""
+    rc, out, _ = git(root, "ls-remote", remote, f"refs/heads/{branch}", timeout=timeout)
+    if rc != 0:
+        return None
+    return out.split()[0] if out.strip() else ""
+
+
+def _record_push(args, data):
+    """<artifacts>/Plan/<ID_Task>/push.json: the commit that was published. Never a reason to fail the push."""
+    try:
+        if os.path.isdir(args.target):
+            plan_dir = os.path.abspath(args.target)
+        else:
+            plan_dir = jp.from_args(args, "push_feature").task(args.target)
+        if not os.path.isdir(plan_dir):
+            return
+        import file_lock
+        data = dict(data, ts=datetime.datetime.now().isoformat(timespec="seconds"))
+        file_lock.atomic_write(os.path.join(plan_dir, "push.json"), json.dumps(data, indent=2) + "\n")
+    except (Exception, SystemExit):  # noqa: BLE001
+        pass
+
+
+def read_push(plan_dir):
+    """The push.json of a feature ({sha, branch, remote, ts, verified}); None when there is none."""
+    try:
+        with open(os.path.join(plan_dir, "push.json"), encoding="utf-8") as f:
+            data = json.load(f)
+        return data if isinstance(data, dict) and data.get("sha") else None
+    except (OSError, ValueError):
+        return None
+
+
+def _confirm_remote(args, root, remote, branch, result, ahead=None):
+    """Step 7: the remote branch is at the validated HEAD. Returns the exit of the script."""
+    full = git(root, "rev-parse", "HEAD")[1]
+    head = full[:12]
+    there = remote_sha(root, remote, branch, timeout=min(args.timeout, 60))
+    if there is None:
+        print(f"  WARN  could not confirm `{remote}/{branch}` (no answer from the remote) - recorded as not verified")
+    elif there != full:
+        print(f"  ERROR `{remote}/{branch}` points at {there[:12] or '(nothing)'}, not at the validated HEAD {head} - "
+              "someone moved the branch after the validation: stop and ask the user (never --force, never pull on your own)")
+        return finish(4, "REMOTE_MOVED", branch=branch, remote=remote, head=head, remote_head=there[:12] or None)
+    _record_push(args, {"sha": full, "branch": branch, "remote": remote, "verified": there is not None, "result": result})
+    try:  # published: the working folder is free for another feature (a later fix round takes it again)
+        import worktree
+        worktree.release(root, os.path.basename(os.path.normpath(args.target)) if os.path.isdir(args.target) else args.target)
+    except Exception:  # noqa: BLE001
+        pass
+    _eval_candidates(args)
+    return finish(0, result, branch=branch, remote=remote, head=head, sha=full, commits=ahead)
+
+
+def _company_blocks(args):
+    """(sdlc block, ci block) of the company of --company; ({}, {}) without one."""
+    if not getattr(args, "company", None):
+        return {}, {}
+    try:
+        import card_ready
+        import jarvis_company
+        _, cfg, _ = jarvis_company.load(getattr(args, "config", None))
+        company = jarvis_company.resolve(args.company, getattr(args, "config", None))
+        return card_ready.sdlc_block(cfg, company["id"]), card_ready.company_block(cfg, company["id"], "ci")
+    except Exception:  # noqa: BLE001
+        return {}, {}
+
+
+def _check_base(args, root, remote):
+    """Step 5: the branch merges with the base of the pull request (and, with ci.merged_build, the Build passes on the
+    merge). None to go on, or the exit of the script."""
+    import worktree
+    sdlc, ci = _company_blocks(args)
+    pr = sdlc.get("pr") if isinstance(sdlc.get("pr"), dict) else {}
+    base_ref = worktree.base_ref_for(root, args.base_branch or str(pr.get("base") or "").strip() or None)
+    if not base_ref:
+        return None
+    worktree.fetch_base(root, base_ref, timeout=min(args.timeout, 120))
+    if git(root, "rev-parse", "--verify", "--quiet", base_ref)[0] != 0:
+        print(f"  WARN  base {base_ref} not found - conflict with the base not checked")
+        return None
+    status, detail = worktree.conflicts_with(root, base_ref)
+    head = git(root, "rev-parse", "--short", "HEAD")[1]
+    if status == "UNKNOWN":
+        print(f"  WARN  conflict with {base_ref} not checked (git merge-tree: {detail[0] if detail else '?'}; git 2.38+ needed)")
+    elif status == "CONFLICT" and not args.allow_conflict:
+        shown = ", ".join(detail[:8]) + (f" and {len(detail) - 8} more" if len(detail) > 8 else "")
+        print(f"  ERROR the branch conflicts with {base_ref} in {len(detail)} file(s): {shown} - the pull request could not be "
+              "merged and its CI would not run on it. Stop and ask the user: bring the base into the branch (merge or "
+              "rebase, a person's decision) and validate again, or publish as it is (--allow-conflict)")
+        return finish(5, "CONFLICT", base=base_ref, files=len(detail), head=head)
+    elif status == "CONFLICT":
+        print(f"  WARN  the branch conflicts with {base_ref} ({len(detail)} file(s)) - published anyway (--allow-conflict)")
+    behind = git(root, "rev-list", "--count", f"HEAD..{base_ref}")[1]
+    if status == "CLEAN" and ci.get("merged_build") is True and behind not in ("", "0") and not args.no_chain:
+        print(f"--- Build on the merge with {base_ref} ({behind} commit(s) of the base the branch does not have) ---")
+        import run_gate
+        argv = [args.target, "--level", "merged", "--stage", "push", "--root", root, "--base-ref", base_ref]
+        for flag in ("company", "project", "base"):
+            if getattr(args, flag, None):
+                argv += [f"--{flag}", getattr(args, flag)]
+        if run_gate.main(argv) != 0:
+            print("  ERROR the Build fails on the merge with the base - the pull request's CI would fail: bring the base into "
+                  "the branch and fix, or stop and ask the user")
+            return finish(1, "BLOCKED", motivo="merged-build", base=base_ref)
+    return None
+
+
 def _plan_dir(args):
     if os.path.isdir(args.target):
         return os.path.abspath(args.target)
@@ -137,6 +260,8 @@ def main(argv=None):
     p.add_argument("--no-chain", action="store_true", help="Does not chain the Validation gate nor the acceptance tests gate")
     p.add_argument("--unattended", action="store_true", help="No person at the keyboard (passed on to the acceptance tests gate)")
     p.add_argument("--timeout", type=int, default=DEFAULT_TIMEOUT, help=f"Timeout of the git push in seconds (default: {DEFAULT_TIMEOUT})")
+    p.add_argument("--base-branch", default=None, help="Base of the pull request the conflict check merges with (default: sdlc.pr.base, else the remote's default branch)")
+    p.add_argument("--allow-conflict", action="store_true", help="Publishes even when the branch conflicts with the base - only with the user's decision")
     jp.add_arguments(p)
     args = p.parse_args(argv)
     root = os.path.abspath(args.root)
@@ -159,6 +284,12 @@ def main(argv=None):
                   "(or with the user's decision recorded: validate_acceptance.py --waive)")
             return finish(1, "BLOCKED", motivo="acceptance")
 
+    feature = os.path.basename(os.path.normpath(args.target)) if os.path.isdir(args.target) else args.target
+    import worktree
+    busy = worktree.guard(root, feature, take_it=False)
+    if busy:
+        print(f"  ERROR {busy}")
+        return finish(1, "BLOCKED", motivo="folder-in-use")
     rc, branch, err = git(root, "rev-parse", "--abbrev-ref", "HEAD")
     if rc != 0:
         print(f"  ERROR {root} is not a usable git repository: {err}")
@@ -185,6 +316,10 @@ def main(argv=None):
         print(f"  WARN  `{branch}` is a protected branch - a direct push to it needs the user's authorisation (--allow-protected)")
         return finish(3, "PROTECTED", branch=branch, remote=remote, head=head)
 
+    code = _check_base(args, root, remote)
+    if code is not None:
+        return code
+
     # Commits ahead of the branch of the same name on the remote (by the local reference; no fetch).
     tracking = f"refs/remotes/{remote}/{branch}"
     has_tracking = git(root, "rev-parse", "--verify", "--quiet", tracking)[0] == 0
@@ -192,8 +327,7 @@ def main(argv=None):
         ahead = int(git(root, "rev-list", "--count", f"{tracking}..HEAD")[1] or 0)
         if ahead == 0:
             print(f"  nothing to publish: `{branch}` is already at `{remote}/{branch}`")
-            _eval_candidates(args)
-            return finish(0, "UP_TO_DATE", branch=branch, remote=remote, head=head)
+            return _confirm_remote(args, root, remote, branch, "UP_TO_DATE")
     else:
         ahead = None  # new branch on the remote
 
@@ -211,8 +345,7 @@ def main(argv=None):
         print("  do not use --force nor pull/rebase on your own: stop and ask the user")
         return finish(4, "REJECTED", branch=branch, remote=remote, head=head)
     print(f"  published: `{branch}` -> `{remote}/{branch}` ({label}, HEAD {head})")
-    _eval_candidates(args)
-    return finish(0, "PUSHED", branch=branch, remote=remote, head=head, commits=ahead)
+    return _confirm_remote(args, root, remote, branch, "PUSHED", ahead)
 
 
 if __name__ == "__main__":

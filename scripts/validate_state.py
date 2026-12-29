@@ -38,6 +38,10 @@ What it checks (heuristic markdown inspection, not a full parser):
            tests_skipped rose against the lowest previous one ('skipped tests rose (M → N)'), or it
            lists tests of the base of the branch that are gone or skipped (tests_gone /
            tests_skipped_new) without allow_decrease
+  ERROR  - no gate of the closing level (build; quick profile: quick, full or build) passed on the code of
+           HEAD: the `content` of gate-log.jsonl (the git tree the command ran on) is compared with the
+           tree of HEAD - the commit that is published must be the one that was built and tested (a log
+           whose records carry no `content`, written by an older run_gate.py, only warns)
   ERROR  - tasks.md with '**Cycle**: tdd' and a task whose `Tests` is not `none` without a red run in
            gate-log.jsonl (level red, result PASS: the tests failed before the implementation) and
            without a gate recorded with --no-red "<reason>"
@@ -101,6 +105,7 @@ sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import jarvis_paths as jp  # noqa: E402
 import artifact_labels as al  # noqa: E402
 import check_commit  # noqa: E402
+import git_tree as gt  # noqa: E402
 import validate_tasks  # noqa: E402
 
 # Forces UTF-8 output (the Windows console defaults to cp1252 and corrupts accents).
@@ -127,7 +132,8 @@ PLACEHOLDER_VALUE_RE = re.compile(r"^\[.*\]$")
 # Signal in validation.md that requires a recorded lesson (references/lessons.md).
 LESSON_SIGNAL_RE = re.compile(r"⚠|Lacuna de precisão|Spec[ -]precision gap|SPEC_DEVIATION|Sobreviveu|Survived|❌|\bGAP\b")
 GATE_LOG_FILE = "gate-log.jsonl"   # written by run_gate.py in Plan/<ID_Task>/
-NOT_A_GATE = ("sensor", "red")     # runs recorded in the gate-log whose command is expected to fail
+NOT_A_GATE = ("sensor", "red", "merged")  # runs recorded in the gate-log that do not close a feature: the command is
+#                                          expected to fail (sensor, red), or it ran on the merge with the base (merged)
 LESSONS_FILE = "lessons.json"      # written by lessons.py in <artifacts>/ (parent of Plan/)
 # Structural names cited in the messages, in both forms (English / Portuguese).
 VERDICT_NAME = al.both("Veredito", "validation")
@@ -338,9 +344,34 @@ def _count(value):
     return value if isinstance(value, int) and not isinstance(value, bool) else None
 
 
-def _check_gate_log(fdir, errors, warnings, name, profile="full"):
+def _check_gate_at_head(records, root, errors, warnings, name, profile="full"):
+    """A gate of the closing level passed on the code of HEAD: some record's `content` (the git tree the command ran on)
+    is the tree of HEAD. The last record alone proves nothing about HEAD - a fix committed after the Build, or a Build
+    run before the last commit with other files around, leaves a green log over code that was never built."""
+    if root is None or not _is_git_repo(root):
+        return
+    target = gt.head_tree(root)
+    if not target:
+        return
+    if not any(r.get("content") for r in records):
+        warnings.append(f"{name}: {GATE_LOG_FILE} records no code tree (`content`, older run_gate.py) - the gate on the "
+                        "commit that is published is not checked")
+        return
+    levels = ("quick", "full", "build") if profile == "quick" else ("build",)
+    for r in records:
+        if r.get("content") == target and r.get("exit") == 0 and r.get("result", "PASS") == "PASS" and r.get("level") in levels:
+            return
+    head = (_git(root, "rev-parse", "--short=9", "HEAD") or "?").strip()
+    errors.append(
+        f"{name}: no {' / '.join(levels)} gate passed on the code of HEAD ({head}) - the commit that is published must be "
+        f"the one that was built and tested: run run_gate.py {name} --level {levels[-1]} on HEAD"
+    )
+
+
+def _check_gate_log(fdir, errors, warnings, name, profile="full", root=None):
     """gate-log.jsonl (run_gate.py): last gate passed, at build level (quick profile: quick, full or build), with no drop
-    in the test count, no rise in the skipped tests and no test of the base gone or skipped."""
+    in the test count, no rise in the skipped tests and no test of the base gone or skipped; and a gate of that level
+    passed on the code of HEAD."""
     path = os.path.join(fdir, GATE_LOG_FILE)
     if not os.path.isfile(path):
         warnings.append(f"{name}: {GATE_LOG_FILE} missing - gates not recorded by run_gate.py")
@@ -374,6 +405,7 @@ def _check_gate_log(fdir, errors, warnings, name, profile="full"):
             f"{name}: last recorded gate failed (exit {last.get('exit')}, level {level}, "
             f"command '{str(last.get('command', ''))[:60]}') - run the gate until it passes before closing"
         )
+    _check_gate_at_head(records, root, errors, warnings, name, profile)
     if profile == "quick":
         if level not in ("quick", "full", "build"):
             warnings.append(f"{name}: last recorded gate is '{level}' - the quick profile closes with a quick, full or build gate (tests run) last")
@@ -592,7 +624,7 @@ def _check_feature(fdir, name, root, profile=None):
         # Compact flow: there is no Verifier. Completion = every task committed in the range, last gate green, clean tree.
         rng = _quick_range(fdir, root, errors, warnings, name)
         _check_task_commits(fdir, root, rng, errors, warnings, name)
-        _check_gate_log(fdir, errors, warnings, name, profile)
+        _check_gate_log(fdir, errors, warnings, name, profile, root)
         return errors, warnings
     if not os.path.exists(vpath):
         errors.append(
@@ -640,7 +672,7 @@ def _check_feature(fdir, name, root, profile=None):
         warnings.append(f"{name}: {root} is not a git repository - existence of the evidence files not checked")
 
     _check_task_commits(fdir, root, rng, errors, warnings, name)
-    _check_gate_log(fdir, errors, warnings, name, profile)
+    _check_gate_log(fdir, errors, warnings, name, profile, root)
     _check_lessons(text, _project_dir(fdir), warnings, name)
 
     return errors, warnings

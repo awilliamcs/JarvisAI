@@ -50,6 +50,15 @@ def sdlc_block(cfg, company_id):
     return {}
 
 
+def company_block(cfg, company_id, name):
+    """A raw block of the company in the configuration file (`ci`, `worktree`...); {} when missing."""
+    for entry in (cfg.get("companies") or []) if isinstance(cfg, dict) else []:
+        if isinstance(entry, dict) and fold(entry.get("id")) == fold(company_id):
+            block = entry.get(name)
+            return block if isinstance(block, dict) else ({"enabled": block} if isinstance(block, bool) else {})
+    return {}
+
+
 def approvers(block):
     raw = block.get("approvers")
     if isinstance(raw, str):

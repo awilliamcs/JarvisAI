@@ -33,6 +33,8 @@ permissions:
   contents: write
   pull-requests: write
   issues: write         # companies whose cards are GitHub issues (tracker = github): labels, comments, closing
+  checks: read          # the CI of the published commit (ci_status.py), before the pull request is marked ready
+  statuses: read
 
 # One job per card at a time; a second request for the same card waits instead of cancelling the first.
 concurrency:

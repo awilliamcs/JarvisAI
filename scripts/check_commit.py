@@ -187,6 +187,9 @@ def main(argv=None):
     p.add_argument("--card", "--jira", dest="jira", default=None,
                    help="key of the feature's card: Jira (NN-1234) or GitHub issue (GH-123, owner/repo#123); requires the footer 'Refs: <KEY>'")
     p.add_argument("--root", default=".", help="repository whose staged files have the line ending checked (default: current directory)")
+    p.add_argument("--feature", default=None,
+                   help="ID of the feature the commit belongs to (default: --card): the commit is refused when another "
+                        "feature holds the lock of the working folder (worktree.py)")
     p.add_argument("--no-eol", action="store_true", help="do not check the line ending (LF/CRLF) of the staged files")
     args = p.parse_args(argv)
 
@@ -202,6 +205,12 @@ def main(argv=None):
         return 0
 
     errors, warnings = check(message, task=args.task, jira=args.jira)
+    owner = args.feature or args.jira
+    if owner:
+        import worktree
+        busy = worktree.guard(os.path.abspath(args.root), owner, take_it=False)
+        if busy:
+            errors.append(busy)
     if not args.no_eol:
         try:
             eol = check_eol.scan(args.root, staged=True)

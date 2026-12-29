@@ -70,8 +70,10 @@ SDLC = {
     "artifacts_repo": None,  # git repository that carries the artifacts between runners; null = local artifacts only
     "branch": None,       # branch of a card, with {key}; null = feature/{key}
     "worktree": {         # one worktree per card: several cards on one machine, the main checkout never switched
-        "enabled": None,  # true = the run and the review work in <dir>/<KEY>; null = the repository is put on the branch
-        "dir": None,      # folder of the worktrees, outside the repository; relative = from its parent; null = <repo>-worktrees
+        "enabled": None,  # true = the plan, the run and the review work in <dir>/<KEY>; false = the repository is put on
+                          # the branch; null = the company's worktree.enabled (on by default), off on a CI runner
+        "dir": None,      # folder of the worktrees, outside the repository; relative = from its parent;
+                          # null = the company's worktree.dir, else <repo>-worktrees
     },
     "pr": {
         "enabled": None,  # null/true = opens the pull request after the Delivery; false = stops at the push
@@ -153,6 +155,26 @@ COMPANY = {
     "memory": {
         "enabled": None,      # null/false = off; only true turns it on (it sends the project's decisions to a server)
         "file": None,         # the company's memory file (model: setups/memory.example.json)
+    },
+    # One worktree per feature (jarvis-dev) and per card (jarvis-sdlc, when sdlc.worktree.enabled is null): sessions and
+    # tasks running at the same time never share a working tree; each working folder also has a lock (worktree.py).
+    "worktree": {
+        "enabled": None,      # null/true = on; false = the feature runs in the repository itself (the lock still applies)
+        "dir": None,          # folder of the worktrees, outside the repository; relative = from its parent; null = <repo>-worktrees
+        "branch": None,       # branch of a feature, with {key}; null = feature/{key}
+        "copy": None,         # files git does not carry that a new worktree needs (globs: [".env.local"]); never overwritten
+        "setup": None,        # command that prepares a new worktree ("npm ci"), or {"<repository>": "<command>", "*": "..."}
+    },
+    # The CI of the published commit, read from the forge (GitHub) after the push, before a person reviews the pull request.
+    "ci": {
+        "enabled": None,      # null/true = on; false = the CI is not read and the pull request is not opened as a draft
+        "timeout_s": None,    # how long to wait for the checks to finish; null = 1800
+        "interval_s": None,   # between two reads; null = 30
+        "appear_s": None,     # how long to wait for the first check to show up; null = 180
+        "required": None,     # true = a commit with no CI stops the card (ci-none); null = false
+        "max_rounds": None,   # fix rounds of a red CI in jarvis-sdlc before a person decides; null = 2
+        "ignore": None,       # names of checks to leave out, with * ("codecov/*"); null = none
+        "merged_build": None,  # true = before the push, the Build also runs on the merge with the base; null = false
     },
     "sdlc": SDLC,
 }

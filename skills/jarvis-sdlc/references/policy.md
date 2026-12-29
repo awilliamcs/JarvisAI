@@ -21,7 +21,8 @@ The references of the flow stop in several places to ask the user. In this flow 
 | `no-tests` | The project has no tests and no test command | `needs_input` | `needs_input` |
 | `test-wrong` | An existing test looks wrong | Does not occur | `needs_input`; never edit the assertion on your own |
 | `finding-discard` | Discarding a finding of the review | Does not occur | Medium and Low: discard with the reason, as the reference says. High: never discard - fix it; when it cannot be fixed, `needs_input` |
-| `push-protected` | Push refused (protected branch, rejected) | Does not occur | The orchestrator handles the push; do not push |
+| `push-protected` · `push-conflict` | Push refused (protected branch, rejected, remote branch moved), or the branch conflicts with the base of the pull request | Does not occur | The orchestrator handles the push and asks a person; do not push, merge or rebase |
+| `ci-red` | The CI of the published commit failed | Does not occur | The orchestrator reads the CI and hands the failed checks to a fix round: fix only those, never the CI configuration or a test's expectation; do not push |
 | `acceptance-invalid` | The acceptance tests cannot be prepared (tests file wrong, something missing on the machine) | Does not occur | The orchestrator runs the acceptance tests after the Validation; do not start a project and do not run the scenarios |
 | `acceptance-publish` | Publishing the result of the acceptance tests to the card | Does not occur | The orchestrator publishes it; do not comment on the card and do not attach anything |
 | `acceptance-rounds` | A scenario still fails after the third round of fixes | Does not occur | The orchestrator counts the rounds and stops the card; fix only the failed scenarios it hands you, never the expected result |

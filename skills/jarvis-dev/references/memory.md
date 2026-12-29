@@ -77,6 +77,7 @@ Captures the mid-task / in-progress state so that the work can be resumed withou
 - **Blockers**: [none | description]
 - **Uncommitted files**: [list or "none"]
 - **Branch**: [git branch name]
+- **Worktree**: [the folder printed by `worktree.py ensure` | the repository itself (`MAIN` / `DISABLED`)]
 - **Advance mode**: [confirmed | automatic ("<literal excerpt of the prompt>")]
 - **Language**: [the artifacts' language (the company's `language`; `en` when none is set) | language requested by the user]
 ```

@@ -16,6 +16,7 @@ sys.path.insert(0, os.path.dirname(HERE))
 sys.path.insert(0, HERE)
 
 import artifact_labels as al  # noqa: E402
+import git_tree  # noqa: E402
 import lang_util  # noqa: E402
 import lessons  # noqa: E402
 import test_validators as tv  # noqa: E402
@@ -103,6 +104,7 @@ HANDOFF_PT = """## Handoff
 - **Blockers**: [none | description]
 - **Uncommitted files**: [list or "none"]
 - **Branch**: [git branch name]
+- **Worktree**: [folder of the feature]
 - **Modo de avanço**: [confirmado | automático ("<literal excerpt of the prompt>")]
 - **Idioma**: [pt-BR | language requested by the user]
 """
@@ -291,7 +293,8 @@ class TestValidateStateEnglishGit(tv.GitEnv):
         tv.write(os.path.join(fdir, "tasks.md"), tasks.replace("{T1}", sha[:7]))
         tv.write(os.path.join(fdir, "validation.md"), validation.replace("abc123..def456", f"{init}..HEAD"))
         seen = tv.gate_rec(level="red", exit=1, tests_total=2, task="T1", result="PASS", red="tests") if red else ""
-        tv.write(os.path.join(fdir, "gate-log.jsonl"), seen + tv.gate_rec(level="build", exit=0, tests_total=10))
+        self.tree = git_tree.head_tree(repo)  # the Build ran on the code of HEAD
+        tv.write(os.path.join(fdir, "gate-log.jsonl"), seen + tv.gate_rec(level="build", exit=0, tests_total=10, content=self.tree))
         return repo, fdir
 
     def test_english_report_passes_with_git(self):
@@ -308,13 +311,13 @@ class TestValidateStateEnglishGit(tv.GitEnv):
         self.assertIn("1 task(s) with tests and no red run in gate-log.jsonl (T1)", out)
         log = os.path.join(fdir, "gate-log.jsonl")
         # a red whose tests did not fail does not count; the reason given to the task's gate does
-        tv.write(log, tv.gate_rec(level="red", exit=0, task="T1", result="FAIL") + tv.gate_rec(level="build", exit=0))
+        tv.write(log, tv.gate_rec(level="red", exit=0, task="T1", result="FAIL") + tv.gate_rec(level="build", exit=0, content=self.tree))
         self.assertEqual(tv.run_capture(validate_state.main, [fdir, "--root", repo])[0], 1)
-        tv.write(log, tv.gate_rec(level="quick", exit=0, task="T1", no_red="refactoring") + tv.gate_rec(level="build", exit=0))
+        tv.write(log, tv.gate_rec(level="quick", exit=0, task="T1", no_red="refactoring") + tv.gate_rec(level="build", exit=0, content=self.tree))
         rc, out = tv.run_capture(validate_state.main, [fdir, "--root", repo])
         self.assertEqual(rc, 0, out)
         # the red is not a gate: last in the log, it neither closes nor fails the feature
-        tv.write(log, tv.gate_rec(level="build", exit=0) + tv.gate_rec(level="red", exit=1, task="T1", result="PASS"))
+        tv.write(log, tv.gate_rec(level="build", exit=0, content=self.tree) + tv.gate_rec(level="red", exit=1, task="T1", result="PASS"))
         rc, out = tv.run_capture(validate_state.main, [fdir, "--root", repo])
         self.assertEqual((rc, "WARN" in out), (0, False), out)
 
