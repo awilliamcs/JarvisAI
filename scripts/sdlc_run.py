@@ -1,6 +1,10 @@
 #!/usr/bin/env python3
 """
-sdlc_run.py - orchestrator of jarvis-sdlc: takes one Jira card through the jarvis-dev flow without a terminal.
+sdlc_run.py - orchestrator of jarvis-sdlc: takes one card through the jarvis-dev flow without a terminal.
+
+The card is a Jira card or, for a company with `companies[].tracker = "github"`, a GitHub issue (key GH-<number>;
+`#123`, `owner/repo#123` and the issue URL are accepted and become GH-123). Everything said here about Jira (status
+transitions, comments) happens on the issue: the statuses are labels (`sdlc.github_labels`) and `close` closes it.
 
 The flow is driven HERE, by a state machine, and not by the text of a skill. The LLM tool is called only for the
 work that needs a model, one fresh session per stage, through agent_driver.py (Claude Code, Codex, Copilot...). After
@@ -39,8 +43,8 @@ Commands:
   sdlc_run.py status  <KEY> --company <id> [--json]
   sdlc_run.py pending --company <id> [--root <repo>]            cards that stopped for lack of a credential
 
-Common options: --tool <claude|codex|copilot> (default: agents.default, else claude) · --offline (does not call Jira:
-no status transition, no comment; the card is read from --card-file) · --from <stage> (runs again from a stage).
+Common options: --tool <claude|codex|copilot> (default: agents.default, else claude) · --offline (does not call the
+tracker: no status transition, no comment; the card is read from --card-file) · --from <stage> (runs again from a stage).
 
 Exit code: 0 DONE · 10 NEEDS_INPUT · 11 AWAITING_APPROVAL · 12 LIMIT · 1 FAILED · 2 usage or configuration.
 The last line of the output is always `status=<STATUS> key=<KEY> ...`.
@@ -109,9 +113,11 @@ class UsageError(Exception):
 
 
 class Context:
-    def __init__(self, key, company, root, sdlc_dir, cfg=None, tool=None, language="en", offline=False, artifacts_dir=None):
+    def __init__(self, key, company, root, sdlc_dir, cfg=None, tool=None, language="en", offline=False, artifacts_dir=None,
+                 tracker="jira"):
         self.key = key
         self.company = company
+        self.tracker = tracker  # where the card lives: jira | github (companies[].tracker)
         self.root = os.path.abspath(root)
         self.sdlc_dir = sdlc_dir
         self.artifacts_dir = artifacts_dir  # project folder of the artifacts: outside the repository, the stages write to it
@@ -331,28 +337,40 @@ def _guardrail_fix_context(record):
 
 
 # --------------------------------------------------------------------------- #
-# Jira side effects (never decide the result of a run)
+# Side effects on the card - Jira or GitHub issue (never decide the result of a run)
 # --------------------------------------------------------------------------- #
 
 def jira_move(ctx, status_key, comment=None, client_factory=None):
-    """Moves the card to the configured status and comments. Any failure is recorded as an event, never raised."""
+    """Moves the card to the configured status and comments, in the tracker of the company (Jira status transition, or
+    labels of a GitHub issue - `done` closes it). Any failure is recorded as an event, never raised. The name stays for
+    compatibility; the events keep the names `jira` / `jira_error` whatever the tracker (with `tracker` in them)."""
     if ctx.offline:
         return None
-    statuses = ctx.block.get("jira_status") if isinstance(ctx.block.get("jira_status"), dict) else {}
-    target = str(statuses.get(status_key) or "").strip()
+    import card_source
+    tracker = getattr(ctx, "tracker", "jira") or "jira"
+    target = card_source.target_of(tracker, ctx.block, status_key)
     if not target and not comment:
         return None
     try:
-        import jira_client
-        client = (client_factory or jira_client.from_company)(ctx.company)
-        outcome = client.transition(ctx.key, target) if target else None
+        if client_factory:
+            client = client_factory(ctx.company)
+        else:
+            _, client = card_source.client_for(ctx.company, root=ctx.root, ref=ctx.key, block=ctx.block, tracker=tracker)
+        outcome = card_source.move(tracker, client, ctx.key, ctx.block, status_key) if target else None
         if comment:
             client.add_comment(ctx.key, comment)
-        sr.append_jsonl(ctx.sdlc_dir, sr.EVENTS_FILE, {"event": "jira", "status": target or None, "outcome": outcome})
+        sr.append_jsonl(ctx.sdlc_dir, sr.EVENTS_FILE, {"event": "jira", "tracker": tracker, "status": target or None, "outcome": outcome})
         return outcome
-    except Exception as e:  # Jira is a side effect: the run goes on
-        sr.append_jsonl(ctx.sdlc_dir, sr.EVENTS_FILE, {"event": "jira_error", "status": target or None, "error": str(e)[:300]})
+    except Exception as e:  # the tracker is a side effect: the run goes on
+        sr.append_jsonl(ctx.sdlc_dir, sr.EVENTS_FILE, {"event": "jira_error", "tracker": tracker, "status": target or None,
+                                                       "error": str(e)[:300]})
         return None
+
+
+def read_card(ctx):
+    """The card of the run, from the tracker of the company (Jira or GitHub issue)."""
+    import card_source
+    return card_source.get_issue(ctx.company, ctx.key, root=ctx.root, block=ctx.block)
 
 
 # --------------------------------------------------------------------------- #
@@ -777,8 +795,7 @@ class Orchestrator:
         # already left the approved status: a new `run` checks only that the approval is still valid.
         started = result.get("command") == "run"
         if issue is None and not ctx.offline and not started:
-            import jira_client
-            issue = jira_client.from_company(ctx.company).get_issue(ctx.key)
+            issue = read_card(ctx)
         if isinstance(issue, dict):
             ctx.summary = issue.get("summary") or None
         if issue is not None and not started:
@@ -1027,12 +1044,19 @@ def make_context(args):
         company = jarvis_company.resolve(args.company, getattr(args, "config", None))
     except jarvis_company.ConfigError as e:
         raise UsageError(str(e))
+    tracker = company.get("tracker") or "jira"
+    if tracker == "github":  # #123, owner/repo#123 and the issue URL name the same card: GH-123
+        import github_issues_client as gic
+        ref = gic.parse_ref(args.key)
+        if not ref:
+            raise UsageError(f"'{args.key}' is not a GitHub issue (GH-123, #123, owner/repo#123 or the issue URL)")
+        args.key = gic.key_for(ref["number"])
     paths = jp.from_args(args, "sdlc_run")
     tool = (args.tool or agent_driver.default_tool(cfg)).lower()
     if tool not in agent_driver.tools():
         raise UsageError(f"unknown tool: {tool} (use {', '.join(agent_driver.tools())})")
     ctx = Context(args.key, company["id"], args.root, os.path.join(paths.task(args.key), "sdlc"), cfg=cfg, tool=tool,
-                  language=company["language"], offline=args.offline, artifacts_dir=paths.project_dir)
+                  language=company["language"], offline=args.offline, artifacts_dir=paths.project_dir, tracker=tracker)
     ctx.base_dir = paths.base
     ctx.guardrails = company.get("guardrails")
     ctx.artifacts_repo = str(ctx.block.get("artifacts_repo") or "").strip()
@@ -1174,7 +1198,7 @@ def main(argv=None):
         s.add_argument("key", help="key of the Jira card (the ID_Task of the feature)")
         jp.add_arguments(s)
         s.add_argument("--tool", default=None, help="LLM tool (default: agents.default, else claude)")
-        s.add_argument("--offline", action="store_true", help="does not call Jira (no transition, no comment)")
+        s.add_argument("--offline", action="store_true", help="does not call the tracker (no transition, no comment)")
         s.add_argument("--config", default=None, help=argparse.SUPPRESS)
         return s
 
@@ -1183,7 +1207,7 @@ def main(argv=None):
         s = command(name, text)
         s.add_argument("--from", dest="start", default=None, choices=STAGE_NAMES, help="runs again from this stage")
         if name == "run":
-            s.add_argument("--card-file", default=None, help="card as JSON instead of calling Jira")
+            s.add_argument("--card-file", default=None, help="card as JSON instead of calling the tracker")
     command("resume", "continues the segment that stopped")
     command("review", "agent review of the card's pull request, with fix rounds")
     command("close", "after the deploy: card to its final status and message in the thread")

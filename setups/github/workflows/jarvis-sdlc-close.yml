@@ -10,19 +10,20 @@ on:
   workflow_call:
     inputs:
       key:
-        description: Key of the Jira card
+        description: Key of the card (Jira, or GH-<number> for a GitHub issue)
         type: string
         required: true
   workflow_dispatch:
     inputs:
       key:
-        description: Key of the Jira card
+        description: Key of the card (Jira, or GH-<number> for a GitHub issue)
         required: true
   pull_request:
     types: [closed]
 
 permissions:
   contents: read
+  issues: write         # companies whose cards are GitHub issues (tracker = github): the issue is closed here
 
 jobs:
   close:
@@ -77,6 +78,7 @@ jobs:
           SDLC_ARTIFACTS_BASE: ${{ runner.temp }}/jarvis-artifacts
           JARVIS_CONFIG_JSON: ${{ vars.JARVIS_CONFIG_JSON }}
           JIRA_TOKEN: ${{ secrets.JARVIS_JIRA_TOKEN }}
+          PR_TOKEN: ${{ secrets.JARVIS_PR_TOKEN || github.token }}
           SLACK_TOKEN: ${{ secrets.JARVIS_SLACK_TOKEN }}
           SLACK_WEBHOOK: ${{ secrets.JARVIS_SLACK_WEBHOOK }}
           JARVIS_DASHBOARD_TOKEN: ${{ secrets.JARVIS_DASHBOARD_TOKEN }}
