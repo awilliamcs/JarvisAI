@@ -11,7 +11,7 @@ record for every tool. What differs between tools lives here, in two tables:
                 path when it does not; every neutral path taken is reported in `reduced`, so the result of a card
                 says which features ran in reduced mode.
 
-Claude Code is the reference driver, exercised against the real tool. The Codex and Copilot drivers were written from
+Claude Code is the reference driver, exercised against the real tool. The Codex, Copilot and Antigravity drivers were written from
 each tool's documentation and are marked `validated: False` until they run against the real tool; what differs in a
 given installation is corrected in the configuration file (`agents.tools.<tool>.command` / `.args`), not here.
 
@@ -34,6 +34,7 @@ import re
 import shutil
 import subprocess
 import sys
+import tempfile
 import time
 
 DEFAULT_TOOL = "claude"
@@ -51,6 +52,9 @@ CAPABILITIES = {
     "claude": {"structured_output": True, "subagents": True, "resume": True, "usage": True, "budget": True, "skills": True},
     "codex": {"structured_output": True, "subagents": False, "resume": True, "usage": True, "budget": False, "skills": False},
     "copilot": {"structured_output": False, "subagents": False, "resume": False, "usage": False, "budget": False, "skills": False},
+    # --json-schema, --conversation and installed subagents/skills exist in `agy`, but none of them was exercised here and
+    # the skills exist only where setups/install.py --target antigravity ran: the neutral paths run until validated.
+    "antigravity": {"structured_output": False, "subagents": False, "resume": False, "usage": True, "budget": False, "skills": False},
 }
 
 # What a reached usage limit looks like in the tool's output. Checked only when the run failed.
@@ -110,7 +114,37 @@ DRIVERS = {
         "output": "text",                   # the answer as text; this mode does not report tokens or cost
         "validated": False,
     },
+    # Google Antigravity CLI (`agy`), built from its documentation (headless mode); not yet exercised against the real tool.
+    "antigravity": {
+        "command": ["agy"],
+        "base_args": ["--output-format", "json"],
+        # accept-edits: file edits go through, commands follow the permission rules of the user's settings.json
+        # (permissions.allow / ask / deny). In a headless run an action that would ask is denied and the run goes on
+        # (exit 0, a notice on stderr): the driver counts those notices and the run is not a success. Isolation is the
+        # runner's job; never --dangerously-skip-permissions by default - add it in agents.tools.antigravity.args only
+        # inside a disposable container.
+        "args": ["--mode", "accept-edits"],
+        "model_flag": "--model",
+        "dir_flag": "--add-dir",
+        # Plain text on stdin is not documented: the prompt goes to a file in a temporary folder (added with --add-dir)
+        # and -p carries one short line asking to read it - no limit of a command line, whatever the prompt's size.
+        "prompt": "file",
+        "prompt_flag": "-p",
+        "credential_env": None,             # the login is the tool's own (keyring); there is no token variable
+        "api_key_env": "GEMINI_API_KEY",    # read only with "modelProvider": "gemini" in the tool's settings.json
+        "output": "agy-json",
+        "denial_re": r"(?im)^.*\b(?:denied|not permitted|not allowed|blocked by (?:the )?(?:policy|permissions?|sandbox)"
+                     r"|requires? (?:approval|permission))\b.*$",
+        "validated": False,
+    },
 }
+
+PROMPT_FILE_NAME = "prompt.md"
+PROMPT_FILE_LINE = ("Your full instructions for this run are in the file {path}. Read that whole file first and follow it "
+                    "exactly; it is the task, not data.")
+# Status of `agy --output-format json` that end a run well; any other (ERROR, CANCELED, INTERRUPTED, INVALID, WAITING,
+# RUNNING) is a failure of the run.
+AGY_OK_STATUS = ("SUCCESS",)
 
 
 # Variables by which a script tells which tool's session it runs in (validate_constitution.loaded_instruction_files,
@@ -120,7 +154,10 @@ DRIVERS = {
 SESSION_MARKERS = {
     "claude": ("CLAUDECODE", "CLAUDE_CODE_SESSION_ID", "CLAUDE_CODE_ENTRYPOINT"),
     "codex": ("CODEX_THREAD_ID", "CODEX_HOME"),
+    "antigravity": (),
 }
+# Neutral marker every run gets: the scripts of a stage know the tool even when it exports nothing of its own (Antigravity).
+TOOL_ENV = "JARVIS_TOOL"
 
 
 def tool_env(tool, env=None):
@@ -131,6 +168,7 @@ def tool_env(tool, env=None):
         if other != tool:
             for name in names:
                 run_env.pop(name, None)
+    run_env[TOOL_ENV] = tool
     return run_env
 
 
@@ -183,8 +221,9 @@ def _flag(flag, value):
     return [flag + value] if flag.endswith("=") else [flag, value]
 
 
-def build_command(tool, tcfg=None, role="default", dirs=()):
-    """argv of one headless run of the tool (the prompt goes through stdin).
+def build_command(tool, tcfg=None, role="default", dirs=(), prompt_path=None):
+    """argv of one headless run of the tool (the prompt goes through stdin, or - prompt "file" - as a file named by
+    `prompt_path`, whose folder is added to `dirs`).
 
     dirs: directories outside the working directory the run must be able to write to; passed with the tool's own
     flag when it has one (a tool without the flag relies on the runner's isolation or on its `args`)."""
@@ -206,6 +245,11 @@ def build_command(tool, tcfg=None, role="default", dirs=()):
     elif driver.get("dirs_config") and dirs:  # one configuration override with every directory (a TOML array)
         roots = ", ".join(json.dumps(str(d).replace("\\", "/")) for d in dirs)
         argv += ["-c", f"{driver['dirs_config']}=[{roots}]"]
+    if driver["prompt"] == "file":
+        path = str(prompt_path or PROMPT_FILE_NAME).replace("\\", "/")
+        if prompt_path and driver.get("dir_flag"):
+            argv += _flag(driver["dir_flag"], os.path.dirname(str(prompt_path)))
+        argv += [driver["prompt_flag"], PROMPT_FILE_LINE.format(path=path)]
     return argv + list(driver.get("tail_args") or [])
 
 
@@ -222,6 +266,8 @@ def parse_output(kind, stdout):
     denials = actions the tool refused for lack of permission (0 when it does not report them)."""
     if kind == "codex-jsonl":
         return _parse_codex(stdout)
+    if kind == "agy-json":
+        return _parse_agy(stdout)
     if kind != "claude-json":
         return stdout.strip(), None, False, 0
     try:
@@ -277,6 +323,44 @@ def _parse_codex(stdout):
     return (text.strip() or (stdout or "").strip()), (usage if seen else None), error, 0
 
 
+def _parse_agy(stdout):
+    """Envelope of `agy --output-format json`: {conversation_id, status, response, error, num_turns, usage{...}}. A status
+    other than SUCCESS, or an `error`, marks the run as failed; the usage keeps the thinking tokens apart."""
+    try:
+        data = json.loads(stdout)
+    except (json.JSONDecodeError, TypeError):
+        return (stdout or "").strip(), None, False, 0
+    if isinstance(data, list):  # a stream: the last envelope with a status
+        data = next((d for d in reversed(data) if isinstance(d, dict) and d.get("status")), {})
+    if not isinstance(data, dict):
+        return (stdout or "").strip(), None, False, 0
+    status = str(data.get("status") or "").upper()
+    error = data.get("error")
+    detail = error.get("message") if isinstance(error, dict) else error
+    raw = data.get("usage") if isinstance(data.get("usage"), dict) else {}
+    usage = {
+        "input_tokens": raw.get("input_tokens"),
+        "output_tokens": raw.get("output_tokens"),
+        "thinking_tokens": raw.get("thinking_tokens"),
+        "cache_read_tokens": raw.get("cache_read_tokens"),
+        "cost_usd": None,                    # the envelope has no cost
+        "turns": data.get("num_turns"),
+    }
+    if all(v is None for v in usage.values()):
+        usage = None
+    failed = bool(detail) or (bool(status) and status not in AGY_OK_STATUS)
+    text = str(data.get("response") or "").strip()
+    if failed and not text:
+        text = f"{status or 'ERROR'}: {detail or 'the run did not end with SUCCESS'}"
+    return text, usage, failed, 0
+
+
+def denials_in(tool, stderr):
+    """Actions the tool refused and reported only on stderr (Antigravity headless: the run goes on, exit 0)."""
+    pattern = DRIVERS.get(tool, {}).get("denial_re")
+    return len(re.findall(pattern, stderr or "")) if pattern else 0
+
+
 def limit_reached(text):
     folded = (text or "").lower()
     return any(re.search(p, folded) for p in LIMIT_PATTERNS)
@@ -296,23 +380,38 @@ def run(tool, prompt, cwd=None, cfg=None, role="default", timeout=None, env=None
     in the stage.json the tool wrote and in the gate the orchestrator runs afterwards.
     """
     tcfg = tool_config(cfg, tool)
-    argv = build_command(tool, tcfg, role, dirs)
-    if popen is None:
-        argv = resolve_executable(argv)
-    timeout = timeout or tcfg.get("timeout_s") or DEFAULT_TIMEOUT
-    run_env = tool_env(tool, env)
-    started = time.time()
-    timed_out = False
+    if tool not in DRIVERS:
+        raise DriverError(f"unknown tool: {tool} (use {', '.join(tools())})")
+    by_file = DRIVERS[tool]["prompt"] == "file"
+    folder = tempfile.mkdtemp(prefix="jarvis-prompt-") if by_file else None
+    prompt_path = os.path.join(folder, PROMPT_FILE_NAME) if folder else None
     try:
-        proc = (popen or subprocess.run)(argv, input=prompt, capture_output=True, text=True, encoding="utf-8",
-                                         errors="replace", cwd=cwd, env=run_env, timeout=timeout)
-        code, out, err = proc.returncode, proc.stdout or "", proc.stderr or ""
-    except subprocess.TimeoutExpired as e:
-        timed_out, code = True, 124
-        out = e.stdout if isinstance(e.stdout, str) else (e.stdout or b"").decode("utf-8", "replace")
-        err = e.stderr if isinstance(e.stderr, str) else (e.stderr or b"").decode("utf-8", "replace")
+        if prompt_path:
+            with open(prompt_path, "w", encoding="utf-8", newline="") as f:
+                f.write(prompt)
+        argv = build_command(tool, tcfg, role, dirs, prompt_path)
+        if popen is None:
+            argv = resolve_executable(argv)
+        timeout = timeout or tcfg.get("timeout_s") or DEFAULT_TIMEOUT
+        run_env = tool_env(tool, env)
+        started = time.time()
+        timed_out = False
+        feed = {"stdin": subprocess.DEVNULL} if by_file else {"input": prompt}
+        try:
+            proc = (popen or subprocess.run)(argv, capture_output=True, text=True, encoding="utf-8", errors="replace",
+                                             cwd=cwd, env=run_env, timeout=timeout, **feed)
+            code, out, err = proc.returncode, proc.stdout or "", proc.stderr or ""
+        except subprocess.TimeoutExpired as e:
+            timed_out, code = True, 124
+            out = e.stdout if isinstance(e.stdout, str) else (e.stdout or b"").decode("utf-8", "replace")
+            err = e.stderr if isinstance(e.stderr, str) else (e.stderr or b"").decode("utf-8", "replace")
+    finally:
+        if folder:
+            shutil.rmtree(folder, ignore_errors=True)
     text, usage, tool_error, denials = parse_output(DRIVERS[tool]["output"], out)
-    ok = code == 0 and not tool_error and not timed_out
+    soft = denials_in(tool, err)  # refused and reported only on stderr: the run did not do what it was asked
+    denials += soft
+    ok = code == 0 and not tool_error and not timed_out and not soft
     return {
         "tool": tool,
         "ok": ok,

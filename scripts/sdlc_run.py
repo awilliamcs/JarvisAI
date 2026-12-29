@@ -43,7 +43,7 @@ Commands:
   sdlc_run.py status  <KEY> --company <id> [--json]
   sdlc_run.py pending --company <id> [--root <repo>]            cards that stopped for lack of a credential
 
-Common options: --tool <claude|codex|copilot> (default: agents.default, else claude) · --offline (does not call the
+Common options: --tool <claude|codex|copilot|antigravity> (default: agents.default, else claude) · --offline (does not call the
 tracker: no status transition, no comment; the card is read from --card-file) · --from <stage> (runs again from a stage).
 
 Exit code: 0 DONE · 10 NEEDS_INPUT · 11 AWAITING_APPROVAL · 12 LIMIT · 1 FAILED · 2 usage or configuration.

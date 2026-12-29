@@ -5,7 +5,8 @@
     "scope": null,
     "project_dir": null,
     "mode": null,
-    "codex_hooks": null
+    "codex_hooks": null,
+    "antigravity_hooks": null
   },
   "artifacts": {
     "enabled": null,
@@ -68,6 +69,16 @@
         "models": {}
       },
       "copilot": {
+        "command": null,
+        "args": null,
+        "credentials": null,
+        "api_key": null,
+        "credential_env": null,
+        "api_key_env": null,
+        "timeout_s": null,
+        "models": {}
+      },
+      "antigravity": {
         "command": null,
         "args": null,
         "credentials": null,

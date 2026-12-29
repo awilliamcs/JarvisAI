@@ -90,17 +90,18 @@ Regras que não cedem:
 | Claude Code | Referência; exercitado contra a ferramenta real | lista de tokens de assinatura (`CLAUDE_CODE_OAUTH_TOKEN`), chave de API como última opção |
 | Codex | Escrito pela documentação; ainda não rodou contra a ferramenta real | chave de API (`CODEX_API_KEY`); o login de assinatura é um arquivo, então não há lista de tokens |
 | GitHub Copilot CLI | Escrito pela documentação; ainda não rodou contra a ferramenta real | lista de tokens fine-grained com "Copilot Requests" (`COPILOT_GITHUB_TOKEN`); não existe chave de API |
+| Google Antigravity CLI (`agy`) | Escrito pela documentação; ainda não rodou contra a ferramenta real ([antigravity.md](antigravity.md)) | chave de API (`GEMINI_API_KEY`, com `"modelProvider": "gemini"` no `settings.json` dela); o login de assinatura fica no cofre de credenciais, então não há lista de tokens |
 
 O que uma ferramenta não faz nativamente roda por um caminho neutro, e o resultado do card registra isso em `reduced`:
 
-| Recurso | Claude Code | Codex | Copilot | Caminho neutro |
-| --- | --- | --- | --- | --- |
-| Resposta estruturada | sim | sim | não | `stage.json` escrito pela ferramenta e conferido pelo `sdlc_result.py` |
-| Subagentes | sim | não | não | um processo por papel |
-| Retomar sessão | sim | sim | não | sessão nova a partir dos arquivos |
-| Tokens e custo | sim | sim | não | "não disponível" |
-| Limite de turnos / gasto | sim | não | não | limite de tempo da etapa |
-| Carrega skills sozinha | sim | não | não | o prompt cita os arquivos |
+| Recurso | Claude Code | Codex | Copilot | Antigravity | Caminho neutro |
+| --- | --- | --- | --- | --- | --- |
+| Resposta estruturada | sim | sim | não | não | `stage.json` escrito pela ferramenta e conferido pelo `sdlc_result.py` |
+| Subagentes | sim | não | não | não | um processo por papel |
+| Retomar sessão | sim | sim | não | não | sessão nova a partir dos arquivos |
+| Tokens e custo | sim | sim | não | tokens, sem custo | "não disponível" |
+| Limite de turnos / gasto | sim | não | não | não | limite de tempo da etapa |
+| Carrega skills sozinha | sim | não | não | não | o prompt cita os arquivos |
 
 `python scripts/agent_driver.py capabilities` imprime essa tabela a partir do código. O comando e os argumentos de uma
 ferramenta são trocados em `agents.tools.<ferramenta>.command` / `.args` sem mexer no código - por exemplo, para
@@ -176,7 +177,7 @@ python scripts/sdlc_run.py status  ABC-123 --company acme [--json]
 python scripts/sdlc_run.py pending --company acme                # cards parados por falta de credencial
 ```
 
-Opções: `--tool claude|codex|copilot`, `--from <etapa>` (roda de novo a partir de uma etapa), `--offline` (sem Jira,
+Opções: `--tool claude|codex|copilot|antigravity`, `--from <etapa>` (roda de novo a partir de uma etapa), `--offline` (sem Jira,
 Slack, GitHub nem painel central: teste local).
 
 A última linha da saída é sempre `status=<STATUS> key=<CHAVE> ...`.
@@ -220,7 +221,7 @@ real). Ainda não feito na data da versão 2.0:
 - um card de ponta a ponta com LLM real;
 - os workflows num runner real, e a suíte em Linux (o job de CI existe; a primeira execução está pendente);
 - Slack, GitHub e Jira contra os serviços reais;
-- os adaptadores do Codex e do Copilot contra as ferramentas reais, incluindo como cada uma informa o limite atingido;
+- os adaptadores do Codex, do Copilot e do Antigravity contra as ferramentas reais, incluindo como cada uma informa o limite atingido;
 - a etapa de testes de aceitação (2.9) com um LLM real e num runner real - lá, os repositórios do `depends_on`
   precisam estar ao lado do código ou subir a partir de imagens.
 

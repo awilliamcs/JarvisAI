@@ -412,7 +412,7 @@ NAV_CONFIG_RE = re.compile(
     r"|pyproject\.toml|[\w.-]+\.csproj|Directory\.Build\.props|Makefile|Dockerfile[\w.-]*|docker-compose[\w.-]*\.ya?ml"
     r"|\.editorconfig|\.eslintrc[\w.]*|eslint\.config\.\w+|\.prettierrc[\w.]*|ruff\.toml|\.golangci\.ya?ml"
     r"|tsconfig[\w.-]*\.json|(?:jest|vitest|vite|playwright|cypress)\.config\.\w+|\.env\.example"
-    r"|appsettings[\w.-]*\.json|launchSettings\.json|README[\w.-]*|CONTRIBUTING[\w.-]*|CLAUDE\.md|AGENTS\.md"
+    r"|appsettings[\w.-]*\.json|launchSettings\.json|README[\w.-]*|CONTRIBUTING[\w.-]*|CLAUDE\.md|AGENTS\.md|GEMINI\.md"
     r"|copilot-instructions\.md|azure-pipelines\.ya?ml|\.gitlab-ci\.yml|workflows[\\/][\w.-]+\.ya?ml)"
     r"(?=$|[\s\"'|;:)])")
 NAV_VERSION = 2
@@ -5419,19 +5419,75 @@ def codex_usage(token_usage):
     return {"in": max(0, total_in - cached), "out": out, "cr": cached}
 
 
+# ---- Google Antigravity: `stats.py hook antigravity`, from the hooks.json that setups/install.py writes. The payload is
+# camelCase (conversationId, toolCall, result, error) and is turned into the shape of the Claude Code hooks; the shell
+# tool is `run_command`, there is no UserPromptSubmit (PreInvocation carries the user input), no Skill tool, no
+# AskUserQuestion and no token count - the transcript of Antigravity is not a documented format and is not read.
+ANTIGRAVITY_EVENTS = {"SessionStart": "SessionStart", "PreInvocation": "UserPromptSubmit", "PostToolUse": "PostToolUse",
+                      "Stop": "Stop"}
+ANTIGRAVITY_SHELL = ("run_command",)
+ANTIGRAVITY_COMMAND_KEYS = ("CommandLine", "commandLine", "command", "cmd")
+
+
+def antigravity_payload(payload):
+    """The payload of an Antigravity hook in the shape handle_hook reads, or None for an event it does not record. The
+    session is the root conversation; a subagent (its own conversation under that root) keeps it as agent_id."""
+    if not isinstance(payload, dict):
+        return None
+    ev = ANTIGRAVITY_EVENTS.get(payload.get("hookEventName") or payload.get("hook_event_name") or "")
+    conv = payload.get("conversationId") or payload.get("conversation_id")
+    sid = payload.get("rootConversationId") or conv
+    if not ev or not sid:
+        return None
+    paths = payload.get("workspacePaths") if isinstance(payload.get("workspacePaths"), list) else []
+    out = {"hook_event_name": ev, "session_id": str(sid), "cwd": payload.get("cwd") or (paths[0] if paths else None),
+           "transcript_path": payload.get("transcriptPath")}
+    if conv and str(conv) != str(sid):
+        out["agent_id"] = str(conv)
+    if ev == "UserPromptSubmit":
+        out["prompt"] = str(payload.get("lastUserInput") or "")
+    elif ev == "PostToolUse":
+        call = payload.get("toolCall") if isinstance(payload.get("toolCall"), dict) else {}
+        args = call.get("args") if isinstance(call.get("args"), dict) else {}
+        name = str(call.get("name") or "")
+        out["tool_use_id"] = call.get("id")
+        if name in ANTIGRAVITY_SHELL:
+            command = next((str(args[k]) for k in ANTIGRAVITY_COMMAND_KEYS if args.get(k)), "")
+            result = payload.get("result")
+            resp = {"stdout": result if isinstance(result, str) else json.dumps(result, ensure_ascii=False) if result is not None else ""}
+            if payload.get("error"):  # without an error the exit code of the output tells (codex_tool_ok)
+                resp.update(success=False, stderr=str(payload["error"]))
+            out.update(tool_name="Bash", tool_input={"command": command}, tool_response=resp)
+        else:
+            out.update(tool_name=name, tool_input=args, tool_response=payload.get("result"))
+    return out
+
+
 def handle_hook(payload, store, tool=None):
+    if tool == "antigravity":
+        payload = antigravity_payload(payload)
+        if payload is None:
+            return None
     ev = payload.get("hook_event_name")
     sid = payload.get("session_id")
     if not sid or not ev:
         return None
     ts = now()
+    external = tool in ("codex", "antigravity")  # a hooks.json tool: no Claude transcript, the exit code tells
     codex = tool == "codex"
-    # Codex: its session file is not read as a transcript (`tp` stays empty); the path is kept only as information
-    st, fresh = load_session(store, sid, payload.get("cwd"), None if codex else payload.get("transcript_path"))
-    if codex and st.get("tool") != "codex":
-        st["tool"] = "codex"
+    # Codex / Antigravity: their session file is not read as a transcript (`tp` stays empty); the path is kept only as information
+    st, fresh = load_session(store, sid, payload.get("cwd"), None if external else payload.get("transcript_path"))
+    if external and st.get("tool") != tool:
+        st["tool"] = tool
         if payload.get("transcript_path"):
             st["rollout"] = payload.get("transcript_path")
+    if tool == "antigravity" and ev == "UserPromptSubmit":
+        # PreInvocation runs before every model call of a turn: only a new user input is a prompt
+        if payload.get("agent_id") or payload["prompt"] == st.get("last_input"):
+            save_session(store, st)
+            return None
+        st["last_input"] = payload["prompt"]
+
     if not st.get("project_dir"):
         save_session(store, st)
         return None
@@ -5443,7 +5499,7 @@ def handle_hook(payload, store, tool=None):
     tin = payload.get("tool_input") if isinstance(payload.get("tool_input"), dict) else {}
     if ev in ("PostToolUse", "PostToolUseFailure"):
         ok = ev == "PostToolUse"
-        if codex:  # no PostToolUseFailure there: the exit code tells
+        if external:  # no PostToolUseFailure there: the exit code tells
             payload = dict(payload, tool_response=codex_response(payload.get("tool_response")))
             ok = codex_tool_ok(payload["tool_response"], tool_output(payload["tool_response"]))
         cmd = str(tin.get("command") or "") if tool in SHELL_TOOLS else ""
@@ -5559,7 +5615,8 @@ def cmd_ask_link(_args=None):
 
 
 def cmd_hook(_args, tool=None):
-    """`stats.py hook` (Claude Code, hooks of the SKILL.md) or `stats.py hook codex` (Codex, hooks.json)."""
+    """`stats.py hook` (Claude Code, hooks of the SKILL.md), `stats.py hook codex` (Codex, hooks.json) or
+    `stats.py hook antigravity` (Google Antigravity, hooks.json)."""
     store = None
     try:
         raw = read_stdin()  # UTF-8 whatever the console encoding (Windows: cp1252)
@@ -6115,8 +6172,9 @@ def main(argv=None):
     p = argparse.ArgumentParser(prog="stats.py", description="jarvis-dev execution statistics.")
     sub = p.add_subparsers(dest="cmd", required=True)
 
-    sp = sub.add_parser("hook", help="Called by the SKILL.md hooks, or by Codex's hooks.json as `hook codex` (JSON payload on stdin)")
-    sp.add_argument("tool", nargs="?", choices=["codex"], default=None, help="Harness that calls the hook, when it is not Claude Code")
+    sp = sub.add_parser("hook", help="Called by the SKILL.md hooks, or by the hooks.json of Codex / Antigravity as `hook codex` / "
+                        "`hook antigravity` (JSON payload on stdin)")
+    sp.add_argument("tool", nargs="?", choices=["codex", "antigravity"], default=None, help="Harness that calls the hook, when it is not Claude Code")
     # name, Portuguese aliases (accepted, same behavior), help
     for name, aliases, helptext in (
             ("bind", [], "Binds the current session to an ID_Task"),
@@ -6198,8 +6256,8 @@ def main(argv=None):
 
 
 if __name__ == "__main__":
-    if sys.argv[1:] in (["hook"], ["hook", "codex"]):
-        cmd_hook(None, tool="codex" if len(sys.argv) > 2 else None)  # fast path: without argparse
+    if sys.argv[1:] in (["hook"], ["hook", "codex"], ["hook", "antigravity"]):
+        cmd_hook(None, tool=sys.argv[2] if len(sys.argv) > 2 else None)  # fast path: without argparse
         raise SystemExit(0)
     if sys.argv[1:] == ["ask-link"]:
         cmd_ask_link()  # synchronous AskUserQuestion hook: dashboard link next to the question

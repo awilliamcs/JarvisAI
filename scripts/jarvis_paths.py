@@ -266,9 +266,12 @@ def _safe_sid(sid):
 # Session of the tool that is running the skill. Claude Code exports CLAUDE_CODE_SESSION_ID to the commands it runs;
 # JARVIS_SESSION_ID is the neutral override (any harness, tests); CODEX_THREAD_ID is read when Codex exports it. Codex
 # documents no such variable, so a command run inside Codex falls back to the session its hooks registered for this
-# folder (codex_session_for) - only sessions the Codex hooks marked, never a Claude Code one.
+# folder (hooked_session_for) - only sessions the Codex hooks marked, never a Claude Code one. Google Antigravity exports
+# no session variable either: its hooks (`stats.py hook antigravity`) mark the session with `tool: antigravity` and the
+# same fallback finds it.
 SESSION_ENVS = ("CLAUDE_CODE_SESSION_ID", "JARVIS_SESSION_ID", "CODEX_THREAD_ID")
-CODEX_SESSION_MAX_AGE = 12 * 3600  # s without a hook: that Codex session is over
+HOOKED_TOOLS = ("codex", "antigravity")  # tools whose session is known only through the hooks they ran
+CODEX_SESSION_MAX_AGE = 12 * 3600  # s without a hook: that session is over
 
 
 def env_session_id():
@@ -281,8 +284,14 @@ def env_session_id():
 
 
 def codex_session_for(root=None, directory=None):
-    """Most recent session the Codex hooks registered (`tool: codex` in the session state, touched in the last
-    CODEX_SESSION_MAX_AGE) whose folder is `root` (default: the current one) or a parent of it; None when there is none."""
+    """Most recent session the Codex hooks registered for `root` (see hooked_session_for)."""
+    return hooked_session_for(root, directory, ("codex",))
+
+
+def hooked_session_for(root=None, directory=None, tools=HOOKED_TOOLS):
+    """Most recent session the hooks of one of `tools` registered (`tool: codex` / `tool: antigravity` in the session state,
+    touched in the last CODEX_SESSION_MAX_AGE) whose folder is `root` (default: the current one) or a parent of it; None
+    when there is none."""
     d = directory or stats_dir()
     if not d:
         return None
@@ -306,7 +315,7 @@ def codex_session_for(root=None, directory=None):
                 st = json.load(f)
         except (OSError, ValueError):
             continue
-        if not isinstance(st, dict) or st.get("tool") != "codex" or not st.get("sid") or not st.get("cwd"):
+        if not isinstance(st, dict) or st.get("tool") not in tools or not st.get("sid") or not st.get("cwd"):
             continue
         cwd = os.path.normcase(os.path.abspath(st["cwd"]))
         if want == cwd or want.startswith(cwd.rstrip("\\/") + os.sep):
@@ -315,9 +324,9 @@ def codex_session_for(root=None, directory=None):
 
 
 def session_id(root=None):
-    """Session of the tool running the skill: the variable it exported (env_session_id) or, inside Codex, the session
-    its hooks registered for this folder. None = no session known (manual marks: one session per project)."""
-    return env_session_id() or codex_session_for(root)
+    """Session of the tool running the skill: the variable it exported (env_session_id) or, inside Codex or Antigravity,
+    the session its hooks registered for this folder. None = no session known (manual marks: one session per project)."""
+    return env_session_id() or hooked_session_for(root)
 
 
 def current_execution(project=None):

@@ -98,6 +98,7 @@ COPILOT_DROP_KEYS = {"model", "color", "tier", "team"}
 INTERNAL_AGENTS = {"phase-batch-worker", "verifier", "pull-request-writer", "decisions-writer", "docs-verifier",
                    "acceptance-tester"}
 BASE_PLACEHOLDER = "__JARVIS_BASE__"
+TARGETS = ("claude", "copilot", "codex", "antigravity")   # `all` installs them in this order
 
 
 def split_frontmatter(text):
@@ -154,11 +155,13 @@ def strip_hooks(text):
     return "---\n" + "\n".join(out) + "\n---\n" + body
 
 
-def skill_md_for(target, text, base, skill=None):
+def skill_md_for(target, text, base, skill=None, targets=None):
+    """SKILL.md of the target. `targets`: the tools that share the skills folder of `base` (codex and antigravity both
+    read <project>/.agents/skills) - the copy then carries the notes of each of them."""
     if target == "claude":
         return text.replace(BASE_PLACEHOLDER, base.replace("\\", "/"))
-    if target == "codex":
-        return to_codex_skill(text, skill)
+    if target in AGENTS_DIR_TARGETS:
+        return to_agents_skill(text, skill, targets or [target])
     return strip_hooks(text)
 
 
@@ -267,12 +270,35 @@ def codex_description(skill, description):
 
 def to_codex_skill(text, skill=None):
     """SKILL.md for Codex: frontmatter with only `name` and `description`, and CODEX_NOTES right after the title."""
+    return to_agents_skill(text, skill, ["codex"])
+
+
+def notes_for(targets, name):
+    """Equivalence notes of the tools that read this copy. One tool: its notes as they are. Codex and Antigravity sharing
+    <project>/.agents/skills: both blocks, each one saying which tool it is for."""
+    blocks = [(t, (CODEX_NOTES if t == "codex" else ANTIGRAVITY_NOTES).replace("{skill}", name))
+              for t in AGENTS_DIR_TARGETS if t in targets]
+    if len(blocks) <= 1:
+        return blocks[0][1] if blocks else ""
+    shared = {"codex": ("> **Running in OpenAI Codex.** This copy was installed for Codex.",
+                        "> **When this session runs in OpenAI Codex** (this copy is shared with Google Antigravity, which reads "
+                        "the same folder; skip this block in Antigravity)."),
+              "antigravity": ("> **Running in Google Antigravity.** This copy was installed for Antigravity (app, IDE and CLI `agy`).",
+                              "> **When this session runs in Google Antigravity** (app, IDE or CLI `agy`; this copy is shared "
+                              "with OpenAI Codex, which reads the same folder; skip this block in Codex).")}
+    return "".join(text.replace(*shared[t], 1) for t, text in blocks)
+
+
+def to_agents_skill(text, skill=None, targets=("codex",)):
+    """SKILL.md for the tools that read Agent Skills from `.agents/skills` (Codex, Antigravity): frontmatter with only
+    `name` and `description` (no `hooks:` - neither tool runs hooks from a skill) and the notes of each tool right after
+    the title. The source SKILL.md is never changed."""
     lines, body = split_frontmatter(text)
     if not lines:
         return text
     name = frontmatter_value(lines, "name") or skill or ""
     description = codex_description(name, frontmatter_value(lines, "description"))
-    notes = CODEX_NOTES.replace("{skill}", name)
+    notes = notes_for(targets, name)
     head, sep, rest = body.partition("\n# ")
     if sep:  # after the first title line
         title, nl, tail = rest.partition("\n")
@@ -321,6 +347,191 @@ def to_codex_agent(text, fallback_name=""):
             "description = " + json.dumps(description, ensure_ascii=False) + "\n"
             "developer_instructions = " + toml_string(instructions) + "\n")
     return name, toml
+
+
+# --------------------------------------------------------------------------- Google Antigravity
+
+# Tools that read the skills from the same `.agents/skills` folder in project scope (Codex and Antigravity). The targets
+# installed in a base are recorded in <base>/.jarvis-targets.json, so reinstalling one keeps the notes of the other.
+AGENTS_DIR_TARGETS = ("codex", "antigravity")
+TARGETS_FILE = ".jarvis-targets.json"
+
+ANTIGRAVITY_NOTES = """
+> **Running in Google Antigravity.** This copy was installed for Antigravity (app, IDE and CLI `agy`). Read this skill and its references with these equivalences:
+>
+> - **Invocation.** `/{skill} <args>` is the same slash command here. `$ARGUMENTS` is not substituted: the request is the user message that triggered the skill. "Activate skill X by name" = follow `<skill-dir>/../X/SKILL.md`.
+> - **Questions.** Where the text says `AskUserQuestion` or "one question with options", ask in the chat: one message, the options as a short numbered list with the recommended one first, then stop until the user answers. No hook shows the dashboard link next to a question here: write the `📊 Dashboard: <url>` line yourself in every advance message (the "harness without the hook" case of the text).
+> - **Subagents.** The Jarvis agents are installed as Antigravity subagents under their plain `name` (`<jarvis-root>/agents/<name>.md`). "Dispatch agent X" = `invoke_subagent` with `X` and the payload the text describes; "in parallel" = invoke them together and wait for all of them. Without subagents, take the "no subagents" path of the text: take on the role from `<jarvis-root>/agents/<category>/<name>.md`, one at a time. An agent the text calls read-only must not create or edit files.
+> - **Tools.** The text names the Claude Code tools: Read, Glob and Grep = `read_file`; Edit = `edit_file`; Write = `write_file`; Bash and PowerShell = `run_command`; WebSearch and WebFetch = `search_web`.
+> - **Hooks and statistics.** The hooks are in Antigravity's `hooks.json` (`<jarvis-root>/hooks.json`), not in this file; in the app, the hooks of a workspace run only after the folder is trusted. Without them the flow and its gates work the same; the dashboard shows what `stats.py start` / `mark` / `bind` record, and the tokens are not available. What the text says about `CLAUDE_PLUGIN_ROOT`, hooks in the frontmatter and the Claude Code transcript does not apply.
+> - **Permissions.** The artifacts live outside the repository, and Jira, JEV, Confluence and `git push` need the network. A command that was denied or stopped by the sandbox was not stopped by a gate: say so and ask the user to allow it (`<jarvis-root>/documents/antigravity.md`) - never work around it.
+> - **Instruction files.** Antigravity loads `AGENTS.md` and `GEMINI.md` by itself, not `CLAUDE.md`.
+> - **Python.** Where the text says `python3` and it is not on the PATH (Windows), use `python`.
+"""
+
+# Claude Code tools -> Antigravity tools (the mapping of Antigravity's own Claude Code migration guide). A tool missing here
+# fails the installation: an unknown name in `tools` can make an Antigravity subagent stop responding.
+ANTIGRAVITY_TOOLS = {
+    "read": ["read_file"], "glob": ["read_file"], "grep": ["read_file"],
+    "edit": ["edit_file"], "multiedit": ["edit_file"], "write": ["write_file"],
+    "bash": ["run_command", "manage_task"], "powershell": ["run_command", "manage_task"],
+    "webfetch": ["search_web"], "websearch": ["search_web"],
+}
+ANTIGRAVITY_EDIT_TOOLS = {"edit_file", "write_file"}
+# model of the source agent -> Antigravity (inherit | flash | pro); anything else inherits the model of the session
+ANTIGRAVITY_MODELS = {"opus": "pro", "haiku": "flash"}
+ANTIGRAVITY_READ_ONLY = ("This role was designed without file-editing tools (its tools were: {tools}). Do not create, change or "
+                         "delete files - neither with the edit tools nor through run_command; use commands only to read, search "
+                         "and run what these instructions describe.\n\n")
+# An agent that runs the Jarvis scripts (gates, jarvis_paths --write, statistics) writes to the artifacts directory,
+# outside the repository: the default policy (sandbox) would stop it. It runs with `auto` - the tool's own approval rules.
+ANTIGRAVITY_SCRIPTS_MARK = "<jarvis-root>/scripts/"
+
+
+class InstallError(Exception):
+    pass
+
+
+def antigravity_tools(tools):
+    """Antigravity tool names of a `tools` value (comma list of Claude Code names). Raises InstallError on an unknown one."""
+    out, unknown = [], []
+    for tool in (t.strip() for t in str(tools or "").split(",")):
+        if not tool:
+            continue
+        mapped = ANTIGRAVITY_TOOLS.get(tool.lower())
+        if mapped is None:
+            unknown.append(tool)
+            continue
+        out += [m for m in mapped if m not in out]
+    if unknown:
+        raise InstallError("tool(s) with no Antigravity equivalent: " + ", ".join(unknown))
+    return out
+
+
+def to_antigravity_agent(text, fallback_name=""):
+    """(name, Markdown of the Antigravity subagent) from an agent in the Claude Code format. `tools` is mapped (an unknown
+    tool raises InstallError), `model` becomes inherit / flash / pro, `color`, `tier`, `team` and `hooks` go, and the agent
+    is a subagent only (`subagent: true`, `mainAgent: false`). No `tools` = the tools of the session (field omitted)."""
+    lines, body = split_frontmatter(strip_hooks(text))
+    name = frontmatter_value(lines, "name") or fallback_name
+    description = next((ln for ln in lines if ln.startswith("description:")), None) or \
+        "description: " + json.dumps(name, ensure_ascii=False)
+    tools = frontmatter_value(lines, "tools")
+    mapped = antigravity_tools(tools) if tools else None
+    model = ANTIGRAVITY_MODELS.get(str(frontmatter_value(lines, "model") or "").strip().lower(), "inherit")
+    instructions = body.lstrip("\n")
+    if mapped is not None and not (set(mapped) & ANTIGRAVITY_EDIT_TOOLS):
+        instructions = ANTIGRAVITY_READ_ONLY.format(tools=tools) + instructions
+    head = ["---", "name: " + name, description]
+    if mapped is not None:
+        head.append("tools: " + json.dumps(mapped))
+    head += ["model: " + model, "subagent: true", "mainAgent: false"]
+    if ANTIGRAVITY_SCRIPTS_MARK in body and (mapped is None or "run_command" in mapped):
+        head.append("commandExecutionPolicy: auto")
+    head.append("---")
+    return name, "\n".join(head) + "\n" + instructions
+
+
+def check_antigravity_agents():
+    """Every agent converts (no unmapped tool): the list of problems, empty when all of them do."""
+    problems = []
+    for _category, fname, path in iter_agents():
+        with open(path, encoding="utf-8") as f:
+            text = f.read()
+        try:
+            to_antigravity_agent(text, fname[:-3])
+        except InstallError as e:
+            problems.append(f"{fname}: {e}")
+    return problems
+
+
+def antigravity_base(scope, project):
+    """<project>/.agents or ~/.gemini/config: skills/, agents/ and hooks.json of Antigravity, and the Jarvis root."""
+    if scope == "project":
+        return os.path.join(project, ".agents")
+    return os.path.join(os.path.expanduser("~"), ".gemini", "config")
+
+
+ANTIGRAVITY_HOOK_MARK = "jarvis-antigravity-hook"
+ANTIGRAVITY_HOOK_NAME = "jarvis-ia"
+ANTIGRAVITY_STATS_EVENTS = ("SessionStart", "PreInvocation", "PostToolUse", "Stop")
+
+
+def antigravity_hook_command(base, script, python=None):
+    """Command of an Antigravity hook (run by sh on macOS/Linux and by cmd.exe on Windows): runs <base>/scripts/<script>
+    as `hook antigravity` when the file exists. Antigravity ignores a hook that fails, so a missing file changes nothing."""
+    python = python or ("python" if os.name == "nt" else "python3")
+    path = os.path.join(base, "scripts", script).replace("\\", "/")
+    code = ("import os,sys,runpy;m='" + ANTIGRAVITY_HOOK_MARK + "';p=r'" + path + "';sys.argv=[p,'hook','antigravity'];"
+            "os.path.isfile(p) and runpy.run_path(p,run_name='__main__')")
+    return python + ' -c "' + code + '"'
+
+
+def antigravity_hooks(base, mode="stats", python=None):
+    """The Jarvis entry of Antigravity's hooks.json: {"jarvis-ia": {...}}, or {} with mode none. Only statistics: RTK has
+    no Antigravity mode (rtk_bridge.py hook antigravity does nothing)."""
+    if mode == "none":
+        return {}
+    handler = {"type": "command", "command": antigravity_hook_command(base, "stats.py", python), "timeout": 30}
+    entry = {"enabled": True}
+    for event in ANTIGRAVITY_STATS_EVENTS:
+        entry[event] = [{"matcher": "run_command", "hooks": [dict(handler)]}] if event == "PostToolUse" else [dict(handler)]
+    return {ANTIGRAVITY_HOOK_NAME: entry}
+
+
+def merge_antigravity_hooks(existing, ours):
+    """hooks.json = the named hooks the file already had, without the Jarvis one of a previous installation, plus `ours`."""
+    data = {}
+    for key, value in (existing.items() if isinstance(existing, dict) else []):
+        if key == ANTIGRAVITY_HOOK_NAME or ANTIGRAVITY_HOOK_MARK in json.dumps(value, ensure_ascii=False):
+            continue
+        data[key] = value
+    data.update(ours)
+    return data
+
+
+def install_antigravity_hooks(path, base, mode, dry_run, python=None):
+    """Writes the Jarvis hook to Antigravity's hooks.json at `path` (merged; the previous file is backed up). A file that is
+    not valid JSON is left alone: the hook goes to hooks.jarvis.json next to it. Returns the path written."""
+    existing = None
+    if os.path.isfile(path):
+        try:
+            with open(path, "r", encoding="utf-8") as f:
+                existing = json.load(f)
+        except (OSError, ValueError):
+            alt = os.path.join(os.path.dirname(path), "hooks.jarvis.json")
+            print(f"WARN: {path} is not valid JSON and was left as it is; the Jarvis hook went to {alt} - merge it by hand.")
+            write_file(alt, json.dumps(antigravity_hooks(base, mode, python), ensure_ascii=False, indent=2) + "\n", dry_run)
+            return alt
+    data = merge_antigravity_hooks(existing, antigravity_hooks(base, mode, python))
+    content = json.dumps(data, ensure_ascii=False, indent=2) + "\n"
+    if existing is not None and not dry_run:
+        with open(path, "r", encoding="utf-8") as f:
+            before = f.read()
+        if before == content:
+            return path
+        shutil.copy2(path, f"{path}.bak-{time.strftime('%Y%m%d-%H%M%S')}")
+    if existing is None and not data:
+        return None
+    write_file(path, content, dry_run)
+    return path
+
+
+def shared_targets(base, target, dry_run=False):
+    """Tools that read the skills of `base` (codex / antigravity), with `target` added and recorded in <base>/.jarvis-targets.json."""
+    path = os.path.join(base, TARGETS_FILE)
+    found = []
+    try:
+        with open(path, encoding="utf-8") as f:
+            found = [t for t in (json.load(f).get("targets") or []) if t in AGENTS_DIR_TARGETS]
+    except (OSError, ValueError, AttributeError):
+        found = []
+    if target not in found:
+        found.append(target)
+    found = [t for t in AGENTS_DIR_TARGETS if t in found]
+    write_file(path, json.dumps({"targets": found, "note": "tools whose Jarvis IA skills live in this folder (setups/install.py)"},
+                                indent=2) + "\n", dry_run)
+    return found
 
 
 def codex_home():
@@ -432,8 +643,12 @@ def destinations(target, scope, project):
         base = os.path.join(project, ".claude") if scope == "project" else os.path.join(home, ".claude")
     elif target == "codex":  # the Agent Skills directory Codex scans; its agents and hooks go to codex_dir()
         base = os.path.join(project, ".agents") if scope == "project" else os.path.join(home, ".agents")
-    else:
+    elif target == "antigravity":  # skills/, agents/ and hooks.json of Antigravity, next to scripts/ and documents/
+        base = antigravity_base(scope, project)
+    elif target == "copilot":
         base = os.path.join(project, ".github") if scope == "project" else os.path.join(home, ".copilot")
+    else:
+        raise ValueError(f"unknown target: {target}")
     return os.path.join(base, "skills"), os.path.join(base, "agents"), os.path.join(base, "documents"), os.path.join(base, "setups")
 
 
@@ -451,9 +666,16 @@ def write_file(path, content, dry_run):
         f.write(content)
 
 
-def install(target, scope, project, dry_run, codex_hooks_mode="all"):
+def install(target, scope, project, dry_run, codex_hooks_mode="all", antigravity_hooks_mode="stats"):
     skills_dest, agents_dest, docs_dest, setups_dest = destinations(target, scope, project)
     print(f"== {target} ({scope})")
+    if target == "antigravity":
+        problems = check_antigravity_agents()
+        if problems:
+            raise InstallError("Antigravity: " + "; ".join(problems) + " - map the tool in ANTIGRAVITY_TOOLS (setups/install.py)")
+    targets = shared_targets(os.path.dirname(skills_dest), target, dry_run) if target in AGENTS_DIR_TARGETS else [target]
+    if len(targets) > 1:
+        print(f"skills shared by {' and '.join(targets)} in {skills_dest}: each copy carries the notes of both")
 
     for skill in sorted(os.listdir(SKILLS_DIR)):
         src = os.path.join(SKILLS_DIR, skill)
@@ -472,7 +694,7 @@ def install(target, scope, project, dry_run, codex_hooks_mode="all"):
             skill_md = os.path.join(dest, "SKILL.md")
             with open(skill_md, "r", encoding="utf-8") as f:
                 text = f.read()
-            write_file(skill_md, skill_md_for(target, text, os.path.dirname(skills_dest), skill), dry_run)
+            write_file(skill_md, skill_md_for(target, text, os.path.dirname(skills_dest), skill, targets), dry_run)
 
     count = 0
     for category, fname, path in iter_agents():
@@ -483,6 +705,14 @@ def install(target, scope, project, dry_run, codex_hooks_mode="all"):
             write_file(os.path.join(agents_dest, category, fname), strip_hooks(text), dry_run)
             name, toml = to_codex_agent(text, fname[:-3])
             write_file(os.path.join(codex_dir(scope, project), "agents", name + ".toml"), toml, dry_run)
+            count += 1
+            continue
+        if target == "antigravity":
+            # Markdown per category (the paths the skills cite; Antigravity scans agents/ one level deep, so these folders
+            # are not subagents) + the subagent itself, flat, at the root of agents/
+            write_file(os.path.join(agents_dest, category, fname), strip_hooks(text), dry_run)
+            name, md = to_antigravity_agent(text, fname[:-3])
+            write_file(os.path.join(agents_dest, name + ".md"), md, dry_run)
             count += 1
             continue
         if target == "claude":
@@ -501,6 +731,16 @@ def install(target, scope, project, dry_run, codex_hooks_mode="all"):
             written = install_codex_hooks(os.path.join(cdir, "hooks.json"), os.path.dirname(skills_dest), codex_hooks_mode, dry_run)
             print(f"hooks ({codex_hooks_mode}) -> {written}")
             print("  Codex runs a hook only after you trust it: open Codex and run /hooks (again after every reinstall that changes them).")
+    if target == "antigravity":
+        print(f"{count} Antigravity subagents -> {agents_dest}/<name>.md")
+        if antigravity_hooks_mode == "none":
+            print("hooks: none written (--antigravity-hooks none) - no statistics from hooks")
+        else:
+            written = install_antigravity_hooks(os.path.join(os.path.dirname(skills_dest), "hooks.json"), os.path.dirname(skills_dest),
+                                                antigravity_hooks_mode, dry_run)
+            print(f"hooks ({antigravity_hooks_mode}) -> {written}")
+            if scope == "project":
+                print("  In the Antigravity app the hooks of a workspace run only after the folder is trusted.")
 
     # Templates the agents read/copy at run time (e.g. adr-template.md, er_template.py),
     # so that <jarvis-root>/agents/_templates/ resolves the same way as in the repository.
@@ -550,10 +790,12 @@ def install(target, scope, project, dry_run, codex_hooks_mode="all"):
 
 
 def main(argv=None):
-    p = argparse.ArgumentParser(description="Installs the Jarvis IA skills and agents in Claude Code, GitHub Copilot and/or OpenAI Codex.")
-    p.add_argument("--target", choices=["claude", "copilot", "codex", "all"], required=True, help="Destination tool")
+    p = argparse.ArgumentParser(description="Installs the Jarvis IA skills and agents in Claude Code, GitHub Copilot, OpenAI Codex and/or Google Antigravity.")
+    p.add_argument("--target", choices=list(TARGETS) + ["all"], required=True, help="Destination tool")
     p.add_argument("--codex-hooks", choices=["all", "stats", "none"], default="all",
                    help="Codex only: hooks written to hooks.json - all (statistics + RTK, default), stats (no RTK) or none")
+    p.add_argument("--antigravity-hooks", choices=["stats", "none"], default="stats",
+                   help="Antigravity only: hook written to hooks.json - stats (statistics, default) or none")
     p.add_argument("--scope", choices=["project", "user"], default="project", help="Install in the project or in the user's directory (default: project)")
     p.add_argument("--project", default=".", help="Root of the destination project when --scope project (default: current directory)")
     p.add_argument("--dry-run", action="store_true", help="Shows what would be written, without writing")
@@ -563,9 +805,13 @@ def main(argv=None):
     if args.scope == "project" and os.path.abspath(project) == ROOT:
         print("ERROR: --project points to the Jarvis IA repository itself; give the destination project.", file=sys.stderr)
         return 2
-    targets = ["claude", "copilot", "codex"] if args.target == "all" else [args.target]
-    for t in targets:
-        install(t, args.scope, project, args.dry_run, args.codex_hooks)
+    targets = list(TARGETS) if args.target == "all" else [args.target]
+    try:
+        for t in targets:
+            install(t, args.scope, project, args.dry_run, args.codex_hooks, args.antigravity_hooks)
+    except InstallError as e:
+        print(f"ERROR: {e}", file=sys.stderr)
+        return 2
     print("OK")
     return 0
 

@@ -33,7 +33,8 @@ Modes:
            the items that cite a path of that area (or cite no path at all); the omitted ones are listed by
            name. No item of the section in the area = the section comes out whole. Deterministic, no JEV.
            The guidelines.md rules whose origin is an instruction file that the tool of the session loads by
-           itself (CLAUDE.md in Claude Code, plus AGENTS.md when CLAUDE.md imports it; AGENTS.md in Codex)
+           itself (CLAUDE.md in Claude Code, plus AGENTS.md when CLAUDE.md imports it; AGENTS.md in Codex; AGENTS.md
+           and GEMINI.md in Google Antigravity)
            are omitted and listed by name: the session already has that text. Security rules, Definition of
            Done and the AI operating rules are never omitted. --all prints everything.
   (gate)   Validates all the documents (default).
@@ -42,7 +43,7 @@ Source files (fontes_hash): SOURCE_GROUPS lists, relative to --root, the files o
 repository that feed each document of the Constitution and the sections each group
 feeds (dependency and build manifests, Dockerfile/compose, k8s/terraform/bicep, CI,
 lint/formatting, test configuration, local execution, README/CONTRIBUTING,
-CLAUDE.md/AGENTS.md, .claude/memory memory, ADRs). Lockfiles are left out: they change on every
+CLAUDE.md/AGENTS.md/GEMINI.md, .claude/memory memory, ADRs). Lockfiles are left out: they change on every
 transitive update without changing anything in the Constitution (the manifest stays in the hash). The
 hash of a document is the sha256 (12 hex) of the sorted list 'path\\0sha256(content)\\n'
 of its files; with no file, 'vazio'. Ignores node_modules, .git, bin, obj, dist,
@@ -197,7 +198,7 @@ SOURCE_GROUPS = [
      {"guidelines.md": ["Estratégia de testes"]}),
     (["docs/adr/**/*.md"],
      {"architecture.md": ["Decisões arquiteturais"]}),
-    (["README*", "CONTRIBUTING*", "CLAUDE.md", "AGENTS.md", ".github/copilot-instructions.md"],
+    (["README*", "CONTRIBUTING*", "CLAUDE.md", "AGENTS.md", "GEMINI.md", ".github/copilot-instructions.md"],
      {"guidelines.md": None, "business.md": None, "architecture.md": None}),
     ([".claude/memory/guidelines.md"], {"guidelines.md": None}),
     ([".claude/memory/business.md"], {"business.md": None}),
@@ -493,7 +494,9 @@ def _filter_digest_section(block, section, kind, cfg, feature):
 DIGEST_AREA_SECTIONS = ("Componentes e responsabilidades", "Estrutura de pastas e camadas")
 AREA_PATH_RE = re.compile(r"`([^`\s]*/[^`\s]*)`")
 # Instruction files of the repository that a tool loads into every session by itself.
-INSTRUCTION_FILES = ("CLAUDE.md", "AGENTS.md")
+INSTRUCTION_FILES = ("CLAUDE.md", "AGENTS.md", "GEMINI.md")
+# JARVIS_TOOL names the tool of the session when it exports no variable of its own (Antigravity; jarvis-sdlc sets it)
+TOOL_ENV = "JARVIS_TOOL"
 # Sections of guidelines.md that are always printed whole: what the Verifier and the reviewers check against the
 # digest (security, Definition of Done) and the rules of the flow itself never depend on another file being loaded.
 INSTRUCTION_KEEP_SECTIONS = ("Regras de segurança", "Definition of Done", "Regras de operação da IA")
@@ -547,10 +550,16 @@ def _filter_area(block, areas):
 def loaded_instruction_files(root, env=None):
     """Instruction files of the repository that the tool of THIS session loads by itself, so their rules are
     already in the context: CLAUDE.md in Claude Code (and AGENTS.md when CLAUDE.md imports it with @AGENTS.md);
-    AGENTS.md in Codex. Tool unknown, or file missing = nothing (the digest prints every rule)."""
+    AGENTS.md in Codex; AGENTS.md and GEMINI.md in Google Antigravity (known by JARVIS_TOOL=antigravity, which it does not
+    export by itself). Tool unknown, or file missing = nothing (the digest prints every rule)."""
     env = os.environ if env is None else env
     present = {n for n in INSTRUCTION_FILES if root and os.path.isfile(os.path.join(root, n))}
-    if env.get("CLAUDECODE") or env.get("CLAUDE_CODE_SESSION_ID"):
+    tool = str(env.get(TOOL_ENV) or "").strip().lower()
+    if tool == "antigravity":
+        return sorted(present & {"AGENTS.md", "GEMINI.md"})
+    if tool == "codex":
+        return sorted(present & {"AGENTS.md"})
+    if tool == "claude" or env.get("CLAUDECODE") or env.get("CLAUDE_CODE_SESSION_ID"):
         loaded = present & {"CLAUDE.md"}
         if loaded and "AGENTS.md" in present:
             try:

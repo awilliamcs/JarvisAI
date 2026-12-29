@@ -26,6 +26,7 @@ Por padrão um `approve` segue para o `run`, e um `run` que termina segue para o
 - [Segredos do repositório](#segredos-do-repositório)
 - [O que deixa o job vermelho](#o-que-deixa-o-job-vermelho)
 - [Com o Copilot](#com-o-copilot)
+- [Com o Antigravity](#com-o-antigravity)
 - [Com o Codex](#com-o-codex)
 
 <!-- /toc -->
@@ -45,7 +46,7 @@ curl -X POST https://api.github.com/repos/<dono>/<repo>/dispatches \
 | `answer` | `text` (a resposta), `by` (quem respondeu) |
 | `approve` | `approver` (exatamente como em `sdlc.approvers`), `reference` (link ou id da mensagem do OK) |
 
-Opcional em todo comando: `tool` (`claude`, `codex` ou `copilot`).
+Opcional em todo comando: `tool` (`claude`, `codex`, `copilot` ou `antigravity`).
 
 Quem consegue enviar essa requisição consegue registrar uma aprovação: entregue o token só ao sistema que confere quem é a pessoa (a ponte do Slack confere o usuário do Slack), e liste os aprovadores por um identificador que esse sistema controla.
 
@@ -57,7 +58,7 @@ Quem consegue enviar essa requisição consegue registrar uma aprovação: entre
 | `JARVIS_REPO` | Sim | `dono/nome` do repositório que guarda o Jarvis IA |
 | `JARVIS_CONFIG_JSON` | Sim | O arquivo de configuração como texto, **sem segredos**. Todo `artifacts.dir` é trocado por um diretório do runner |
 | `JARVIS_REF` | Não | Branch ou tag do Jarvis IA (padrão `main`) |
-| `JARVIS_TOOL` | Não | `claude` (padrão), `codex` ou `copilot` |
+| `JARVIS_TOOL` | Não | `claude` (padrão), `codex`, `copilot` ou `antigravity` |
 | `JARVIS_TOOL_INSTALL` | Não | Comando que instala a ferramenta de LLM, no lugar do padrão |
 | `JARVIS_RUNNER` | Não | Label do runner (padrão `ubuntu-latest`) |
 | `JARVIS_CLOSE_ON_MERGE` | Não | `true` = o merge do pull request do card fecha o card. Use só onde o merge é a publicação |
@@ -92,6 +93,21 @@ Uma pergunta para uma pessoa, um card aguardando aprovação e um card sem crede
 ## Com o Copilot
 
 Defina `JARVIS_TOOL` como `copilot` e `JARVIS_AGENT_CREDENTIALS` com a lista de tokens (um por linha): personal access tokens fine-grained com a permissão **Copilot Requests**, das contas de desenvolvimento da empresa - tokens clássicos não são aceitos pela ferramenta. Não existe chave de API para o Copilot, então `JARVIS_AGENT_API_KEY` não é usado. O workflow instala o `@github/copilot` (Node 22). O driver roda `copilot -s --no-ask-user --allow-all-tools` com o prompt no stdin; para restringir as permissões, defina `agents.tools.copilot.args` na configuração (ex.: `["--allow-tool=write, shell"]`). Foi escrito pela documentação da ferramenta e ainda não foi exercitado contra a ferramenta real; esse modo não informa tokens nem custo.
+
+## Com o Antigravity
+
+Defina `JARVIS_TOOL` como `antigravity` e `JARVIS_AGENT_API_KEY` com uma chave de API do Gemini da empresa. O workflow
+instala a CLI do Antigravity (`agy`) pelo script oficial - não existe pacote npm - e grava `"modelProvider": "gemini"` em
+`~/.gemini/antigravity-cli/settings.json` quando o runner não tem configuração própria, para o `agy` ler a chave de
+`GEMINI_API_KEY`. A lista de tokens não está disponível: o login de assinatura da ferramenta fica no cofre de credenciais do
+sistema, não numa variável. O driver roda `agy --output-format json --mode accept-edits -p "<leia o arquivo do prompt>"`:
+o prompt vai para um arquivo temporário, que o `-p` pede para a ferramenta ler. Uma ação sobre a qual as regras de
+permissão perguntariam é negada na execução sem terminal e a execução segue - o driver conta esses avisos e a etapa não é
+sucesso; libere o que as etapas precisam (`git`, `python3`, a rede do Jira e da pull request) em `permissions` desse
+arquivo de configuração, ou troque os argumentos em `agents.tools.antigravity.args`. Nunca acrescente
+`--dangerously-skip-permissions` fora de um contêiner descartável. O driver foi escrito pela documentação da ferramenta e
+ainda não foi exercitado contra a ferramenta real; informa tokens (entrada, saída, raciocínio, cache), mas não custo.
+Detalhes: [antigravity.md](../../documents/pt-BR/antigravity.md).
 
 ## Com o Codex
 

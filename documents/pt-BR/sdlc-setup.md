@@ -220,7 +220,7 @@ Faça o commit dos quatro arquivos gravados em `.github/workflows/` na branch pa
 | `JARVIS_COMPANY` | `acme` |
 | `JARVIS_REPO` | `dono/nome` do repositório do Jarvis IA |
 | `JARVIS_CONFIG_JSON` | O arquivo de uso como texto, **sem nenhum segredo**: mantenha `token`, `api_key`, `credentials` como `null` |
-| `JARVIS_TOOL` | `claude` (padrão), `codex` ou `copilot` |
+| `JARVIS_TOOL` | `claude` (padrão), `codex`, `copilot` ou `antigravity` |
 | `JARVIS_REF`, `JARVIS_RUNNER`, `JARVIS_TOOL_INSTALL`, `JARVIS_BRANCH_PREFIX`, `JARVIS_CLOSE_ON_MERGE` | Opcionais - veja [setups/github/README.pt-BR.md](../../setups/github/README.pt-BR.md) |
 
 O `JARVIS_CONFIG_JSON` precisa, para a empresa, de: `jira.base_url`, `jira.email` e o bloco `sdlc` do passo 4. Os

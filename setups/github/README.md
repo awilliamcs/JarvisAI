@@ -26,6 +26,7 @@ By default an `approve` goes on to `run`, and a `run` that finishes goes on to `
 - [Repository secrets](#repository-secrets)
 - [What ends the job red](#what-ends-the-job-red)
 - [With Copilot](#with-copilot)
+- [With Antigravity](#with-antigravity)
 - [With Codex](#with-codex)
 
 <!-- /toc -->
@@ -45,7 +46,7 @@ curl -X POST https://api.github.com/repos/<owner>/<repo>/dispatches \
 | `answer` | `text` (the answer), `by` (who answered) |
 | `approve` | `approver` (exactly as in `sdlc.approvers`), `reference` (link or id of the OK message) |
 
-Optional in every command: `tool` (`claude`, `codex` or `copilot`).
+Optional in every command: `tool` (`claude`, `codex`, `copilot` or `antigravity`).
 
 Whoever can send this request can record an approval: give the token only to the system that checks who the person is (the Slack bridge checks the Slack user), and list the approvers by an identifier that system controls.
 
@@ -57,7 +58,7 @@ Whoever can send this request can record an approval: give the token only to the
 | `JARVIS_REPO` | Yes | `owner/name` of the repository that holds Jarvis IA |
 | `JARVIS_CONFIG_JSON` | Yes | The configuration file as text, **without secrets**. Every `artifacts.dir` is replaced by a directory of the runner |
 | `JARVIS_REF` | No | Branch or tag of Jarvis IA (default `main`) |
-| `JARVIS_TOOL` | No | `claude` (default), `codex` or `copilot` |
+| `JARVIS_TOOL` | No | `claude` (default), `codex`, `copilot` or `antigravity` |
 | `JARVIS_TOOL_INSTALL` | No | Command that installs the LLM tool, replacing the default one |
 | `JARVIS_RUNNER` | No | Runner label (default `ubuntu-latest`) |
 | `JARVIS_CLOSE_ON_MERGE` | No | `true` = the merge of the card's pull request closes the card. Use only where the merge is the publication |
@@ -93,6 +94,20 @@ A question to a person, a card waiting for approval and a card with no credentia
 ## With Copilot
 
 Set `JARVIS_TOOL` to `copilot` and `JARVIS_AGENT_CREDENTIALS` to the token list (one per line): fine-grained personal access tokens with the **Copilot Requests** permission, of the company's development accounts - classic tokens are not accepted by the tool. There is no API key for Copilot, so `JARVIS_AGENT_API_KEY` is not used. The workflow installs `@github/copilot` (Node 22). The driver runs `copilot -s --no-ask-user --allow-all-tools` with the prompt on stdin; to narrow the permissions, set `agents.tools.copilot.args` in the configuration (e.g. `["--allow-tool=write, shell"]`). It was written from the tool's documentation and has not been exercised against the real tool yet; this mode reports no tokens or cost.
+
+## With Antigravity
+
+Set `JARVIS_TOOL` to `antigravity` and `JARVIS_AGENT_API_KEY` to a Gemini API key of the company. The workflow installs the
+Antigravity CLI (`agy`) with its official script - there is no npm package - and writes `"modelProvider": "gemini"` to
+`~/.gemini/antigravity-cli/settings.json` when the runner has no settings of its own, so `agy` reads the key from
+`GEMINI_API_KEY`. The token list is not available: the subscription login of the tool lives in the system keyring, not in a
+variable. The driver runs `agy --output-format json --mode accept-edits -p "<read the prompt file>"`: the prompt goes to a
+temporary file, which `-p` asks the tool to read. An action the permission rules would ask about is denied in a headless
+run and the run goes on - the driver counts those notices and the stage is not a success; allow what the stages need
+(`git`, `python3`, the network of Jira and of the pull request) in the `permissions` of that settings file, or replace
+the arguments in `agents.tools.antigravity.args`. Never add `--dangerously-skip-permissions` outside a disposable
+container. The driver was written from the tool's documentation and has not been exercised against the real tool yet;
+it reports tokens (input, output, thinking, cache) but no cost. Details: [antigravity.md](../../documents/antigravity.md).
 
 ## With Codex
 

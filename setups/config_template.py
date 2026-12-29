@@ -139,11 +139,12 @@ COMPANY = {
 ROOT = {
     "install": {
         "enabled": None,      # false = does not install (use as a plugin)
-        "target": None,       # claude | copilot | codex | all
+        "target": None,       # claude | copilot | codex | antigravity | all
         "scope": None,        # user | project
         "project_dir": None,  # user scope: installation folder (the usage file lives in it)
         "mode": None,         # null = links
         "codex_hooks": None,  # codex target: all | stats (no RTK hook) | none; null = all
+        "antigravity_hooks": None,  # antigravity target: stats | none; null = stats
     },
     "artifacts": {
         "enabled": None,
@@ -170,7 +171,7 @@ ROOT = {
     },
     "jev": JEV,               # block of the /jarvis router (it runs before a company exists)
     "agents": {               # LLM tools of jarvis-sdlc (the interactive skills do not read this block)
-        "default": None,      # claude | codex | copilot; null = claude
+        "default": None,      # claude | codex | copilot | antigravity; null = claude
         "order": None,        # tools tried in order when the current one has no credential left; null = never changes tool
         "wait_s": None,       # seconds to wait for a free credential before failing; null = 0
         "cooldown_s": None,   # seconds a credential stays aside after reaching its limit; null = 3600
@@ -178,6 +179,7 @@ ROOT = {
             "claude": AGENT_TOOL,
             "codex": AGENT_TOOL,
             "copilot": AGENT_TOOL,
+            "antigravity": AGENT_TOOL,
         },
     },
     "dashboard": {            # central dashboard (optional): with a url, the runs report to it instead of the local one

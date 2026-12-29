@@ -3,7 +3,7 @@ name: jarvis
 description: Jarvis IA - router for the team of specialist agents (development, infrastructure, database, business, design and tools). The user names the agent ("use postgres-dba", "usa o postgres-dba", "@python-engineer", "design team", "time de design") or Jarvis picks one, dispatches, coordinates and consolidates the delivery. Use when someone calls "jarvis", asks "which agent solves this", "call agent X", "put a team together for this" ("qual agente resolve isso", "chama o agente X", "monta um time pra isso"), or on a technical/product request that benefits from a specialist. `general-summary [company]` (or `resumo_geral`) opens the overall summary (time, tokens, cost) of the jarvis-dev features of one company. Triage of a code change - a small adjustment (up to three files, one sentence) goes through the compact flow (`quick` - Specify, Tasks, Execute, Validation, one question); a feature with spec, tasks and verification belongs to the jarvis-dev skill.
 argument-hint: "[agent | quick | dev | docs | agents | general-summary [company] | version] <request>"
 metadata:
-  version: "2.10"
+  version: "2.11"
 # Hooks, active only while the skill is in use: RTK (rtk_bridge.py, in <jarvis-root>/scripts = this skill's ../../scripts, with
 # `rtk.enabled: true` in the configuration file) and the statistics dashboard (stats.py, in the background) of the compact
 # flow (`/jarvis quick`), which this skill runs without activating jarvis-dev - the same hooks as the flow's; without an
@@ -64,7 +64,7 @@ hooks:
 
 # Jarvis IA - Agent Router
 
-**Version:** 2.10
+**Version:** 2.11
 
 Take the request, pick the right specialist, deliver the result. The user picks the agent whenever they want; when they do not, you pick for them. A request that changes code goes through the [Triage](#triage---three-lanes): direct lane (an agent), compact flow (`quick`) or full flow (`jarvis-dev`).
 
@@ -146,7 +146,7 @@ Documenting a whole system (As-Is, To-Be, migration documentation, its update or
 Universal skill (Claude Code, GitHub Copilot, any Agent Skills harness): never assume a fixed path or a specific tool. For each agent, use the first option available:
 
 1. **Registered native agent** - Claude Code: the name may come prefixed (`jarvis:development:python-engineer`); use the listed one whose suffix is the `name`. Copilot: the subagent tool (`runSubagent` / `agent`) with the exact name.
-2. **Agent file** - `<name>.md` or `<name>.agent.md` in `<skill-dir>/../../agents/**/`, `.github/agents/`, `.claude/agents/`, `~/.copilot/agents/`, `~/.claude/agents/` (in this order; `<skill-dir>` is the directory of this `SKILL.md`). Read it in full and dispatch a generic subagent with the body (without frontmatter) as its role, followed by the request.
+2. **Agent file** - `<name>.md` or `<name>.agent.md` in `<skill-dir>/../../agents/**/`, `.github/agents/`, `.claude/agents/`, `.agents/agents/`, `~/.copilot/agents/`, `~/.claude/agents/`, `~/.gemini/config/agents/` (in this order; `<skill-dir>` is the directory of this `SKILL.md`). Read it in full and dispatch a generic subagent with the body (without frontmatter) as its role, followed by the request.
 3. **No subagents** - take on the role in the file yourself; with several agents, one at a time, in sequence.
 
 `model`, `color`, `tier` and `team` in the frontmatter are metadata: use `model`/`tier` only if the harness lets you choose the subagent's model.
