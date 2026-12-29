@@ -384,6 +384,11 @@ def _environment(data, settings):
     return (_by_id(_entries(data, "environments"), ref) if ref else None) or {}
 
 
+def _vars(env):
+    """`vars` of an environment (non-secret variables handed to the projects' commands); {} when none."""
+    return dict(env.get("vars")) if isinstance(env.get("vars"), dict) else {}
+
+
 def _applies(entry, project_id):
     refs = entry.get("projects")
     if not isinstance(refs, list) or not refs:
@@ -449,7 +454,8 @@ def resolve_project(data, ref, company_id="", environ=None, projects_root="", ro
         ddir = project_dir(d, projects_root, root, base_dir)
         depends.append({"id": _ident(d), "repo": str(ds.get("repo") or _ident(d)), "dir": ddir,
                         "up": ds.get("up"), "down": ds.get("down"), "ready": ds.get("ready"), "seed": ds.get("seed"),
-                        "env_file": ds.get("env_file") or _environment(data, ds).get("env_file") or None})
+                        "env_file": ds.get("env_file") or _environment(data, ds).get("env_file") or None,
+                        "vars": _vars(_environment(data, ds))})
 
     out = {k: v for k, v in p.items() if k not in ("environment", "depends_on")}
     out.update({
@@ -457,7 +463,7 @@ def resolve_project(data, ref, company_id="", environ=None, projects_root="", ro
         "repo": str(p.get("repo") or ident),
         "dir": here,
         "environment": {"id": _ident(env), "target": env.get("target"), "protected": env.get("protected") is True,
-                        "vars": dict(env.get("vars") or {}) if isinstance(env.get("vars"), dict) else {}},
+                        "vars": _vars(env)},
         "target": env.get("target"),
         "env_file": p.get("env_file") or env.get("env_file") or None,
         "depends_on": depends,

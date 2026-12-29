@@ -54,6 +54,7 @@ Summary of each agent in the project: what it does, when to use it, what it deli
 | [integration-architect](#integration-architect) | infrastructure | opus | Read, Grep, Glob | Designs integrations and event-driven architectures: messaging (SQS, SNS, EventBridge, Kafka, RabbitMQ, Service Bus, Event Grid)… | Plan, Execute |
 | [runbook-writer](#runbook-writer) | infrastructure | sonnet | Bash, Read, Grep, Glob, Write | Writes the operational runbook of a service: identification, owner and on-call, criticality and SLO, upstream/downstream dependencies with… | jarvis-docs (Generation) |
 | [security-specialist](#security-specialist) | infrastructure | opus | Bash, Read, Grep, Glob | AppSec/DevSecOps specialist and explicit release gate: threat modeling (STRIDE), OWASP Top 10/CWE Top 25 audit, secret scanning, CVEs in… | Specify, Plan, Validate |
+| [acceptance-tester](#acceptance-tester) | tools | sonnet | Bash, Read, Grep, Glob, Edit, Write | Executor of the acceptance tests stage of the jarvis-dev skill | *Internal* - Acceptance tests |
 | [business-validator](#business-validator) | tools | sonnet | Bash, Read, Grep, Glob | Business Verifier of the Validation stage of the jarvis-dev skill | *Internal* - Validation |
 | [code-reviewer-precommit](#code-reviewer-precommit) | tools | sonnet | Bash, Read, Grep, Glob | Pre-commit review of the Execute stage of the jarvis-dev skill: reviews ONLY the stage (git diff --staged) of a task, with the… | *Internal* - optional, outside the standard cycle |
 | [decisions-writer](#decisions-writer) | tools | sonnet | Bash, Read, Grep, Glob, Write | Writer of the Decisions document in the Delivery stage (Entrega / Resume) of the jarvis-dev skill | *Internal* - Resume |
@@ -542,6 +543,11 @@ Summary of each agent in the project: what it does, when to use it, what it deli
 
 - **Does:** *internal to `jarvis-docs`* - independent verifier of the Verification stage: samples the claims of each generated document against the code (faithful / imprecise / wrong / not supported), probes completeness, flags inventions and copied secrets and, in To-Be, checks the covered As-Is IDs. Read-only.
 - **Delivers:** verdict PASS/FAIL with findings High/Medium/Low and evidence; the orchestrator fixes.
+
+### acceptance-tester
+
+- **Does:** *internal to `jarvis-dev`* - executor of the acceptance tests stage: with the project and its dependencies already started by `run_acceptance.py`, reads the plan of the run (the scenarios of the `tasks.md` and the company's tests file), writes a disposable suite outside the repository, runs each `api` and `ui` scenario against the running system and saves the evidence. Never starts or stops a project, never reads an env file, never prints a secret, never changes the feature and never adjusts an expected result.
+- **Delivers:** `results.json` and the evidence files in `<artifacts>/<Project>/Resume/<ID_Task>/acceptance_vN/`, checked and turned into `report.html` by `run_acceptance.py report`; a compact PASS / FAIL / INCOMPLETE / BLOCKED summary to the orchestrator.
 
 ### eval-writer
 

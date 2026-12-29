@@ -166,7 +166,7 @@ The 82 documents of a typical monolith → microservices list (40 As-Is, 42 To-B
 
 ## Agents
 
-A summary of each of the 59 agents - what it does, when to use it, what it delivers and which agents it combines with: [documents/agents.md](documents/agents.md); a short index (one line per agent, which is what `jarvis-dev` reads in the Tasks stage) in [documents/agents-index.md](documents/agents-index.md). Both, and also the routing catalog inside `skills/jarvis/SKILL.md`, are generated from the frontmatter (`python setups/gen_agents_doc.py`; `--check` flags an agent missing from the catalog or a nonexistent name in the aliases and combinations). Each agent that executes tasks of the flow has a `## Conventions for jarvis-dev tasks` section, the only part injected into the worker (`scripts/agent_conventions.py <agent>`).
+A summary of each of the 60 agents - what it does, when to use it, what it delivers and which agents it combines with: [documents/agents.md](documents/agents.md); a short index (one line per agent, which is what `jarvis-dev` reads in the Tasks stage) in [documents/agents-index.md](documents/agents-index.md). Both, and also the routing catalog inside `skills/jarvis/SKILL.md`, are generated from the frontmatter (`python setups/gen_agents_doc.py`; `--check` flags an agent missing from the catalog or a nonexistent name in the aliases and combinations). Each agent that executes tasks of the flow has a `## Conventions for jarvis-dev tasks` section, the only part injected into the worker (`scripts/agent_conventions.py <agent>`).
 
 ## Documentation
 
@@ -197,7 +197,7 @@ Every document kept in a subdirectory of this repository. The guides exist in En
 
 | Document | What it covers |
 | --- | --- |
-| [documents/agents.md](documents/agents.md) | Each of the 59 agents: what it does, when to use it, what it delivers and which agents it works with (generated) |
+| [documents/agents.md](documents/agents.md) | Each of the 60 agents: what it does, when to use it, what it delivers and which agents it works with (generated) |
 | [documents/agents-index.md](documents/agents-index.md) | One line per agent; what `jarvis-dev` reads in the Tasks stage (generated) |
 | [documents/examples/custom-agent-example.md](documents/examples/custom-agent-example.md) | A company's custom agent, ready to copy: security review at the end of the Validation |
 | [documents/examples/guardrails-example.md](documents/examples/guardrails-example.md) | A company's guardrails file, ready to copy |

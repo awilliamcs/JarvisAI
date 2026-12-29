@@ -37,7 +37,7 @@ O Jarvis IA tem como principal função auxiliar no desenvolvimento de software:
 
 As skills e os agentes são escritos em inglês. Tudo o que o Jarvis gera (artefatos, com títulos e rótulos, e comentários no Jira) sai no idioma configurado por empresa (`language`; inglês por padrão). O README e a documentação existem em português e em inglês.
 
-Time de 59 agentes especialistas + quatro skills, compatível com **Claude Code**, **GitHub Copilot** (VS Code, Copilot CLI) e **OpenAI Codex** ([documents/pt-BR/codex.md](documents/pt-BR/codex.md)) e com qualquer harness que siga o padrão Agent Skills.
+Time de 60 agentes especialistas + quatro skills, compatível com **Claude Code**, **GitHub Copilot** (VS Code, Copilot CLI) e **OpenAI Codex** ([documents/pt-BR/codex.md](documents/pt-BR/codex.md)) e com qualquer harness que siga o padrão Agent Skills.
 
 | Skill | O que faz |
 | ----- | --------- |
@@ -166,7 +166,7 @@ Os 82 documentos de uma lista típica de monolito → microsserviços (40 As-Is,
 
 ## Agentes
 
-Resumo de cada um dos 59 agentes - o que faz, quando usar, o que entrega e com quem combina: [documents/agents.md](documents/agents.md); índice curto (uma linha por agente, o que o `jarvis-dev` lê no Tasks) em [documents/agents-index.md](documents/agents-index.md). Os dois, e também o catálogo de roteamento dentro de `skills/jarvis/SKILL.md`, são gerados do frontmatter (`python setups/gen_agents_doc.py`; o `--check` acusa agente faltando no catálogo ou nome inexistente nos apelidos e combinações). Cada agente que executa tarefas do fluxo tem uma seção `## Conventions for jarvis-dev tasks`, a única parte injetada no worker (`scripts/agent_conventions.py <agente>`).
+Resumo de cada um dos 60 agentes - o que faz, quando usar, o que entrega e com quem combina: [documents/agents.md](documents/agents.md); índice curto (uma linha por agente, o que o `jarvis-dev` lê no Tasks) em [documents/agents-index.md](documents/agents-index.md). Os dois, e também o catálogo de roteamento dentro de `skills/jarvis/SKILL.md`, são gerados do frontmatter (`python setups/gen_agents_doc.py`; o `--check` acusa agente faltando no catálogo ou nome inexistente nos apelidos e combinações). Cada agente que executa tarefas do fluxo tem uma seção `## Conventions for jarvis-dev tasks`, a única parte injetada no worker (`scripts/agent_conventions.py <agente>`).
 
 ## Documentação
 
@@ -197,7 +197,7 @@ Todos os documentos guardados em subdiretórios deste repositório. Os guias exi
 
 | Documento | O que cobre |
 | --- | --- |
-| [documents/agents.md](documents/agents.md) | Cada um dos 59 agentes: o que faz, quando usar, o que entrega e com quem combina (gerado) |
+| [documents/agents.md](documents/agents.md) | Cada um dos 60 agentes: o que faz, quando usar, o que entrega e com quem combina (gerado) |
 | [documents/agents-index.md](documents/agents-index.md) | Uma linha por agente; o que o `jarvis-dev` lê no Tasks (gerado) |
 | [documents/examples/custom-agent-example.md](documents/examples/custom-agent-example.md) | Agente personalizado de uma empresa, pronto para copiar: revisão de segurança no fim da Validation |
 | [documents/examples/guardrails-example.md](documents/examples/guardrails-example.md) | Arquivo de guardrails de uma empresa, pronto para copiar |

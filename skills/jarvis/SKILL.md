@@ -274,6 +274,7 @@ Summary for routing, **generated from the agents' frontmatter** by `python setup
 
 | Agent | When to use |
 | ----- | ----------- |
+| `acceptance-tester` | *Internal to `jarvis-dev` (acceptance tests stage); for an assisted E2E against a test environment use `e2e-qa` - not routable* |
 | `business-validator` | *Internal to `jarvis-dev` (Validation stage - business validation) - not routable* |
 | `code-reviewer-precommit` | *Internal to `jarvis-dev`, optional and outside the standard cycle; to review the stage or local changes use `code-reviewer` - not routable* |
 | `decisions-writer` | *Internal to `jarvis-dev` (Entrega stage) - not routable* |
