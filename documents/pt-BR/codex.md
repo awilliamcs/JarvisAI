@@ -2,7 +2,7 @@
 
 <p align="center"><a href="../../README.pt-BR.md">← README</a> · <a href="../codex.md">English</a> · <b>Português</b></p>
 
-As quatro skills (`jarvis`, `jarvis-dev`, `jarvis-docs`, `jarvis-sdlc`) e os 60 agentes rodam no OpenAI Codex (CLI,
+As quatro skills (`jarvis`, `jarvis-dev`, `jarvis-docs`, `jarvis-sdlc`) e os 59 agentes rodam no OpenAI Codex (CLI,
 extensão de IDE e app desktop) a partir da mesma fonte que atende o Claude Code e o GitHub Copilot. O Claude Code
 continua sendo a ferramenta de referência: esta página diz o que é instalado para o Codex, o que funciona diferente
 lá e o que não foi conferido contra a ferramenta real.

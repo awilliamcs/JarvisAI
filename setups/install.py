@@ -95,7 +95,7 @@ COPILOT_TOOL_ALIASES = {
     "agent": "agent",
 }
 COPILOT_DROP_KEYS = {"model", "color", "tier", "team"}
-INTERNAL_AGENTS = {"phase-batch-worker", "verifier", "pull-request-writer", "decisions-writer", "manual-test-writer", "docs-verifier",
+INTERNAL_AGENTS = {"phase-batch-worker", "verifier", "pull-request-writer", "decisions-writer", "docs-verifier",
                    "acceptance-tester"}
 BASE_PLACEHOLDER = "__JARVIS_BASE__"
 

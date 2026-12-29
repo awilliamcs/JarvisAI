@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """Testes do push depois da Validation (push_feature.py) e da Entrega com seleção de documentos
-(validate_resume.py --docs, pull-request.md autocontido, qa-tests.md com regras e endpoints).
+(validate_resume.py --docs, pull-request.md autocontido, testes de aceitação citados na PR).
 
 Rode: python3 scripts/tests/test_delivery.py
 """
@@ -17,7 +17,7 @@ import decisions_log  # noqa: E402
 import push_feature  # noqa: E402
 import validate_resume  # noqa: E402
 from test_validators import commit_all, git, git_repo, run_capture, write  # noqa: E402
-from validate_resume import check_decisions, check_pr, check_tests, parse_docs  # noqa: E402
+from validate_resume import check_decisions, check_pr, check_pr_acceptance, parse_docs  # noqa: E402
 
 PR_OK = """---
 criado_em: 2026-11-29
@@ -76,109 +76,6 @@ Pedidos de alto valor eram faturados sem conferência, o que gerou estornos.
 ## Breaking changes
 
 Nenhuma
-"""
-
-QA_OK = """---
-criado_em: 2026-11-29
-atualizado_em: 2026-11-29
-task: NN-1
----
-
-# Testes QA - aprovação de pedidos
-
-**Card:** NN-1
-**Branch / commit:** `feature/nn-1` @ `def5678`
-**Interface:** HTTP
-**Base URL:** http://localhost:8080
-
-## Regras de negócio
-
-A feature segura pedidos de alto valor até a aprovação do gestor.
-
-| Regra | Descrição completa | Exemplo | Cenários |
-| ----- | ------------------ | ------- | -------- |
-| Limite de aprovação | Pedido com total acima de R$ 5.000 fica aguardando a aprovação do gestor | total 6000 → `AGUARDANDO_APROVACAO` | CT-01 |
-
-## Endpoints alterados
-
-Um endpoint alterado.
-
-### POST /api/v1/pedidos
-
-- **Situação:** Alterado
-- **O que mudou:** o response passa a trazer `status`.
-
-**Request de exemplo**
-
-```json
-{"total": 6000}
-```
-
-**Response de exemplo - sucesso (`201 Created`)**
-
-```json
-{"id": "1", "status": "AGUARDANDO_APROVACAO"}
-```
-
-## O que a alteração afetou
-
-| Área / fluxo | Tipo de impacto | Cenários |
-| ------------ | --------------- | -------- |
-| criação de pedido | Alterado | CT-01 |
-
-## Roteiro de execução
-
-1. Use o curl.
-2. Suba o ambiente e confira o health check.
-3. Execute o CT-01 e registre o resultado.
-
-## Pré-requisitos
-
-### Ambiente
-
-1. `docker compose up -d`
-
-### Autenticação
-
-Gere o token com o usuário de teste.
-
-### Massa de dados
-
-Um cliente com id 10.
-
-## Cenários
-
-### CT-01: pedido acima do limite aguarda aprovação
-
-- **Comportamento esperado:** pedido acima do limite fica aguardando aprovação
-- **Regra de negócio:** Limite de aprovação
-- **Prioridade:** Crítico
-
-**Passos**
-
-1. Envie `POST /api/v1/pedidos`:
-
-   ```json
-   {"total": 6000}
-   ```
-
-**Resultado esperado**
-
-- Status `201 Created`
-
-## Regressão
-
-Pedido abaixo do limite continua indo direto para o faturamento (CT-01 com total 100).
-
-## Limpeza
-
-Apague o pedido criado.
-
-## Cobertura
-
-| Comportamento esperado | Regra de negócio | Cenários | Observação |
-| ---------------------- | ---------------- | -------- | ---------- |
-| pedido acima do limite aguarda aprovação | Limite de aprovação | CT-01 | - |
 """
 
 DEC_OK = """---
@@ -249,48 +146,36 @@ class TestPullRequestAutocontido(unittest.TestCase):
         self.assertTrue(any("'## Checklist' is no longer part of the template" in e for e in errors), errors)
 
 
-class TestTestesQa(unittest.TestCase):
-    def errs(self, text):
-        return check_tests(text.splitlines(), {"PED-01"})[0]
+class TestTestesDeAceitacaoNaPr(unittest.TestCase):
+    LINE = "- **Testes de aceitação:** 3 cenários rodados contra o projeto em execução: 3 passaram, 0 falharam.\n"
+    WITH = PR_OK.replace("- **Como testar manualmente:**", LINE + "- **Como testar manualmente:**")
 
-    def test_modelo_novo_passa(self):
-        self.assertEqual(self.errs(QA_OK), [])
+    def check(self, text, result, reason=""):
+        return check_pr_acceptance(text.splitlines(), {"result": result, "reason": reason})
 
-    def test_referencia_a_artefato_do_fluxo_reprova(self):
-        for trecho, tipo in (("conforme a spec", "a flow document"), ("ver spec.md", "a flow document"),
-                             ("regra BR-012", "an internal ID"), ("decisão AD-003", "an internal ID"), ("ADR-007", "an internal ID"),
-                             ("critério PED-01", "an internal ID"), ("dúvida CLR-02", "an internal ID"), ("ver o ADR do time", "a flow document"),
-                             ("regras do business.md", "a flow document"), ("aprovado pelo Verifier", "a flow tool"),
-                             ("está no Constitution", "a flow tool"), ("detalhes no clarify", "a flow document")):
-            errors = self.errs(QA_OK.replace("Apague o pedido criado.", f"Apague o pedido criado ({trecho})."))
-            self.assertTrue(any(tipo in e and "copy the information here" in e for e in errors), (trecho, errors))
-        # Os CT-NN são do próprio arquivo, e a chave do card é pública.
-        self.assertEqual(self.errs(QA_OK.replace("Apague o pedido criado.", "Apague o pedido criado no CT-01 (card NN-1).")), [])
+    def test_sem_etapa_nada_e_exigido(self):
+        self.assertEqual(self.check(PR_OK, "SKIP"), ([], []))
+        self.assertEqual(self.check(PR_OK, "UNKNOWN"), ([], []))
 
-    def test_cobertura_tem_uma_linha_por_requisito_sem_id(self):
-        errors = check_tests(QA_OK.splitlines(), {"PED-01", "PED-02"})[0]
-        self.assertTrue(any("Coverage / Cobertura has 1 row(s) and the feature has 2" in e for e in errors), errors)
-        errors = self.errs(QA_OK.replace("- **Comportamento esperado:** pedido acima", "- **Outro:** pedido acima"))
-        self.assertTrue(any("without **Expected behavior / Comportamento esperado:**" in e for e in errors), errors)
+    def test_testes_que_rodaram_tem_de_ser_citados(self):
+        errors, _ = self.check(PR_OK, "PASS")
+        self.assertEqual(len(errors), 1)
+        self.assertIn("Acceptance tests / Testes de aceitação", errors[0])
+        self.assertIn("passed on the published commit", errors[0])
+        self.assertEqual(self.check(self.WITH, "PASS"), ([], []))
+        self.assertEqual(self.check(self.WITH.replace("Testes de aceitação", "Acceptance tests"), "PASS"), ([], []))
 
-    def test_secoes_novas_sao_obrigatorias(self):
-        for en, sec in (("Business rules", "Regras de negócio"), ("Changed endpoints", "Endpoints alterados"),
-                        ("Execution guide", "Roteiro de execução"), ("Coverage", "Cobertura")):
-            errors = self.errs(QA_OK.replace(f"## {sec}", "## Outra coisa"))
-            self.assertTrue(any(f"mandatory section missing: ## {en} / {sec}" in e for e in errors), (sec, errors))
+    def test_dispensa_tem_de_ser_citada(self):
+        errors, _ = self.check(PR_OK, "WAIVED", "decisão da Ana: ambiente fora do ar")
+        self.assertIn("were waived (decisão da Ana: ambiente fora do ar)", errors[0])
+        self.assertEqual(self.check(self.WITH, "WAIVED"), ([], []))
 
-    def test_endpoint_sem_exemplo_reprova(self):
-        errors = self.errs(QA_OK.replace("**Response de exemplo - sucesso (`201 Created`)**", "**Saída**"))
-        self.assertTrue(any("endpoint POST /api/v1/pedidos: without **Example response / Response de exemplo**" in e for e in errors), errors)
-        sem_bloco = QA_OK.replace("## O que a alteração afetou", "### GET /api/v1/pedidos/{id}\n\n**Request de exemplo:** só o `id` na rota.\n\n**Response de exemplo:** o pedido.\n\n## O que a alteração afetou")
-        errors = self.errs(sem_bloco)
-        self.assertTrue(any("endpoint GET /api/v1/pedidos/{id}: without a ```json block" in e for e in errors), errors)
-
-    def test_http_sem_endpoint_reprova_e_na_justificado_passa(self):
-        sem = QA_OK.replace("### POST /api/v1/pedidos\n", "**POST /api/v1/pedidos**\n")
-        self.assertTrue(any("has no endpoint '### <METHOD> <route>'" in e for e in self.errs(sem)), self.errs(sem))
-        na = sem.replace("Um endpoint alterado.", "N/A porque a alteração é só em job agendado.")
-        self.assertFalse(any("has no endpoint '### <METHOD> <route>'" in e for e in self.errs(na)), self.errs(na))
+    def test_rotulo_vazio_reprova_e_resultado_que_nao_passou_avisa(self):
+        self.assertEqual(len(self.check(self.WITH.replace(self.LINE, "- **Testes de aceitação:** [...]\n"), "PASS")[0]), 1)
+        errors, warnings = self.check(self.WITH, "FAIL")
+        self.assertEqual(errors, [])
+        self.assertIn("cannot state that they passed", warnings[0])
+        self.assertEqual(len(self.check(PR_OK, "STALE")[0]), 1)
 
 
 class TestDecisoes(unittest.TestCase):
@@ -353,17 +238,15 @@ class TestDecisoes(unittest.TestCase):
 
 class TestSelecaoDeDocumentos(unittest.TestCase):
     def test_parse_docs(self):
-        self.assertEqual(parse_docs(None), {"pr", "decisions"})  # qa-tests.md left the stage: only when named
+        self.assertEqual(parse_docs(None), {"pr", "decisions"})
         self.assertEqual(parse_docs("all"), {"pr", "decisions"})
         self.assertEqual(parse_docs("todos"), {"pr", "decisions"})
         self.assertEqual(parse_docs("pr,decisions"), {"pr", "decisions"})
         self.assertEqual(parse_docs("pr,decisoes"), {"pr", "decisions"})
         self.assertEqual(parse_docs("decisões"), {"decisions"})
-        self.assertEqual(parse_docs("pr,tests"), {"pr", "tests"})
-        self.assertEqual(parse_docs("pr,testes"), {"pr", "tests"})
+        self.assertIsNone(parse_docs("pr,tests"))  # o documento de Testes QA não existe mais
+        self.assertIsNone(parse_docs("qa-tests"))
         self.assertEqual(parse_docs("pull-request"), {"pr"})
-        self.assertEqual(parse_docs("qa-tests"), {"tests"})
-        self.assertEqual(parse_docs("testes-qa"), {"tests"})
         self.assertEqual(parse_docs("none"), set())
         self.assertEqual(parse_docs("nenhum"), set())
         self.assertIsNone(parse_docs("none,pr"))
@@ -386,9 +269,7 @@ class TestSelecaoDeDocumentos(unittest.TestCase):
             rc, out = run("--docs", "pr,decisions")
             self.assertEqual(rc, 0, out)
             self.assertIn("selected documents: pull-request.md, decisions.md", out)
-            rc, out = run("--docs", "tests")  # on request, by name: still validated
-            self.assertEqual(rc, 1)
-            self.assertIn("qa-tests.md: missing", out)
+            self.assertEqual(run("--docs", "tests")[0], 2)  # não é mais um documento da etapa
             rc, out = run("--docs", "none")
             self.assertEqual(rc, 0, out)
             self.assertIn("none - Entrega closed without documents", out)

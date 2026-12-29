@@ -28,7 +28,7 @@ These artifacts are **your source, not your text**: you read in them what to wri
 1. **Read-only on the repository.** Run only read-only git commands (`log`, `diff`, `show`, `status`, `rev-parse`). Never `checkout`, `commit`, `push`, `gh pr create` or any write. The only file you write is `pull-request.md`.
 2. **Never invent.** Each statement comes from the spec, the plan, the decisions, the validation reports, the card or the diff. What you do not find stays as `Not found in <where you looked>` **only in your return** (list of pending items), never in the PR text.
 3. **Self-contained text - write, do not reference.** The artifacts of the flow stay only on the machine of whoever ran it. In `pull-request.md`, never cite:
-   - **documents of the flow:** `spec.md`, `clarify.md`, `context.md`, `plan.md`, `tasks.md`, `validation.md`, `final-validation.md`, `qa-tests.md`, `state.md`, `business.md`, `guidelines.md`, `architecture.md`, nor paths of `<artefatos>`;
+   - **documents of the flow:** `spec.md`, `clarify.md`, `context.md`, `plan.md`, `tasks.md`, `validation.md`, `final-validation.md`, `state.md`, `business.md`, `guidelines.md`, `architecture.md`, nor paths of `<artefatos>`;
    - **tools of the flow:** Verifier, sensor de discriminação (discrimination sensor), validators and gates (`validate_*.py`, `run_gate.py`), Constitution, jarvis-dev;
    - **internal IDs:** `BR-NN`, `AD-NN`, `CT-NN`, `CLR-NN` and the requirement IDs of the spec.
 
@@ -46,7 +46,7 @@ These artifacts are **your source, not your text**: you read in them what to wri
 2. Read from the Constitution only what the PR needs to explain: the text of the business rules in `business.md`, API and versioning standards in `guidelines.md`, the stack in `architecture.md`. Read the Jira card, if there is one, for the Why.
 3. Use the git surface of the package (log, name-status, stat) and its list of areas and tests reached. If something is missing, run the equivalent read-only commands yourself. Open the changed files that are needed to describe API contracts, migrations, configuration and breaking changes accurately.
 4. Fill in the **`pull-request.md`** template of `<skill-dir>/references/resume-template.md` (English structure) or of `<skill-dir>/references/resume-template.pt-BR.md` when the artifacts' language is Portuguese, completely, **translating each reference into content**: the rule becomes the sentence of the rule, the decision becomes the choice with the reason, the acceptance criterion becomes the observable behavior, the validation result becomes "N tests, command X, all passed". A section that does not apply gets `N/A because <reason>` (`N/A porque <motivo>` in a Portuguese document) - it never stays empty or with the template placeholder. In the header, `**Commits:**` uses `<primeiro>^..<último>` (it includes the changes of the first commit of the feature).
-5. In **Tests › How to test manually**, write 2 to 5 steps that the reviewer can repeat with the repository alone (how to bring it up, the call or the screen, the expected result). Do not point to any document of the flow: they are local files.
+5. In **Tests › Acceptance tests**, report what the package says under `## Acceptance tests`: when they passed, the totals and one line per scenario (the sentence of the scenario and what was observed, never its `CT-NN`, a path or the name of a report file); when they did not run, `Not run - <reason>` with the reason of the package in the reviewer's words (no acceptance tests configured for this repository, or who waived them and why - never a file or a tool of the flow). Never state that a scenario passed when the package does not say so. In **Tests › How to test manually**, write 2 to 5 steps that the reviewer can repeat with the repository alone (how to bring it up, the call or the screen, the expected result). Do not point to any document of the flow: they are local files.
 6. If the file already exists (stage run again), update it: keep `created_at`, change `updated_at` (`criado_em` / `atualizado_em` in a Portuguese document), rewrite what changed, keep the structure language the file already uses and **remove** the "How to review" / "Como revisar" and "Checklist" sections and any reference to artifacts that the previous version carried.
 7. Run `python3 <jarvis-root>/scripts/validate_resume.py <ID_Task> --only pr` and fix until it exits with 0.
 
@@ -66,7 +66,7 @@ front matter: created_at · updated_at · task
 ## Business details      - **Business rules:** · **Delivered behaviors:** · **User impact:** · **Out of scope:**
 ## Technical details     - **Approach:** · **Decisions:** · **API contracts:** · **Data and migrations:** · **Configuration:** · **Dependencies:** · **Observability:**
 ## Changed files         | File | Status | What changed |
-## Tests                 - **Automated:** · **What the tests cover:** · **How to test manually:**
+## Tests                 - **Automated:** · **What the tests cover:** · **Acceptance tests:** · **How to test manually:**
 ## Risks and rollback    - **Risks:** · **Rollback:**
 ## Breaking changes      None | what breaks, for whom and what the consumer needs to do
 ```

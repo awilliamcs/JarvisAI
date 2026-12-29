@@ -113,12 +113,18 @@ class DeliveryPrepareTest(unittest.TestCase):
         self.assertNotIn("pull-request-writer", pkg)
         self.assertNotIn("--digest", pkg)                       # decisions.md needs no Constitution digest
 
-    def test_qa_tests_only_when_named(self):
-        rc, out = self.prepare("--docs", "tests")
+    def test_the_qa_tests_document_is_no_longer_a_selection(self):
+        self.assertEqual(self.prepare("--docs", "tests")[0], 2)
+
+    def test_the_package_says_what_happened_to_the_acceptance_tests(self):
+        rc, out = self.prepare()
         self.assertEqual(rc, 0, out)
         pkg = self.package()
-        self.assertIn("agent `manual-test-writer`", pkg)
-        self.assertIn("--digest tests", pkg)
+        self.assertIn("## Acceptance tests (state on the current HEAD)", pkg)
+        self.assertIn("- Result: **not run** - no company", pkg)         # nothing configured in this fixture
+        self.assertIn("acceptance tests: SKIP", out)
+        self.prepare("--docs", "decisions")
+        self.assertNotIn("## Acceptance tests", self.package())           # only the PR text reports it
 
     def test_none_and_invalid_selection_are_usage_errors(self):
         self.assertEqual(self.prepare("--docs", "none")[0], 2)
@@ -141,7 +147,7 @@ class SelectionTest(unittest.TestCase):
     def test_all_means_the_two_documents(self):
         self.assertEqual(validate_resume.ALL_DOCS, {"pr", "decisions"})
         self.assertEqual(validate_resume.parse_docs("all"), {"pr", "decisions"})
-        self.assertEqual(validate_resume.parse_docs("tests"), {"tests"})
+        self.assertIsNone(validate_resume.parse_docs("tests"))            # the QA Tests document no longer exists
         self.assertEqual(sdlc_run.DELIVERY_DOCS, "pr,decisions")
 
     def test_the_stage_reference_offers_only_two_documents(self):
@@ -152,7 +158,7 @@ class SelectionTest(unittest.TestCase):
         self.assertIn("Only `decisions.md`", selection)
         self.assertIn("delivery_prepare.py", text)
         self.assertIn("decisions-writer", text)
-        self.assertIn("## On request: the QA Tests document", text)
+        self.assertNotIn("QA Tests", text)
 
     def test_the_unattended_flow_generates_two_documents(self):
         text = read("skills", "jarvis-sdlc", "references", "stages", "delivery.md")
@@ -174,14 +180,17 @@ class DecisionsWriterTest(unittest.TestCase):
         self.assertIn("### decisions-writer", read("documents", "agents.md"))
 
     def test_the_writers_read_the_package(self):
-        for name in ("pull-request-writer", "decisions-writer", "manual-test-writer"):
+        for name in ("pull-request-writer", "decisions-writer"):
             self.assertIn("delivery-package.md", read("agents", "tools", name + ".md"), name)
 
-    def test_the_manual_test_writer_is_outside_the_stage(self):
-        agent = read("agents", "tools", "manual-test-writer.md")
-        desc = re.search(r'(?m)^description: "(.*)"$', agent).group(1)
-        self.assertIn("it is not part of the Delivery stage", desc)
-        self.assertIn("NOT dispatched", desc)
+    def test_the_manual_test_writer_is_gone(self):
+        import install
+        root = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+        self.assertFalse(os.path.exists(os.path.join(root, "agents", "tools", "manual-test-writer.md")))
+        self.assertNotIn("manual-test-writer", install.INTERNAL_AGENTS)
+        self.assertNotIn("manual-test-writer", read("documents", "agents.md"))
+        self.assertIn("**Acceptance tests:**", read("skills", "jarvis-dev", "references", "resume-template.md"))
+        self.assertIn("## Acceptance tests", read("agents", "tools", "pull-request-writer.md"))
 
 
 class AfterFlowTest(unittest.TestCase):

@@ -285,7 +285,6 @@ Summary for routing, **generated from the agents' frontmatter** by `python setup
 | `github-pr` | *Internal to `code-reviewer` (PR mode) - not routable* |
 | `jira-history` | *Internal to `jarvis-dev` (Constitution stage); to document a story in Jira use `jira-story` - not routable* |
 | `jira-story` | Document or refine a story in Jira, with technical refinement and test scenarios |
-| `manual-test-writer` | *Internal to `jarvis-dev` (QA Tests document, only on explicit request - outside the Entrega); for test automation use `cypress-qa-analyst` / `go-sdet-backend` - not routable* |
 | `memory-query` | Answer questions about the project from `.claude/memory/`, quoting it literally |
 | `phase-batch-worker` | *Internal to `jarvis-dev` (Execute batches) - not routable* |
 | `project-memory-keeper` | Create/update the project memory, READMEs, CONTEXT.md and ADRs after changes |

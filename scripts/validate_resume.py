@@ -1,9 +1,9 @@
 #!/usr/bin/env python3
 """
 validate_resume.py - deterministic gate of the Entrega/Resume stage (pull-request.md, decisions.md).
-qa-tests.md left the stage: it is only validated when it is asked for by name (--docs tests / --only tests), for the
-QA Tests document generated on an explicit request, outside the flow.
-A feature that started with the former testes-qa.md / decisoes.md keeps them; they are still read.
+The QA Tests document (qa-tests.md) no longer exists: the acceptance tests stage runs the scenarios and keeps the
+evidence (run_acceptance.py); `--docs tests` is an invalid value.
+A feature that started with the former decisoes.md keeps it; it is still read.
 
 The Entrega (delivery) stage closes the feature with the documents the user selected (all, some
 or none) in <JARVIS_ARTIFACTS_DIR>/<Project>/Resume/<ID_Task>/. This script turns the
@@ -32,10 +32,12 @@ What it checks (heuristic markdown inspection, not a full parser):
     ERROR  - file of the git diff missing from the table (with git available)
     WARN   - file of the table that is not in the git diff
     ERROR  - title with '!' and Breaking changes = None
+    ERROR  - '**Acceptance tests:**' missing in the tests section when the acceptance tests of the feature ran
+             (or were waived) on the published commit; WARN when they did not pass and the line exists
     ERROR  - section removed from the template still present (How to review, Checklist)
     ERROR  - reference to something that only exists on the machine of whoever ran the flow and
              that the PR reviewer cannot open: flow documents (spec.md, plan.md, tasks.md,
-             validation.md, final-validation.md, qa-tests.md, state.md, business.md...),
+             validation.md, final-validation.md, state.md, business.md...),
              flow tools (Verifier, discrimination sensor, validate_*.py, run_gate,
              jarvis-dev, Constitution, <artefatos>) and internal IDs (BR-NN, AD-NN, CT-NN, CLR-NN
              and the requirement IDs of the spec). The rule is written out in full, never referenced.
@@ -45,26 +47,6 @@ What it checks (heuristic markdown inspection, not a full parser):
   Validation stage, validate_validation.py <feature> (which chains the completion gate
   validate_state.py) - a Resume on a feature without an approved Validation or a real PASS fails.
 
-  qa-tests.md
-    ERROR  - section Business rules, Changed endpoints or Execution guide missing or empty
-    ERROR  - HTTP interface: Changed endpoints with no endpoint '### <METHOD> <route>';
-             endpoint without Example request, without Example response or without a ```json block
-    ERROR  - header **Interface:** missing or empty
-    ERROR  - no scenario '### CT-NN: ...'; duplicated scenario ID
-    ERROR  - scenario without Expected behavior, without Steps/Request or without Expected result
-    ERROR  - reference to something that only exists on the machine of whoever ran the flow (the
-             file is shared and has to be enough to test): flow documents (spec.md, plan.md,
-             validation.md, state.md, business.md...), flow tools (Verifier, sensor,
-             validate_*.py, Constitution, <artefatos>) and internal IDs (BR-NN, AD-NN, ADR-NN, CLR-NN
-             and the requirement IDs of the spec). The CT-NN belong to the file itself and pass.
-    ERROR  - HTTP interface: **Base URL:** empty; scenario without method + route
-             (e.g. POST /api/v1/pedidos); POST/PUT/PATCH scenario without a ```json block;
-             file with no ```json block at all
-    ERROR  - Coverage with fewer rows than the requirements of the spec (one row per expected
-             behaviour, written out in full - without the ID)
-    ERROR  - Coverage cites a CT that does not exist
-    WARN   - scenario that does not appear in the Coverage
-
   decisions.md
     ERROR  - section 'Decisions for lack of information in the story' or 'Flow questions' missing
              or empty ("N/A because ..." is accepted)
@@ -72,20 +54,21 @@ What it checks (heuristic markdown inspection, not a full parser):
              or a row with one of them empty
     ERROR  - fewer rows than the questions recorded in Plan/<ID_Task>/questions.jsonl
              (decisions_log.py), per kind
-    ERROR  - reference to flow documents, tools or internal IDs (as in qa-tests.md)
+    ERROR  - reference to something that only exists on the machine of whoever ran the flow (the file is
+             shared): flow documents, flow tools and internal IDs (BR-NN, AD-NN, ADR-NN, CLR-NN and the
+             requirement IDs of the spec)
 
 Usage:
   python3 <jarvis-root>/scripts/validate_resume.py <ID_Task | directory Resume/<ID_Task>>
-                                                [--docs pr,decisions|pr|decisions|tests|all|none]
-                                                [--only pr|tests|decisions] [--range A..B]
+                                                [--docs pr,decisions|pr|decisions|all|none]
+                                                [--only pr|decisions] [--range A..B]
                                                 [--root DIR] [--project NAME] [--base DIR] [--strict]
 
   Invoke it from the directory of the skill that ships this script (not from the project root).
   --docs    The documents the user selected in the Entrega: `pr`, `decisions`, both separated by a comma, `all`
             (default: the two documents of the stage) or `none` (Portuguese aliases: `decisoes`, `decisões`,
-            `todos`, `nenhum`). `tests` (also `qa`, `qa-tests`, `testes`, `testes-qa`) is not part of `all`: it
-            validates the QA Tests document generated on an explicit request, outside the stage. Only
-            the selected ones are required and validated; the chaining with the Validation remains.
+            `todos`, `nenhum`). Only the selected ones are required and validated; the chaining with the
+            Validation remains.
             `none` = Entrega closed without documents: it checks only the chain and exits with 0.
   --only    Validates only one of the files, without chaining (used by each agent of the stage).
   --range   Git range of the feature's diff (default: the **Commits:** header of pull-request.md).
@@ -126,10 +109,9 @@ for _stream in (sys.stdout, sys.stderr):
         _stream.reconfigure(encoding="utf-8", errors="replace")
 
 PR_FILE = "pull-request.md"
-# English names; a feature that started with the former testes-qa.md / decisoes.md keeps them (jarvis_paths.LEGACY_NAMES).
-TESTS_FILE = "qa-tests.md"
+# English names; a feature that started with the former decisoes.md keeps it (jarvis_paths.LEGACY_NAMES).
 DECISIONS_FILE = "decisions.md"
-DOC_FILES = (("pr", PR_FILE), ("tests", TESTS_FILE), ("decisions", DECISIONS_FILE))
+DOC_FILES = (("pr", PR_FILE), ("decisions", DECISIONS_FILE))
 
 PR_SECTIONS = [
     "What",
@@ -154,7 +136,7 @@ PR_FLOW_TOOL_RE = re.compile(
     r"|\bsensor(?:es)? de discrimina\w+|\bdiscrimination sensor\b|\bConstitution\b", re.IGNORECASE)
 PR_VERIFIER_RE = re.compile(r"\bVerifier\b")
 PR_FLOW_ID_RE = re.compile(r"\b(?:BR|AD|CT|CLR)-\d{2,}\b")
-# Documents shared outside the repository (qa-tests.md, decisions.md): CT-NN belongs to the file itself; ADR-NN does not.
+# Document shared outside the repository (decisions.md): no internal ID of the flow, ADR-NN included.
 SHARED_FLOW_ID_RE = re.compile(r"\b(?:BR|AD|ADR|CLR)-?\d{2,}\b")
 SHARED_WORD_RE = re.compile(r"\b(?:specs?|clarify|tasks\.md|ADRs?)\b(?!\.\w)", re.IGNORECASE)
 DECISION_SECTIONS = ["Decisões por falta de informação na história", "Perguntas do fluxo"]
@@ -162,35 +144,14 @@ DECISION_COLUMNS = ["contexto", "pergunta", "opcoes", "recomendacao", "decisao"]
 DECISION_COLUMN_NAMES = ["Contexto", "Pergunta", "Opções", "Recomendação", "Decisão tomada"]  # as cited in the messages
 KEY_RE = re.compile(r"\b[A-Z][A-Z0-9]*-\d+\b")
 
-TESTS_SECTIONS = [
-    "Regras de negócio",
-    "Endpoints alterados",
-    "O que a alteração afetou",
-    "Roteiro de execução",
-    "Ambiente",
-    "Autenticação",
-    "Massa de dados",
-    "Regressão",
-    "Limpeza",
-    "Cobertura",
-]
-
-CT_HEAD_RE = re.compile(r"^###\s+(CT-\d{2,})\b\s*:?\s*(.*)$")
-CT_TOKEN_RE = re.compile(r"\bCT-\d{2,}\b")
-HTTP_CALL_RE = re.compile(r"\b(GET|POST|PUT|PATCH|DELETE|HEAD|OPTIONS)\s+`?\S*/\S*")
-BODY_METHOD_RE = re.compile(r"\b(POST|PUT|PATCH)\s+`?\S*/")
-JSON_FENCE_RE = re.compile(r"^\s*```+\s*json\b", re.IGNORECASE | re.MULTILINE)
 PATH_CELL_RE = re.compile(r"`([^`]+)`")
 RANGE_RE = re.compile(r"`([^`\s]+\.\.\.?[^`\s]+)`")
 TEMPLATE_PATHS = ("caminho/do/arquivo.ext", "path/to/file.ext")
-ENDPOINT_HEAD_RE = re.compile(r"^#{3,4}\s+`?(GET|POST|PUT|PATCH|DELETE|HEAD|OPTIONS)\s+`?\S*/\S*")
 # Values of --docs / --only: the English ones are official; the Portuguese ones stay accepted as aliases.
 DOC_ALIASES = {"pr": "pr", "pull-request": "pr", "pull-request.md": "pr",
-               "tests": "tests", "qa": "tests", "qa-tests": "tests", "qa-tests.md": "tests",
-               "testes": "tests", "testes-qa": "tests", "testes-qa.md": "tests",
                "decisions": "decisions", "decisions.md": "decisions",
                "decisoes": "decisions", "decisões": "decisions", "decisoes.md": "decisions"}
-ALL_DOCS = {"pr", "decisions"}   # the documents of the stage; `tests` only when named (QA Tests on request)
+ALL_DOCS = {"pr", "decisions"}   # the documents of the stage
 ALL_WORDS = ("all", "todos")
 NONE_WORDS = ("none", "nenhum")
 
@@ -412,132 +373,22 @@ def check_pr(lines, root, rng, spec_req_ids=()):
     return errors, warnings
 
 
-# --------------------------------------------------------------------------- #
-# qa-tests.md
-# --------------------------------------------------------------------------- #
-
-def scenarios(lines):
-    """List of (id, title, first_line, body) of the '### CT-NN' scenarios."""
-    out = []
-    for i, ln in enumerate(lines):
-        m = CT_HEAD_RE.match(ln.strip())
-        if not m:
-            continue
-        end = len(lines)
-        for j in range(i + 1, len(lines)):
-            if re.match(r"^#{1,3}\s+\S", lines[j]):
-                end = j
-                break
-        body = re.sub(r"<!--.*?-->", "", "\n".join(lines[i + 1:end]), flags=re.DOTALL)
-        out.append((m.group(1), m.group(2).strip(), i + 1, body))
-    return out
-
-
-def endpoints(lines, bounds):
-    """Endpoints '### <METHOD> <route>' right after '## Endpoints alterados': [(line, title, body)].
-
-    The body of `## Endpoints alterados` ends at the first '###' (section_bounds); the endpoints
-    go on from there up to the next level 1 or 2 heading."""
-    end = len(lines)
-    for j in range(bounds[1], len(lines)):
-        if re.match(r"^#{1,2}\s+\S", lines[j]):
-            end = j
-            break
-    heads = [i for i in range(bounds[0], end) if ENDPOINT_HEAD_RE.match(lines[i].strip())]
-    out = []
-    for k, i in enumerate(heads):
-        stop = heads[k + 1] if k + 1 < len(heads) else end
-        title = re.sub(r"^#+\s+", "", lines[i].strip()).replace("`", "")
-        out.append((i + 1, title, re.sub(r"<!--.*?-->", "", "\n".join(lines[i + 1:stop]), flags=re.DOTALL)))
-    return out
-
-
-def check_tests(lines, spec_req_ids, name=TESTS_FILE):
-    lines = canonical(lines, "qa-tests")
-    errors = check_frontmatter(lines, name)
-    warnings = []
-
-    scenarios_name, coverage_name = _b("Cenários", name), _b("Cobertura", name)
-    if section_bounds(lines, "Pré-requisitos") is None:
-        errors.append(f"{name}: mandatory section missing: ## {_b('Pré-requisitos', name)}")
-    if section_bounds(lines, "Cenários") is None:
-        errors.append(f"{name}: mandatory section missing: ## {scenarios_name}")
-    errors += check_sections(lines, TESTS_SECTIONS, name)
-
-    interface = header_value(lines, "Interface") or ""
-    if not interface or PLACEHOLDER_RE.match(interface):
-        errors.append(f"{name}: header **Interface:** missing or empty (HTTP, UI, Messaging, CLI, Job, Library)")
-    is_http = "http" in normalize(interface) and not PLACEHOLDER_RE.match(interface)
-
-    if is_http:
-        base_url = header_value(lines, "Base URL") or ""
-        if not base_url or PLACEHOLDER_RE.match(base_url) or NA_JUSTIFIED_RE.match(base_url):
-            errors.append(f"{name}: HTTP interface requires **Base URL:** filled in (e.g. http://localhost:8080)")
-        if not JSON_FENCE_RE.search("\n".join(lines)):
-            errors.append(f"{name}: HTTP interface with no ```json block at all (input/output payloads)")
-
-        b = section_bounds(lines, "Endpoints alterados")
-        if b:
-            eps = endpoints(lines, b)
-            if not eps and not NA_JUSTIFIED_RE.match(" ".join(meaningful_lines(lines, b))):
-                errors.append(f"{name}: HTTP interface, but '{_b('Endpoints alterados', name)}' has no endpoint '### <METHOD> <route>' (e.g. ### POST /api/v1/pedidos)")
-            for ln_no, title, body in eps:
-                where = f"{name}: L{ln_no} endpoint {title}"
-                low = normalize(body)
-                if not re.search(r"\*\*\s*(request|requisicao)", low):
-                    errors.append(f"{where}: without **{_b('Request de exemplo', name)}**")
-                if not re.search(r"\*\*\s*(response|resposta)", low):
-                    errors.append(f"{where}: without **{_b('Response de exemplo', name)}**")
-                if not JSON_FENCE_RE.search(body):
-                    errors.append(f"{where}: without a ```json block with the request/response example")
-
-    cts = scenarios(lines)
-    if not cts:
-        errors.append(f"{name}: no scenario '### CT-NN: <title>' in ## {scenarios_name}")
-    seen = set()
-    for cid, title, ln_no, body in cts:
-        where = f"{name}: L{ln_no} {cid}"
-        if cid in seen:
-            errors.append(f"{where}: duplicated scenario ID")
-        seen.add(cid)
-        if not title or PLACEHOLDER_RE.match(title):
-            errors.append(f"{where}: scenario without a title")
-        req = header_value(body.splitlines(), "Comportamento esperado") or ""
-        if not req or PLACEHOLDER_RE.match(req):
-            errors.append(f"{where}: without **{_b('Comportamento esperado', name)}:** (what the system must do, written out in full - no ID)")
-        low = normalize(body)
-        if "passos" not in low and "requisicao" not in low and not re.search(r"\b(steps|request)\b", low):
-            errors.append(f"{where}: without **{_b('Passos', name)}** (or **{_b('Requisição', name)}**)")
-        if "resultado esperado" not in low:
-            errors.append(f"{where}: without **{_b('Resultado esperado', name)}**")
-        if is_http:
-            if not HTTP_CALL_RE.search(body):
-                errors.append(f"{where}: HTTP interface, but the scenario has no method + route (e.g. POST /api/v1/pedidos)")
-            elif BODY_METHOD_RE.search(body) and not JSON_FENCE_RE.search(body):
-                errors.append(f"{where}: POST/PUT/PATCH request without a ```json block for the body")
-
-    # Cobertura (coverage): one row per expected behaviour (spec requirement, written out in full) and references to CT.
-    b = section_bounds(lines, "Cobertura")
-    if b:
-        trace = section_text(lines, b)
-        rows = [r for _, r in table_rows(lines, b) if any(c and not PLACEHOLDER_RE.match(c) for c in split_row(r))]
-        if len(rows) < len(spec_req_ids):
-            errors.append(
-                f"{name}: {coverage_name} has {len(rows)} row(s) and the feature has {len(spec_req_ids)} expected behaviour(s) - "
-                f"one row per behaviour, written out in full (scenario or '{_b('N/A porque', name)} ...')"
-            )
-        referenced = set(CT_TOKEN_RE.findall(trace))
-        for cid in sorted(referenced - seen):
-            errors.append(f"{name}: {coverage_name} cites {cid}, which does not exist in ## {scenarios_name}")
-        for cid in sorted(seen - referenced):
-            warnings.append(f"{name}: {cid} does not appear in the {coverage_name}")
-
-    # Shared file: nothing that only exists on the machine of whoever ran the flow.
-    for n, token, kind in local_references(lines, spec_req_ids, id_re=SHARED_FLOW_ID_RE, skip_section=None, word_re=SHARED_WORD_RE):
-        errors.append(f"{name}: L{n}: reference to {kind} ('{token}') - whoever receives the file has no access to it; copy the information here, written out in full")
-
-    warnings += placeholder_warnings(lines, name)
-    return errors, warnings
+def check_pr_acceptance(lines, state, name=PR_FILE):
+    """(errors, warnings): the PR text says what happened to the acceptance tests of the feature. `state` is
+    validate_acceptance.state(); a feature the stage does not apply to (SKIP) asks for nothing."""
+    result = state.get("result")
+    if result in (None, "SKIP", "UNKNOWN"):
+        return [], []
+    label = _b("Testes de aceitação", name)
+    value = header_value(canonical(lines, "pull-request"), "Testes de aceitação") or ""
+    if not value or PLACEHOLDER_RE.match(value):
+        what = {"PASS": "passed on the published commit", "WAIVED": f"were waived ({state.get('reason')})"}.get(
+            result, f"are {result} on the published commit")
+        return [f"{name}: '**{label}:**' missing or empty in the tests section - the acceptance tests of the feature {what} "
+                "and the text says so (the scenarios and the totals, or `Not run - <reason>`)"], []
+    if result not in ("PASS", "WAIVED"):
+        return [], [f"{name}: the acceptance tests are {result} on the published commit - '**{label}:**' cannot state that they passed"]
+    return [], []
 
 
 # --------------------------------------------------------------------------- #
@@ -600,9 +451,8 @@ def check_decisions(lines, logged=None, spec_req_ids=(), name=DECISIONS_FILE):
 
 
 def parse_docs(value):
-    """Set of {'pr', 'decisions', 'tests'} selected in --docs; None = invalid value. Without --docs, or with `all` =
-    the two documents of the stage (pr, decisions); `tests` enters only when named.
-    Accepts the Portuguese aliases (testes, testes-qa, decisoes, decisões, todos, nenhum)."""
+    """Set of {'pr', 'decisions'} selected in --docs; None = invalid value. Without --docs, or with `all` =
+    the two documents of the stage. Accepts the Portuguese aliases (decisoes, decisões, todos, nenhum)."""
     if value is None:
         return set(ALL_DOCS)
     tokens = [t.strip().lower() for t in re.split(r"[,;\s]+", value) if t.strip()]
@@ -618,7 +468,7 @@ def parse_docs(value):
 
 
 def _only_value(value):
-    """--only: the official value of an alias (testes -> tests, decisoes -> decisions); anything else unchanged."""
+    """--only: the official value of an alias (decisoes -> decisions); anything else unchanged."""
     return DOC_ALIASES.get(str(value).strip().lower(), value)
 
 
@@ -638,11 +488,11 @@ def resolve_dirs(args):
 
 
 def main(argv=None):
-    p = argparse.ArgumentParser(prog="validate_resume.py", description="Gate of the Entrega (Resume) stage: pull-request.md and decisions.md (qa-tests.md only when named).")
+    p = argparse.ArgumentParser(prog="validate_resume.py", description="Gate of the Entrega (Resume) stage: pull-request.md and decisions.md.")
     p.add_argument("target", help="Task ID (Jira key or slug) or the Resume/<ID_Task> directory")
-    p.add_argument("--docs", default=None, help="Documents selected in the Entrega: pr, decisions (comma-separated), all (default) or none; tests only by name "
-                                                "(Portuguese aliases: testes, decisoes, todos, nenhum)")
-    p.add_argument("--only", type=_only_value, choices=["pr", "tests", "decisions"], default=None,
+    p.add_argument("--docs", default=None, help="Documents selected in the Entrega: pr, decisions (comma-separated), all (default) or none "
+                                                "(Portuguese aliases: decisoes, todos, nenhum)")
+    p.add_argument("--only", type=_only_value, choices=["pr", "decisions"], default=None,
                    help="Validates only one of the files, without chaining (used by the writers)")
     p.add_argument("--range", default=None, help="Git range of the feature's diff (e.g. main..feature/NN-1234)")
     p.add_argument("--no-chain", action="store_true", help="does not chain the Validation gate (validate_validation -> validate_state) before validating the files")
@@ -652,7 +502,7 @@ def main(argv=None):
 
     selected = parse_docs(args.docs)
     if selected is None:
-        print(f"validate_resume: invalid --docs: '{args.docs}' (use pr, decisions, a comma-separated list, all or none; tests for the QA Tests document on request)", file=sys.stderr)
+        print(f"validate_resume: invalid --docs: '{args.docs}' (use pr, decisions, a comma-separated list, all or none)", file=sys.stderr)
         return 2
     if args.only:
         selected = {args.only}
@@ -681,18 +531,12 @@ def main(argv=None):
             e, w = check_pr(read_lines(path), os.path.abspath(args.root), args.range, spec_ids)
             errors += e
             warnings += w
-
-    if "tests" in selected:
-        path = jp.latest(resume_dir, TESTS_FILE)
-        tests_name = _doc_name(path)
-        if not os.path.isfile(path):
-            errors.append(f"{tests_name}: missing in {resume_dir}")
-        else:
-            if not os.path.isfile(spec):
-                warnings.append(f"{tests_name}: spec.md not found in {plan_dir} - {_b('Cobertura', TESTS_FILE)} not cross-checked with the spec")
-            e, w = check_tests(read_lines(path), spec_ids, tests_name)
-            errors += e
-            warnings += w
+            if os.path.isdir(plan_dir) and os.path.isdir(args.root):
+                import validate_acceptance
+                state = validate_acceptance.state(plan_dir, args.root, *(getattr(args, flag, None) for flag in ("company", "project", "base", "group")))
+                e, w = check_pr_acceptance(read_lines(path), state)
+                errors += e
+                warnings += w
 
     if "decisions" in selected:
         path = jp.latest(resume_dir, DECISIONS_FILE)

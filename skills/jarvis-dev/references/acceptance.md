@@ -124,6 +124,8 @@ Add one line to the Validation summary ([final-validation.md](final-validation.m
 - Acceptance tests: [N] passed · [N] manual · round [N] · `<run_dir>/report.html` · card `<KEY>`: published | not published - [reason] | not applicable - [reason] | not run - [reason], user decision
 ```
 
+**In the PR text.** The Entrega carries the result to whoever reviews the PR: `delivery_prepare.py` writes the state of the acceptance tests on the current HEAD into the package (`## Acceptance tests`: the totals and one line per scenario, or why they did not run), the `pull-request-writer` reports it in `**Acceptance tests:**` of the tests section, and `validate_resume.py` fails a `pull-request.md` without that line when the scenarios ran or were waived. The text never cites a `CT-NN`, a path or the report file - the reviewer has only the repository and the card.
+
 ---
 
 ## Rules

@@ -14,7 +14,7 @@
             ├── Plan/
             │   └── <ID_Task>/          spec.md, clarify.md, context.md, plan.md, tasks.md, validation.md
             └── Resume/
-                └── <ID_Task>/          pull-request.md, qa-tests.md, decisions.md (Resume stage)
+                └── <ID_Task>/          pull-request.md, decisions.md, acceptance_vN/ (Resume stage)
 
     The directory is created if it does not exist. The project name can be forced per
     project with the JARVIS_PROJECT variable (e.g. in a monorepo).

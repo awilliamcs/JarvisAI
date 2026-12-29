@@ -468,6 +468,35 @@ class GateTest(Base):
         code, out = self.gate()
         self.assertEqual((code, out.splitlines()[-1].split()[0]), (1, "result=STALE"))
 
+    def test_the_state_feeds_the_delivery_package_and_the_pr_gate(self):
+        import argparse
+        import delivery_prepare
+        import validate_resume
+        args = argparse.Namespace(root=self.web, company="acme", project=None, base=None, group=None)
+        self.assertEqual(va.state("T-1", self.web)["result"], "SKIP")           # no company: nothing to report
+        self.assertEqual(self.report()[0], 0)
+        state = va.state(self.plan_dir, self.web, "acme")
+        self.assertEqual((state["result"], state["results"]["totals"]["passed"]), ("PASS", 2))
+        lines, result = delivery_prepare.acceptance_section(args, self.plan_dir)
+        text = "\n".join(lines)
+        self.assertEqual(result, "PASS")
+        self.assertIn("- Result: **passed** on", text)
+        self.assertIn("2 passed · 0 failed", text)
+        self.assertEqual(sum(1 for ln in lines if ln.startswith("  - passed · ")), 2)   # one line per scenario
+        self.assertNotIn("CT-01", text)                                          # the sentence, never the ID
+        self.assertNotIn(self.run_dir(), text)                                   # no path of the flow in the PR text
+        pr = ["## Tests", "", "- **Automated:** 4 tests"]
+        self.assertEqual(len(validate_resume.check_pr_acceptance(pr, state)[0]), 1)
+        self.assertEqual(validate_resume.check_pr_acceptance(pr + ["- **Acceptance tests:** 2 scenarios, 2 passed"], state), ([], []))
+        self.commit()
+        lines, result = delivery_prepare.acceptance_section(args, self.plan_dir)
+        self.assertEqual(result, "STALE")
+        self.assertIn("the text cannot state that they did", "\n".join(lines))
+        self.gate("--waive", "environment down; decided by the user on 2026-12-29")
+        lines, result = delivery_prepare.acceptance_section(args, self.plan_dir)
+        self.assertEqual(result, "WAIVED")
+        self.assertIn("**not run** - waived by decision: environment down; decided by the user on 2026-12-29", "\n".join(lines))
+
     def test_a_failed_scenario_blocks_until_a_person_decides(self):
         self.assertEqual(self.report("failed")[0], 1)
         code, out = self.gate()

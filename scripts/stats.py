@@ -192,7 +192,7 @@ ARTIFACTS = [
     ("Plan/{task}/validation.md", "Verifier (validation)", "Plan"),
     ("Plan/{task}/final-validation.md", "Final validation", "Plan"),
     ("Resume/{task}/pull-request.md", "Pull request", "Resume"),
-    ("Resume/{task}/qa-tests.md", "QA tests", "Resume"),  # only on request, outside the Entrega
+    ("Resume/{task}/qa-tests.md", "QA tests", "Resume"),  # no longer generated; listed in older features
     ("Resume/{task}/decisions.md", "Decisions", "Resume"),
     ("Resume/{task}/testes-manuais.md", "Manual tests", "Resume"),  # former name, read only (older features)
     ("Resume/{task}/statistics.md", "Statistics", "Resume"),
@@ -215,7 +215,7 @@ AGENT_STAGE = [
     ("verifier", "verifier"),
     ("pull-request-writer", "resume"),
     ("decisions-writer", "resume"),
-    ("manual-test-writer", "resume"),
+    ("manual-test-writer", "resume"),   # agent removed; kept for the transcripts of older runs
     # jarvis-docs (`docs` profile): discovery in Scope, the writers in Generation, the verifier in Verification
     ("docs-verifier", "verifier"),
     ("codebase-cartographer", "execute"),  # Discovery (D2) is the first wave of the Generation

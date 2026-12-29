@@ -85,7 +85,7 @@ Write `results` (the path in the plan) with one entry per scenario you handled:
 
 ## Process
 
-1. Read `plan.json`. Confirm that `base_url` / `api_url` answer; if they do not, stop and return `BLOCKED` - do not try to start anything.
+1. Read `plan.json`. Confirm that `base_url` / `api_url` answer; if they do not, stop and return `BLOCKED` - do not try to start anything. When a scenario depends on how the system authenticates, on an integration or on the data model and the plan does not say it, run once `python3 <jarvis-root>/scripts/validate_constitution.py --digest tests --company <id> --root <repositório>` instead of searching the code.
 2. Read, in the repository, only what you need to run the scenarios: the routes, the contracts and the screens the feature touched (`git diff --stat` of the feature's commits tells which). Do not review the code.
 3. Write the suite in `suite_dir`, one case per scenario, named by its id. On a later round the suite is already there: reuse it, changing only what the fix requires.
 4. Run it. Save the evidence as each scenario ends and clean the data it created.

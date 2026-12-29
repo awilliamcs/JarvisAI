@@ -49,8 +49,6 @@ DEFAULT_LANGUAGE = "en"
 # The former Portuguese file names (and kinds) map to the English kind.
 KIND_ALIASES = {
     "validacao-final": "final-validation",
-    "testes-qa": "qa-tests",
-    "testes-manuais": "qa-tests",
     "decisoes": "decisions",
 }
 VERSION_SUFFIX_RE = re.compile(r"_v\d+$")
@@ -100,7 +98,7 @@ def language():
 
 def kind_of(path):
     """Kind of an artifact from its file name: spec_v2.md -> spec; final-validation.md (or the former
-    validacao-final.md) -> final-validation; testes-qa.md -> qa-tests; Constitution/jira/nn-1234.md -> jira."""
+    validacao-final.md) -> final-validation; Constitution/jira/nn-1234.md -> jira."""
     norm = str(path or "").replace("\\", "/")
     base = os.path.splitext(os.path.basename(norm))[0].lower()
     base = VERSION_SUFFIX_RE.sub("", base)

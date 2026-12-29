@@ -31,8 +31,11 @@ Exit codes: 0 PASS / SKIP / WAIVED, 1 the scenarios did not pass on HEAD, 2 usag
 """
 
 import argparse
+import contextlib
 import datetime
+import io
 import os
+import re
 import sys
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
@@ -100,6 +103,39 @@ def read_waiver(resume_dir, head):
     except (OSError, ValueError):
         return None
     return data if isinstance(data, dict) and data.get("commit") == head and str(data.get("reason") or "").strip() else None
+
+
+def state(target, root, company=None, project=None, base=None, group=None):
+    """State of the acceptance tests of a feature on the current HEAD, without printing - for the scripts that report it
+    (the delivery package, the gate of the PR text). `target` is the ID_Task or the Plan/<ID_Task> directory.
+
+    {"result": PASS|SKIP|WAIVED|MISSING|STALE|FAIL|INCOMPLETE|STACK_UP|UNKNOWN, "reason": why it did not run (SKIP,
+    WAIVED), "messages": the lines of the gate, "results": the results.json of the run (PASS, FAIL, INCOMPLETE)}."""
+    argv = [target, "--root", root]
+    for flag, value in (("company", company), ("project", project), ("base", base), ("group", group)):
+        if value:
+            argv += [f"--{flag}", value]
+    buf = io.StringIO()
+    try:
+        with contextlib.redirect_stdout(buf), contextlib.redirect_stderr(buf):
+            main(argv)
+    except SystemExit:
+        pass
+    lines = [ln.strip() for ln in buf.getvalue().splitlines() if ln.strip()]
+    last = next((ln for ln in reversed(lines) if ln.startswith("result=")), "")
+    result = last[len("result="):].split()[0] if last else "UNKNOWN"
+    messages = [ln for ln in lines if not ln.startswith("result=")]
+    out = {"result": result, "reason": "", "messages": messages, "results": None}
+    if result in ("SKIP", "WAIVED") and messages:
+        out["reason"] = messages[-1].split(": ", 1)[-1]
+    m = re.search(r"\brun_dir=(.+)$", last)
+    if m:
+        try:
+            data = ra.read_json(os.path.join(m.group(1).strip(), ra.RESULTS_FILE))
+            out["results"] = data if isinstance(data, dict) else None
+        except (OSError, ValueError):
+            pass
+    return out
 
 
 def main(argv=None):
