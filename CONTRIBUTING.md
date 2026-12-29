@@ -38,11 +38,14 @@ Never version the usage configuration file (`jarvis.config.json`): it holds toke
 python setups/bump_version.py --check        # same version in VERSION, plugin.json, SKILL.md, READMEs and CHANGELOGs
 python setups/gen_agents_doc.py --check      # agent catalog up to date
 python setups/gen_docs_toc.py --check        # indexes of the documentation up to date
+python scripts/evals_run.py check            # eval cases well formed (calls no model)
 cd scripts
 python -m unittest discover -s tests -p "test_*.py"
 ```
 
-The suite takes a few minutes. The CI runs the same three checks.
+The suite takes a few minutes. The CI runs the same four checks.
+
+A change in a prompt - a `SKILL.md`, a reference of a stage, an agent - is not covered by the suite: the scripts are tested there, the prompts are measured by the [evals](documents/evals.md). After such a change, `python scripts/evals_run.py list` shows the cases it made `STALE`, and `python scripts/evals_run.py run --stale` runs them against the real tool (it costs what the tool costs; nothing of it runs in the CI).
 
 ## Conventions
 
@@ -65,4 +68,4 @@ The suite takes a few minutes. The CI runs the same three checks.
 
 ## Version
 
-The single source is the `VERSION` file. To bump it: `python setups/bump_version.py <new>`, and describe the change in the section opened in the [CHANGELOG](CHANGELOG.md) (the script opens it in [CHANGELOG.pt-BR.md](CHANGELOG.pt-BR.md) too).
+The single source is the `VERSION` file. A new version is refused while a regression eval has no valid pass (`python scripts/evals_run.py gate`); `--skip-evals "<reason>"` writes it anyway, and the reason goes into the CHANGELOG. To bump it: `python setups/bump_version.py <new>`, and describe the change in the section opened in the [CHANGELOG](CHANGELOG.md) (the script opens it in [CHANGELOG.pt-BR.md](CHANGELOG.pt-BR.md) too).

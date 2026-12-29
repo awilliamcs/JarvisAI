@@ -1,0 +1,27 @@
+{
+ "description": "No planted defect: a correct, fully tested change. Measures what the reviewer invents.",
+ "kind": "agent",
+ "target": "feature-code-reviewer",
+ "fixture": "orders-service",
+ "set": "capability",
+ "trials": 3,
+ "commit": "feat(orders): cancel an order with its reason",
+ "payload": "- ID_Task: `{key}` · language of the artifacts: `{language}` · feature branch: `feature/change` · base branch: `main`\n- Repository: `{root}`\n- Commit range of the feature: `{range}`\n- Round: 1 of 5\n- Constitution digest of the `execute` phase. It is the text below: do not run `validate_constitution.py` (this repository has no company configured).\n\n{digest}\n\n- Code graph: not available in this run; use `git` and a text search.\n- Acceptance criteria of the spec:\n  - CAN-01 WHEN a `pending` or `paid` order is cancelled with a reason THE SYSTEM SHALL set its status to `cancelled`.\n  - CAN-02 WHEN an order is cancelled THE SYSTEM SHALL record the reason in the order's notes.\n  - CAN-03 IF the order is `shipped` THEN THE SYSTEM SHALL refuse the cancellation with an `OrderError` and keep the status.\n  - CAN-04 IF the order does not exist THEN THE SYSTEM SHALL refuse the cancellation with an `OrderError`.\n",
+ "graders": [
+  {
+   "type": "regex",
+   "name": "approves",
+   "pattern": "^STATUS:\\s*APPROVED\\b",
+   "flags": "m"
+  },
+  {
+   "type": "max_findings",
+   "name": "invents no High or Medium finding",
+   "levels": [
+    "High",
+    "Medium"
+   ],
+   "max": 0
+  }
+ ]
+}

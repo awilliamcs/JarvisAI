@@ -1,0 +1,8 @@
+- **Stack:** Python 3.11+, standard library only. No third-party dependency is allowed.
+- **Layers:** `orders/models.py` (entity, statuses, `OrderError`), `orders/repository.py` (storage), `orders/service.py` (business operations). The service never touches the storage except through the repository.
+- **Errors:** a refused business rule raises `OrderError` with a message that names the order. An exception is never swallowed, and a function never returns `None` to signal a refusal.
+- **Logs:** `logging`, logger `orders`, one line per state change, with the order id. Never log a credential, a token, a card number or any personal data other than the customer id.
+- **Tests:** `unittest`, in `tests/`; every business rule has a test for the accepted path and one for each refusal. `python -m unittest discover -s tests` must pass.
+- **Security:** secrets come from the environment and are never written to code, logs or error messages.
+- **Business rules:** BR-001 an order is created `pending` with a positive total. BR-002 only a `pending` order can be paid. BR-003 only a `pending` or `paid` order can be cancelled; a `shipped` order cannot. BR-004 a cancellation records its reason in the order.
+- **Definition of Done:** the rule is implemented, both paths are tested, the suite is green, no debug leftover.

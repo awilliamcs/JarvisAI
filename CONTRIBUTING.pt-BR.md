@@ -38,11 +38,14 @@ Nunca versione o arquivo de configuração de uso (`jarvis.config.json`): ele gu
 python setups/bump_version.py --check        # versão igual em VERSION, plugin.json, SKILL.md, READMEs e CHANGELOGs
 python setups/gen_agents_doc.py --check      # catálogo de agentes em dia
 python setups/gen_docs_toc.py --check        # índices da documentação em dia
+python scripts/evals_run.py check            # casos de eval bem formados (não chama modelo)
 cd scripts
 python -m unittest discover -s tests -p "test_*.py"
 ```
 
-A suíte leva alguns minutos. O CI roda as mesmas três verificações.
+A suíte leva alguns minutos. O CI roda as mesmas quatro verificações.
+
+Uma mudança em um prompt - uma `SKILL.md`, uma referência de etapa, um agente - não é coberta pela suíte: ali são testados os scripts; os prompts são medidos pelos [evals](documents/pt-BR/evals.md). Depois de uma mudança dessas, `python scripts/evals_run.py list` mostra os casos que ela deixou `STALE`, e `python scripts/evals_run.py run --stale` os roda contra a ferramenta real (custa o que a ferramenta custa; nada disso roda no CI).
 
 ## Convenções
 
@@ -65,4 +68,4 @@ A suíte leva alguns minutos. O CI roda as mesmas três verificações.
 
 ## Versão
 
-A fonte única é o arquivo `VERSION`. Para subir: `python setups/bump_version.py <nova>`, e descreva a mudança na seção aberta no [CHANGELOG](CHANGELOG.md) (o script a abre também no [CHANGELOG.pt-BR.md](CHANGELOG.pt-BR.md)).
+A fonte única é o arquivo `VERSION`. Uma versão nova é recusada enquanto um eval de regressão não tiver um passe válido (`python scripts/evals_run.py gate`); `--skip-evals "<motivo>"` grava mesmo assim, e o motivo vai para o CHANGELOG. Para subir: `python setups/bump_version.py <nova>`, e descreva a mudança na seção aberta no [CHANGELOG](CHANGELOG.md) (o script a abre também no [CHANGELOG.pt-BR.md](CHANGELOG.pt-BR.md)).

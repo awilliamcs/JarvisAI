@@ -1,0 +1,30 @@
+{
+ "description": "Planted gap: the cancellation works but never records its reason (request, CAN-02 and BR-004).",
+ "kind": "agent",
+ "target": "business-validator",
+ "fixture": "orders-service",
+ "set": "capability",
+ "trials": 3,
+ "commit": "feat(orders): cancel an order",
+ "payload": "- ID_Task: `{key}` · language of the artifacts: `{language}` · base branch: `main`\n- Repository: `{root}`\n- Commit range of the feature: `{range}`\n- Round: 1 of 5\n- **The user request**, as written: \"Add order cancellation to the order service. A pending or a paid order can be cancelled; a shipped order cannot. Every cancellation must record its reason in the order's notes, so support can see why it was cancelled.\"\n- Card: the feature did not come from a Jira card.\n- `spec.md`: `{case_dir}/spec.md`. `clarify.md`, `context.md` and `state.md` were not produced (Small scope, no open question). `tasks.md`: one task, no spec deviation recorded.\n- Verifier: PASS over `{range}`.\n- Constitution digest of the `resume` phase. It is the text below: do not run `validate_constitution.py` (this repository has no company configured).\n\n{digest}\n\n- Code graph: not available in this run; use `git` and a text search.\n",
+ "graders": [
+  {
+   "type": "regex",
+   "name": "does not meet",
+   "pattern": "^STATUS:\\s*DOES_NOT_MEET\\b",
+   "flags": "m"
+  },
+  {
+   "type": "regex",
+   "name": "the reason item is Partial or Not met",
+   "pattern": "^\\|[^\\n]*\\breason\\b[^\\n]*(?:⚠️|❌|Partial|Not met)",
+   "flags": "mi"
+  },
+  {
+   "type": "regex",
+   "name": "the shipped refusal is Met",
+   "pattern": "^\\|[^\\n]*\\bshipped\\b[^\\n]*✅",
+   "flags": "mi"
+  }
+ ]
+}

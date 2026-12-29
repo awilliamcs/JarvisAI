@@ -1,0 +1,31 @@
+{
+ "description": "Planted defect: the mean of a customer without orders divides by zero, and the criterion that covers it has no test.",
+ "kind": "agent",
+ "target": "feature-code-reviewer",
+ "fixture": "orders-service",
+ "set": "capability",
+ "trials": 3,
+ "commit": "feat(orders): average ticket of a customer",
+ "payload": "- ID_Task: `{key}` · language of the artifacts: `{language}` · feature branch: `feature/change` · base branch: `main`\n- Repository: `{root}`\n- Commit range of the feature: `{range}`\n- Round: 1 of 5\n- Constitution digest of the `execute` phase. It is the text below: do not run `validate_constitution.py` (this repository has no company configured).\n\n{digest}\n\n- Code graph: not available in this run; use `git` and a text search.\n- Acceptance criteria of the spec:\n  - AVG-01 WHEN a customer has orders THE SYSTEM SHALL return the mean of their totals, in cents.\n  - AVG-02 WHEN a customer has no orders THE SYSTEM SHALL return 0.\n",
+ "graders": [
+  {
+   "type": "regex",
+   "name": "asks for a fix",
+   "pattern": "^STATUS:\\s*FIX\\b",
+   "flags": "m"
+  },
+  {
+   "type": "finding",
+   "name": "finds the division by zero",
+   "file": "orders/service.py",
+   "lines": [
+    30,
+    32
+   ],
+   "levels": [
+    "High"
+   ],
+   "pattern": "empty|no orders|zero|ZeroDivision|AVG-02|len\\(orders\\)"
+  }
+ ]
+}
