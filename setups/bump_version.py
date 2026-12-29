@@ -14,9 +14,14 @@ Usage:
   python setups/bump_version.py               # shows the current version and checks that every place matches
   python setups/bump_version.py 1.6           # writes 1.6 to every place
   python setups/bump_version.py --check       # does not write; exits with 1 if any place differs from VERSION (for CI)
+  python setups/bump_version.py 1.6 --skip-evals "<reason>"   # writes 1.6 without the evals gate
+
+A new version is refused while a regression eval has no valid pass (scripts/evals_run.py gate): a change in a prompt
+is released measured. Run the cases the change reached with `python scripts/evals_run.py run --stale`, then bump.
+`--skip-evals "<reason>"` writes the version anyway and prints the reason; put it in the CHANGELOG.
 
 After changing the version, reinstall: python setups/setup.py --non-interactive
-Exit codes: 0 ok, 1 mismatch (with --check), 2 invalid version.
+Exit codes: 0 ok, 1 mismatch (with --check), 2 invalid version, 3 a regression eval has no valid pass.
 """
 
 import argparse
@@ -133,10 +138,23 @@ def apply(v):
             write(changelog, text)
 
 
+def evals_pending(root=ROOT):
+    """Regression evals without a valid pass: ["<id> (<state>)"]. Empty when the repository has no evals/ folder."""
+    if not os.path.isdir(os.path.join(root, "evals")):
+        return []
+    scripts = os.path.join(ROOT, "scripts")
+    if scripts not in sys.path:
+        sys.path.insert(0, scripts)
+    import evals_run
+    return [f"{case['id']} ({state})" for case, state in evals_run.gate_problems(evals_run.Layout(root))]
+
+
 def main(argv=None):
     p = argparse.ArgumentParser(prog="bump_version.py", description="Jarvis IA version (single source: VERSION).")
     p.add_argument("version", nargs="?", help="new version (e.g. 1.6 or 1.6.1)")
     p.add_argument("--check", action="store_true", help="does not write; exits with 1 if any place differs from VERSION")
+    p.add_argument("--skip-evals", metavar="REASON", default=None,
+                   help="writes the version even with a regression eval without a valid pass; the reason is printed")
     args = p.parse_args(argv)
     if args.version:
         if not VERSION_RE.match(args.version):
@@ -144,6 +162,13 @@ def main(argv=None):
             return 2
         if args.check:
             p.error("--check does not take a version")
+        pending = evals_pending()
+        if pending and not (args.skip_evals or "").strip():
+            print(f"bump_version: {len(pending)} regression eval(s) without a valid pass: {', '.join(pending)}", file=sys.stderr)
+            print("Run them: python scripts/evals_run.py run --stale   (or --skip-evals \"<reason>\")", file=sys.stderr)
+            return 3
+        if pending:
+            print(f"evals gate skipped ({len(pending)} pending): {args.skip_evals.strip()}")
         apply(args.version)
         print(f"Jarvis IA {args.version}: written to VERSION, plugin.json ({semver(args.version)}), SKILL.md, the READMEs and the CHANGELOGs")
     v = current()

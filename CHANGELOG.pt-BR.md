@@ -6,6 +6,59 @@ Versões do Jarvis IA. A fonte única da versão é o arquivo [`VERSION`](VERSIO
 `python setups/bump_version.py <nova>` (grava `VERSION`, `.claude-plugin/plugin.json`, as SKILL.md e os READMEs e abre a
 seção aqui e no [CHANGELOG.md](CHANGELOG.md)) e reinstale com `python setups/setup.py --non-interactive`. `/jarvis version` mostra a versão instalada.
 
+## [2.8] - 2026-12-29
+
+**Os prompts do próprio Jarvis agora são medidos: evals.** Os testes unitários provam os scripts; nada provava os
+prompts - uma mudança numa referência de etapa ou num agente verificador ia para a versão sem ninguém saber se o fluxo
+tinha melhorado ou piorado. Um caso de eval roda o prompt real contra um repositório pequeno e fixo, várias vezes, e
+dá nota ao que saiu. Os evals pertencem ao desenvolvimento do Jarvis: nenhuma etapa do `jarvis-dev` ou do
+`jarvis-sdlc` roda um eval, eles nunca são instalados e uma feature nunca paga por eles. Guia:
+[documents/pt-BR/evals.md](documents/pt-BR/evals.md); formato de um caso: [evals/README.md](evals/README.md).
+
+- **Runner neutro de ferramenta (`scripts/evals_run.py`):** `check` (estrutura, sem modelo), `list`, `run`, `gate`,
+  `capture`, `candidates` e `bake`. Casos de agente e de etapa rodam pelo `agent_driver.py` - Claude Code, Codex ou
+  Copilot, com as ferramentas e os modelos do bloco `agents` do arquivo de uso. Um caso roda várias tentativas e passa
+  quando todas passam; `--max-cost-usd` interrompe a rodada num teto.
+- **Três tipos de caso.** `agent`: um agente sobre um repositório de fixture mais um commit com um defeito plantado,
+  ou sem nenhum - o que o agente encontra e o que ele inventa. `stage`: uma etapa do fluxo sem terminal a partir de um
+  estado congelado, pelo mesmo caminho de código de um card (`Orchestrator.run_stage`: mesmo prompt, mesmos scripts de
+  gate, mesmas novas tentativas), num sandbox com configuração e artefatos próprios. `trigger`: qual skill dispara
+  para um pedido, no formato do runner da própria ferramenta (`claude plugin eval`), sempre iniciado com
+  `--no-publish`.
+- **Avaliadores são código primeiro:** a linha de status de um relatório, um achado num arquivo e faixa de linhas com
+  o seu nível, a contagem de achados inventados, um padrão num documento, o desfecho de uma etapa, o código de saída
+  de um script de gate. Um modelo avalia (`llm`, com rubrica) só o que código não consegue dizer.
+- **Primeiros casos, para os juízes do fluxo:** cinco casos de agente na fixture `orders-service` -
+  `feature-code-reviewer` com uma divisão por zero que os testes não cobrem, com um token gravado no log e com uma
+  mudança limpa; `business-validator` com um item pedido que nunca foi entregue e com tudo entregue. Cinco casos de
+  gatilho (`jarvis`, `jarvis-dev`, `jarvis-docs`, `jarvis-sdlc` e uma pergunta geral que não deve disparar nenhuma).
+- **Dois conjuntos e um ledger.** Um caso é `capability` (novo, pode falhar) ou `regression` (tem de continuar
+  passando). O ledger (`.stats/evals/ledger.json`, não versionado) guarda o último resultado de cada caso com um hash
+  do que ele depende - o caso, a fixture e os arquivos de prompt que ele observa -, de modo que uma mudança
+  desatualiza só os casos que ela alcança (`run --stale`, `run --changed <base>`), e subir a versão não desatualiza
+  nenhum.
+- **Gate de versão:** `setups/bump_version.py <nova>` recusa a versão enquanto um caso de regressão não tiver um passe
+  válido (saída 3); `--skip-evals "<motivo>"` grava mesmo assim e imprime o motivo. O CI ganha um passo,
+  `evals_run.py check`, que não chama modelo: nada que custa roda ali.
+- **Uma falha real vira candidato, por script.** Quando os commits de uma feature são publicados (`push_feature.py`)
+  e quando um card do fluxo sem terminal termina (`DONE` ou `FAILED`), os sinais que aquela feature já registrou - as
+  lições do Verifier e da Validation, uma etapa que falhou ou precisou de nova tentativa, uma revisão do pull request
+  que ainda encontrou um problema bloqueante - são acrescentados a `<artefatos>/<Projeto>/evals/candidates.jsonl`, cada
+  um com os prompts que um caso exercitaria. Nenhum modelo é chamado, nada é lido do código e nada sai dos artefatos da
+  empresa. Uma execução offline não registra nada.
+- **Agente novo, `eval-writer` (59 agentes):** fora de todas as etapas, despachado por `/jarvis evals add
+  <candidato>`. Reduz uma falha real à menor reprodução numa fixture, sem nada do projeto de origem, planta um
+  defeito, escreve o par limpo e os avaliadores, e deixa uma proposta nos artefatos para uma pessoa revisar e mover
+  para `evals/`. É separado pelo mesmo motivo que o Verifier é: quem escreveu um prompt é o pior juiz do teste dele. O
+  roteador ganha o comando de manutenção `/jarvis evals`.
+- Testes: `scripts/tests/test_evals.py` (51, com ferramenta e gates falsos).
+- Exercitado com a ferramenta real: os cinco casos de agente, uma tentativa cada, todos passando, saídas lidas. Uma
+  tentativa é uma rodada de fumaça, então todo caso ainda é `capability` e o gate de versão ainda não segura nada: um
+  caso vira `regression` depois de passar nas suas três tentativas.
+- Não exercitado: os casos de gatilho - o `claude plugin eval` respondeu "currently in early access" na instalação em
+  que foram escritos (Claude Code 2.1.232), e o runner os reporta como não executados; um `bake` real, então ainda não
+  há caso de etapa nem caso do Verifier; Codex e Copilot como ferramenta de um caso.
+
 ## [2.7] - 2026-12-29
 
 **Execute e Entrega mais enxutos.** Medido em 83 execuções, o Execute leva 28,5% do custo e a Entrega 25,6% - a

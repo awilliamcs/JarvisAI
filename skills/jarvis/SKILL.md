@@ -3,7 +3,7 @@ name: jarvis
 description: Jarvis IA - router for the team of specialist agents (development, infrastructure, database, business, design and tools). The user names the agent ("use postgres-dba", "usa o postgres-dba", "@python-engineer", "design team", "time de design") or Jarvis picks one, dispatches, coordinates and consolidates the delivery. Use when someone calls "jarvis", asks "which agent solves this", "call agent X", "put a team together for this" ("qual agente resolve isso", "chama o agente X", "monta um time pra isso"), or on a technical/product request that benefits from a specialist. `general-summary [company]` (or `resumo_geral`) opens the overall summary (time, tokens, cost) of the jarvis-dev features of one company. Triage of a code change - a small adjustment (up to three files, one sentence) goes through the compact flow (`quick` - Specify, Tasks, Execute, Validation, one question); a feature with spec, tasks and verification belongs to the jarvis-dev skill.
 argument-hint: "[agent | quick | dev | docs | agents | general-summary [company] | version] <request>"
 metadata:
-  version: "2.7"
+  version: "2.8"
 # Hooks, active only while the skill is in use: RTK (rtk_bridge.py, in <jarvis-root>/scripts = this skill's ../../scripts, with
 # `rtk.enabled: true` in the configuration file) and the statistics dashboard (stats.py, in the background) of the compact
 # flow (`/jarvis quick`), which this skill runs without activating jarvis-dev - the same hooks as the flow's; without an
@@ -64,7 +64,7 @@ hooks:
 
 # Jarvis IA - Agent Router
 
-**Version:** 2.7
+**Version:** 2.8
 
 Take the request, pick the right specialist, deliver the result. The user picks the agent whenever they want; when they do not, you pick for them. A request that changes code goes through the [Triage](#triage---three-lanes): direct lane (an agent), compact flow (`quick`) or full flow (`jarvis-dev`).
 
@@ -86,6 +86,7 @@ Take the request, pick the right specialist, deliver the result. The user picks 
 | `/jarvis docs <pedido>` (aliases `documentacao`, `documentation`) | Forwards to the `jarvis-docs` skill (documentation of a whole system: as-is, to-be, sync, publish): activate it by name (`/jarvis-docs` or `/jarvis:jarvis-docs`), passing the request on without the `docs`; without activation by name, read `<skill-dir>/../jarvis-docs/SKILL.md` and follow it |
 | `/jarvis general-summary [<company>]` (alias `resumo_geral`) | [Overall summary](#overall-summary) of the `jarvis-dev` features of **one** company (time, tokens, cost, runs), with the dashboard link - without dispatching an agent |
 | `/jarvis agents [<name>]` (alias `agentes`) | Lists the [Catalog](#agent-catalog) by category, without executing anything; with `<name>`, shows only the `### <name>` section of `<skill-dir>/../../documents/agents.md` (locate it by its title; never read the whole file) |
+| `/jarvis evals [check \| list \| gate \| run ... \| candidates \| add <candidate>]` | **Evals of Jarvis itself** (maintenance, not a feature; without the JEV and without dispatching a stack agent). They exist only in a clone of the Jarvis repository (`<jarvis-root>/evals/`). `check`, `list`, `gate`, `candidates --company <id> --root <repository>`: run `python3 <jarvis-root>/scripts/evals_run.py <command>` and show its output. `run`: it calls the LLM tool and costs money - say which cases would run (`list`), ask once, then run it with the options given (`--stale`, `--suite`, `--case`, `--trials`, `--max-cost-usd`) and report the last line (`result=...`) and the failed graders. `add <candidate>`: dispatch `eval-writer` with the candidate's line of `candidates --json`, the project's artifacts path and the proposals folder; it writes outside the Jarvis repository and a person moves the case in. Reference: `<jarvis-root>/documents/evals.md` |
 | `/jarvis version` (or `versao`, `--version`, "qual a versão do jarvis" / "which jarvis version") | Answer `Jarvis IA <version from the **Version:** line at the top>` in one line, without dispatching an agent or going through the JEV; to check the installed copy, `python3 <jarvis-root>/scripts/jarvis_version.py` |
 | `/jarvis` | Ask in one sentence what the user needs and show 3-4 examples |
 
@@ -277,6 +278,7 @@ Summary for routing, **generated from the agents' frontmatter** by `python setup
 | `code-reviewer-precommit` | *Internal to `jarvis-dev`, optional and outside the standard cycle; to review the stage or local changes use `code-reviewer` - not routable* |
 | `decisions-writer` | *Internal to `jarvis-dev` (Entrega stage) - not routable* |
 | `docs-verifier` | *Internal to `jarvis-docs` (Verification stage); to document a system use the `jarvis-docs` skill - not routable* |
+| `eval-writer` | *Internal to the maintenance of Jarvis itself (`/jarvis evals add <candidate>`) - not routable* |
 | `feature-code-reviewer` | *Internal to `jarvis-dev` (Validation stage - code review of the feature); to review code or a PR use `code-reviewer` - not routable* |
 | `git-expert` | Git: conflicts, history rewriting, commit recovery, branching strategy, bisect; before a destructive operation |
 | `github-pr` | *Internal to `code-reviewer` (PR mode) - not routable* |

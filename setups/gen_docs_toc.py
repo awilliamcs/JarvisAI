@@ -38,6 +38,8 @@ FILES = {
     "documents/jira-api.md": None,
     "documents/confluence-api.md": None,
     "documents/codex.md": None,
+    "documents/evals.md": None,
+    "documents/pt-BR/evals.md": None,
     "documents/pt-BR/codex.md": None,
     "documents/pt-BR/setup.md": None,
     "documents/pt-BR/sdlc.md": None,

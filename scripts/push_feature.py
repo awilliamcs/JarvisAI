@@ -99,6 +99,21 @@ def finish(code, result, **fields):
     return code
 
 
+def _eval_candidates(args):
+    """The signals this feature recorded (lessons of the Verifier and of the Validation) become candidates of eval
+    cases of Jarvis itself, in the artifacts (evals_run.py capture). Never a reason to fail the push."""
+    try:
+        if os.path.isdir(args.target):
+            return
+        import evals_run
+        new, _ = evals_run.capture_quietly(jp.from_args(args, "push_feature").project_dir, args.target,
+                                           getattr(args, "company", None))
+        if new:
+            print(f"  eval candidates: {new} new signal(s) of this feature recorded (evals_run.py candidates)")
+    except (Exception, SystemExit):  # noqa: BLE001
+        pass
+
+
 def _plan_dir(args):
     if os.path.isdir(args.target):
         return os.path.abspath(args.target)
@@ -146,6 +161,7 @@ def main(argv=None):
     remote, remotes = pick_remote(root, branch, args.remote)
     if not remotes:
         print("  WARN  the repository has no remote configured - nothing to publish")
+        _eval_candidates(args)
         return finish(0, "NO_REMOTE", branch=branch, head=head)
     if not remote:
         print(f"  ERROR remote {'`' + args.remote + '` does not exist' if args.remote else 'ambiguous'} (remotes: {', '.join(remotes)}) - pass --remote <name>")
@@ -162,6 +178,7 @@ def main(argv=None):
         ahead = int(git(root, "rev-list", "--count", f"{tracking}..HEAD")[1] or 0)
         if ahead == 0:
             print(f"  nothing to publish: `{branch}` is already at `{remote}/{branch}`")
+            _eval_candidates(args)
             return finish(0, "UP_TO_DATE", branch=branch, remote=remote, head=head)
     else:
         ahead = None  # new branch on the remote
@@ -180,6 +197,7 @@ def main(argv=None):
         print("  do not use --force nor pull/rebase on your own: stop and ask the user")
         return finish(4, "REJECTED", branch=branch, remote=remote, head=head)
     print(f"  published: `{branch}` -> `{remote}/{branch}` ({label}, HEAD {head})")
+    _eval_candidates(args)
     return finish(0, "PUSHED", branch=branch, remote=remote, head=head, commits=ahead)
 
 

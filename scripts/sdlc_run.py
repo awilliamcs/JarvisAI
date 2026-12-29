@@ -387,6 +387,11 @@ class Orchestrator:
     def _finish(self, result, status, **fields):
         result.update(status=status, **fields)
         sr.save(self.ctx.sdlc_dir, result)
+        if status in (sr.FAILED, sr.DONE) and not self.ctx.offline and self.ctx.artifacts_dir:
+            # What this card showed about the flow itself (a stage that failed or needed a new attempt, the lessons of
+            # its signals) becomes a candidate of an eval case, in the artifacts. Best effort.
+            import evals_run
+            evals_run.capture_quietly(self.ctx.artifacts_dir, self.ctx.key, self.ctx.company)
         self.report()
         self.out(sr.summary_line(result))
         return sr.exit_code(result)

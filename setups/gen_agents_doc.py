@@ -71,6 +71,7 @@ INTERNAL_HINTS = {
     "decisions-writer": "to `jarvis-dev` (Entrega stage)",
     "manual-test-writer": "to `jarvis-dev` (QA Tests document, only on explicit request - outside the Entrega); for test automation use `cypress-qa-analyst` / `go-sdet-backend`",
     "docs-verifier": "to `jarvis-docs` (Verification stage); to document a system use the `jarvis-docs` skill",
+    "eval-writer": "to the maintenance of Jarvis itself (`/jarvis evals add <candidate>`)",
 }
 # Curated text of the "When to use" column of the router's catalog (a single place, like FASES).
 # An agent without an entry here uses the first sentence of the description (the generator says which are missing).
@@ -192,6 +193,7 @@ FASES = {
     "migration-strategist": "jarvis-docs (Generation)",
     "runbook-writer": "jarvis-docs (Generation)",
     "docs-verifier": "*Internal* - jarvis-docs Verification",
+    "eval-writer": "*Internal* - maintenance of Jarvis (evals)",
 }
 
 

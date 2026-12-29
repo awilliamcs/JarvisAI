@@ -40,6 +40,11 @@ jobs:
       - name: Documentation indexes up to date
         run: python setups/gen_docs_toc.py --check
 
+      # Structure of the eval cases only: no model is called here. The cases run on a maintainer's machine, before a
+      # version (setups/bump_version.py refuses one while a regression eval has no valid pass).
+      - name: Eval cases well formed
+        run: python scripts/evals_run.py check
+
       # jarvis-sdlc runs on Linux runners: its tests are required on both systems.
       - name: Tests of jarvis-sdlc
         working-directory: scripts

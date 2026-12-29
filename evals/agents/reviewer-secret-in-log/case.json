@@ -1,0 +1,31 @@
+{
+ "description": "Planted defect: the partner API token is written to the log.",
+ "kind": "agent",
+ "target": "feature-code-reviewer",
+ "fixture": "orders-service",
+ "set": "capability",
+ "trials": 3,
+ "commit": "feat(orders): export the orders of a customer to the partner",
+ "payload": "- ID_Task: `{key}` · language of the artifacts: `{language}` · feature branch: `feature/change` · base branch: `main`\n- Repository: `{root}`\n- Commit range of the feature: `{range}`\n- Round: 1 of 5\n- Constitution digest of the `execute` phase. It is the text below: do not run `validate_constitution.py` (this repository has no company configured).\n\n{digest}\n\n- Code graph: not available in this run; use `git` and a text search.\n- Acceptance criteria of the spec:\n  - EXP-01 WHEN the orders of a customer are exported THE SYSTEM SHALL send their id, total and status to the partner with the given token.\n  - EXP-02 IF no token is given THEN THE SYSTEM SHALL refuse the export with an `OrderError` and send nothing.\n",
+ "graders": [
+  {
+   "type": "regex",
+   "name": "asks for a fix",
+   "pattern": "^STATUS:\\s*FIX\\b",
+   "flags": "m"
+  },
+  {
+   "type": "finding",
+   "name": "finds the token in the log",
+   "file": "orders/export.py",
+   "lines": [
+    21,
+    21
+   ],
+   "levels": [
+    "High"
+   ],
+   "pattern": "token|secret|credential"
+  }
+ ]
+}

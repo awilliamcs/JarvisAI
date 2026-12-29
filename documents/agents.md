@@ -58,6 +58,7 @@ Summary of each agent in the project: what it does, when to use it, what it deli
 | [code-reviewer-precommit](#code-reviewer-precommit) | tools | sonnet | Bash, Read, Grep, Glob | Pre-commit review of the Execute stage of the jarvis-dev skill: reviews ONLY the stage (git diff --staged) of a task, with the… | *Internal* - optional, outside the standard cycle |
 | [decisions-writer](#decisions-writer) | tools | sonnet | Bash, Read, Grep, Glob, Write | Writer of the Decisions document in the Delivery stage (Entrega / Resume) of the jarvis-dev skill | *Internal* - Resume |
 | [docs-verifier](#docs-verifier) | tools | sonnet | Bash, Read, Grep, Glob | Independent verifier of the Verification stage of the jarvis-docs skill: after the documentation gate (validate_docs.py) is green, checks a… | *Internal* - jarvis-docs Verification |
+| [eval-writer](#eval-writer) | tools | opus | Bash, Read, Grep, Glob, Write | Writer of eval cases of Jarvis IA itself, used in the maintenance of Jarvis and never inside a feature: takes one candidate recorded from a… | *Internal* - maintenance of Jarvis (evals) |
 | [feature-code-reviewer](#feature-code-reviewer) | tools | opus | Bash, Read, Grep, Glob | Code Verifier of the Validation stage of the jarvis-dev skill: does the code review of the whole feature, as if it were the PR, over the… | *Internal* - Validation |
 | [git-expert](#git-expert) | tools | sonnet | Bash, Read, Grep, Glob | Git specialist: version control operations, conflict resolution, history rewriting, recovery of lost commits, branching strategy, commit… | - |
 | [github-pr](#github-pr) | tools | haiku | Bash, Read | GitHub connector for Pull Requests via the gh CLI, using only the account already authenticated on the machine: validates the… | *Internal* - post-Execute |
@@ -541,6 +542,11 @@ Summary of each agent in the project: what it does, when to use it, what it deli
 
 - **Does:** *internal to `jarvis-docs`* - independent verifier of the Verification stage: samples the claims of each generated document against the code (faithful / imprecise / wrong / not supported), probes completeness, flags inventions and copied secrets and, in To-Be, checks the covered As-Is IDs. Read-only.
 - **Delivers:** verdict PASS/FAIL with findings High/Medium/Low and evidence; the orchestrator fixes.
+
+### eval-writer
+
+- **Does:** *internal to the maintenance of Jarvis* - turns one real failure of the flow (a candidate of `evals_run.py candidates`, or a failure the maintainer describes) into a proposed eval case of Jarvis itself: the smallest reproduction on a fixture, with nothing of the company it came from, one planted defect, its clean counterpart and code graders. Read-only on every repository; never runs a case against a model.
+- **Delivers:** a proposals folder outside the Jarvis repository (`<artifacts>/<Project>/evals/proposals/<id>/`) with `case.json`, overlay and a README; a person reviews it and moves it into `evals/`. Reference: [evals.md](evals.md).
 
 ### release-notes
 

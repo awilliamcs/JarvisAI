@@ -6,6 +6,58 @@ Versions of Jarvis IA. The single source of the version is the [`VERSION`](VERSI
 `python setups/bump_version.py <new>` (writes `VERSION`, `.claude-plugin/plugin.json`, the SKILL.md files and the READMEs
 and opens the section here and in [CHANGELOG.pt-BR.md](CHANGELOG.pt-BR.md)) and reinstall with `python setups/setup.py --non-interactive`. `/jarvis version` shows the installed version.
 
+## [2.8] - 2026-12-29
+
+**The prompts of Jarvis itself are now measured: evals.** The unit tests prove the scripts; nothing proved the
+prompts - a change in a stage reference or in a verifier agent shipped without anyone knowing whether the flow got
+better or worse. An eval case runs the real prompt against a small fixed repository, several times, and grades what
+comes out. Evals belong to the development of Jarvis: no stage of `jarvis-dev` or `jarvis-sdlc` runs one, they are
+never installed and a feature never pays for them. Guide: [documents/evals.md](documents/evals.md); format of a case:
+[evals/README.md](evals/README.md).
+
+- **Runner, neutral of tool (`scripts/evals_run.py`):** `check` (structure, no model), `list`, `run`, `gate`,
+  `capture`, `candidates` and `bake`. Agent and stage cases run through `agent_driver.py` - Claude Code, Codex or
+  Copilot, with the tools and models of the `agents` block of the usage file. A case runs several trials and passes
+  when all pass; `--max-cost-usd` stops a run at a ceiling.
+- **Three kinds of case.** `agent`: one agent over a fixture repository plus a commit with a planted defect, or with
+  none - what the agent finds and what it invents. `stage`: one stage of the unattended flow from a frozen state,
+  through the same code path as a card (`Orchestrator.run_stage`: same prompt, same gate scripts, same retries), in a
+  sandbox with its own configuration and artifacts. `trigger`: which skill fires for a request, in the format of the
+  tool's own runner (`claude plugin eval`), started always with `--no-publish`.
+- **Graders are code first:** the status line of a report, a finding at a file and line range with its level, the
+  count of invented findings, a pattern in a document, the outcome of a stage, the exit code of a gate script. A model
+  grades (`llm`, with a rubric) only what code cannot tell.
+- **First cases, for the judges of the flow:** five agent cases on the fixture `orders-service` -
+  `feature-code-reviewer` with a division by zero the tests do not cover, with a token written to the log and with a
+  clean change; `business-validator` with a requested item that was never delivered and with everything delivered.
+  Five trigger cases (`jarvis`, `jarvis-dev`, `jarvis-docs`, `jarvis-sdlc` and a general question that must fire
+  none).
+- **Two sets and a ledger.** A case is `capability` (new, may fail) or `regression` (must keep passing). The ledger
+  (`.stats/evals/ledger.json`, not versioned) keeps the last result of each case with a hash of what it depends on -
+  the case, its fixture and the prompt files it watches -, so a change makes stale only the cases it reaches
+  (`run --stale`, `run --changed <base>`), and a version bump makes none.
+- **Version gate:** `setups/bump_version.py <new>` refuses a version while a regression case has no valid pass
+  (exit 3); `--skip-evals "<reason>"` writes it anyway and prints the reason. The CI gains one step, `evals_run.py
+  check`, which calls no model: nothing that costs runs there.
+- **A real failure becomes a candidate, by script.** When a feature's commits are pushed (`push_feature.py`) and when
+  a card of the unattended flow ends (`DONE` or `FAILED`), the signals that feature already recorded - the lessons of
+  the Verifier and of the Validation, a stage that failed or needed a new attempt, a review of the pull request that
+  still found a blocking problem - are appended to `<artifacts>/<Project>/evals/candidates.jsonl`, each with the
+  prompts a case would exercise. No model is called, nothing is read from the code and nothing leaves the company's
+  artifacts. An offline run records nothing.
+- **New agent, `eval-writer` (59 agents):** outside every stage, dispatched by `/jarvis evals add <candidate>`. It
+  reduces one real failure to the smallest reproduction on a fixture, with nothing of the project it came from, plants
+  one defect, writes the clean twin and the graders, and leaves a proposal in the artifacts for a person to review and
+  move into `evals/`. It is separate for the reason the Verifier is: whoever wrote a prompt is the worst judge of its
+  test. The router gains the `/jarvis evals` maintenance command.
+- Tests: `scripts/tests/test_evals.py` (51, with a fake tool and fake gates).
+- Exercised with the real tool: the five agent cases, one trial each, all passing, outputs read. One trial is a smoke
+  run, so every case is still `capability` and the version gate holds nothing yet: a case becomes `regression` after
+  it passes its three trials.
+- Not exercised: the trigger cases - `claude plugin eval` answered "currently in early access" on the installation
+  they were written on (Claude Code 2.1.232), and the runner reports them as not run; a real `bake`, so there is no
+  stage case and no verifier case yet; Codex and Copilot as the tool of a case.
+
 ## [2.7] - 2026-12-29
 
 **Leaner Execute and Delivery.** Measured over 83 runs, the Execute takes 28.5% of the cost and the Delivery

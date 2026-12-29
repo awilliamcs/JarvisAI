@@ -14,7 +14,7 @@
 
 <p><b>English</b> · <a href="README.pt-BR.md">Português</a></p>
 
-**Version:** 2.7 · [CHANGELOG](CHANGELOG.md) · `/jarvis version` shows the installed version
+**Version:** 2.8 · [CHANGELOG](CHANGELOG.md) · `/jarvis version` shows the installed version
 
 </div>
 
@@ -35,7 +35,7 @@
 
 Jarvis IA exists to help with software development: a flow that covers the work from the creation of the card, through specification and refinement, to the final delivery.
 
-A team of 57 specialist agents + four skills, compatible with **Claude Code**, **GitHub Copilot** (VS Code, Copilot CLI) and **OpenAI Codex** ([documents/codex.md](documents/codex.md)) and with any harness that follows the Agent Skills standard.
+A team of 59 specialist agents + four skills, compatible with **Claude Code**, **GitHub Copilot** (VS Code, Copilot CLI) and **OpenAI Codex** ([documents/codex.md](documents/codex.md)) and with any harness that follows the Agent Skills standard.
 
 Skills and agents are written in English. Everything the Jarvis generates (artifacts, including headings and labels, and Jira comments) follows the language configured per company (`language`; English by default). The README and the docs exist in Portuguese and in English.
 
@@ -166,7 +166,7 @@ The 82 documents of a typical monolith → microservices list (40 As-Is, 42 To-B
 
 ## Agents
 
-A summary of each of the 57 agents - what it does, when to use it, what it delivers and which agents it combines with: [documents/agents.md](documents/agents.md); a short index (one line per agent, which is what `jarvis-dev` reads in the Tasks stage) in [documents/agents-index.md](documents/agents-index.md). Both, and also the routing catalog inside `skills/jarvis/SKILL.md`, are generated from the frontmatter (`python setups/gen_agents_doc.py`; `--check` flags an agent missing from the catalog or a nonexistent name in the aliases and combinations). Each agent that executes tasks of the flow has a `## Conventions for jarvis-dev tasks` section, the only part injected into the worker (`scripts/agent_conventions.py <agent>`).
+A summary of each of the 59 agents - what it does, when to use it, what it delivers and which agents it combines with: [documents/agents.md](documents/agents.md); a short index (one line per agent, which is what `jarvis-dev` reads in the Tasks stage) in [documents/agents-index.md](documents/agents-index.md). Both, and also the routing catalog inside `skills/jarvis/SKILL.md`, are generated from the frontmatter (`python setups/gen_agents_doc.py`; `--check` flags an agent missing from the catalog or a nonexistent name in the aliases and combinations). Each agent that executes tasks of the flow has a `## Conventions for jarvis-dev tasks` section, the only part injected into the worker (`scripts/agent_conventions.py <agent>`).
 
 ## Documentation
 
@@ -178,6 +178,7 @@ Every document kept in a subdirectory of this repository. The guides exist in En
 | --- | --- | --- | --- |
 | Setup | What to do once per machine, the setup scripts, the configuration file and the routines `jarvis-dev` runs on its own | [setup.md](documents/setup.md) | [setup.md](documents/pt-BR/setup.md) |
 | jarvis-sdlc | How the unattended flow works: the tools, the configuration blocks, the commands, the card states and the limits | [sdlc.md](documents/sdlc.md) | [sdlc.md](documents/pt-BR/sdlc.md) |
+| Evals | How the prompts of Jarvis itself are measured: the three kinds of case, when they run, the version gate and how a real failure becomes a case | [evals.md](documents/evals.md) | [evals.md](documents/pt-BR/evals.md) |
 | jarvis-sdlc setup | One company from nothing to its first card, step by step: Jira + Slack + GitHub | [sdlc-setup.md](documents/sdlc-setup.md) | [sdlc-setup.md](documents/pt-BR/sdlc-setup.md) |
 | OpenAI Codex | Installing for Codex, what differs from Claude Code and what has not been verified against the real tool | [codex.md](documents/codex.md) | [codex.md](documents/pt-BR/codex.md) |
 | Atlassian access | MCP of the tool first, REST API as the fallback: the check every agent and skill runs before reaching Jira or Confluence | [atlassian-access.md](documents/atlassian-access.md) | [atlassian-access.md](documents/pt-BR/atlassian-access.md) |
@@ -196,7 +197,7 @@ Every document kept in a subdirectory of this repository. The guides exist in En
 
 | Document | What it covers |
 | --- | --- |
-| [documents/agents.md](documents/agents.md) | Each of the 57 agents: what it does, when to use it, what it delivers and which agents it works with (generated) |
+| [documents/agents.md](documents/agents.md) | Each of the 59 agents: what it does, when to use it, what it delivers and which agents it works with (generated) |
 | [documents/agents-index.md](documents/agents-index.md) | One line per agent; what `jarvis-dev` reads in the Tasks stage (generated) |
 | [documents/examples/custom-agent-example.md](documents/examples/custom-agent-example.md) | A company's custom agent, ready to copy: security review at the end of the Validation |
 | [documents/examples/guardrails-example.md](documents/examples/guardrails-example.md) | A company's guardrails file, ready to copy |
@@ -243,6 +244,7 @@ Every document kept in a subdirectory of this repository. The guides exist in En
 | --- | --- |
 | `scripts/` | Scripts shared by the skills: jarvis\_company.py, validators, run\_gate.py, agent\_conventions.py, jev.py + jev\_decide.py, stats.py, dashboard, jarvis\_docs.py + docs\_catalog.json, validate\_docs.py, publish\_docs.py; tests/ |
 | `scripts/tests/` | test\_validators.py (gates), test\_run\_gate.py (test gate), test\_stats.py (statistics/dashboard), test\_guardrails.py (confirmations, per-session statistics) and test\_jev.py (JEV, with a local fake API) |
+| `evals/` | Eval cases of Jarvis itself (agents, stages, skill triggers) and their fixtures, run by `scripts/evals_run.py`; never installed, they live only in the repository ([documents/evals.md](documents/evals.md)) |
 
 **Documentation**
 
@@ -649,6 +651,9 @@ python scripts/rtk_bridge.py gain     # totals of the current project (JSON)
 | `python setups/bump_version.py --check` | Same version in VERSION, plugin.json, SKILL.md, READMEs and CHANGELOGs |
 | `python setups/gen_agents_doc.py --check` | agents.md index up to date |
 | `python setups/gen_docs_toc.py --check` | Indexes of the documentation up to date |
+| `python scripts/tests/test_evals.py` | Evals runner (fake LLM): cases, graders, ledger, version gate, candidates |
+| `python scripts/evals_run.py check` | Eval cases well formed (calls no model) |
+| `python scripts/evals_run.py run --stale` | Runs, against the real tool, the eval cases a prompt change reached ([documents/evals.md](documents/evals.md)) |
 
 ## Author
 
