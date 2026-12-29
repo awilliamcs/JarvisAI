@@ -6,6 +6,55 @@ Versions of Jarvis IA. The single source of the version is the [`VERSION`](VERSI
 `python setups/bump_version.py <new>` (writes `VERSION`, `.claude-plugin/plugin.json`, the SKILL.md files and the READMEs
 and opens the section here and in [CHANGELOG.pt-BR.md](CHANGELOG.pt-BR.md)) and reinstall with `python setups/setup.py --non-interactive`. `/jarvis version` shows the installed version.
 
+## [2.14] - 2026-12-29
+
+**One worktree per feature, and the CI of the published commit before a person reviews.** Sessions and tasks running
+at the same time on one machine no longer share a working tree, and what reaches the pull request is the commit that
+was built, tested and published - with its CI read before anyone is asked to review it. Guides:
+[setup.md › 4g](documents/setup.md#4g-worktrees-and-ci-before-the-pull-request---optional),
+[sdlc.md](documents/sdlc.md#how-it-works).
+
+- **One worktree per feature (on by default).** `worktree.py ensure <ID>` puts the feature's branch in a folder of its
+  own outside the repository (`<repository>-worktrees/<ID>`), created from the base branch the repository is on, and
+  every command of the feature runs there (jarvis-dev rule 15; the Handoff records `**Worktree**`). A new worktree gets
+  the files git does not carry (`worktree.copy`) and runs the company's `worktree.setup`. `remove`, `list` and `prune`
+  (only clean worktrees whose branch is in the base and whose lock is free or stale; the branches stay).
+  `companies[].worktree.enabled: false` keeps the feature in the repository itself.
+- **A lock per working folder.** A file in the folder's own git directory, never versioned: `run_gate.py` takes it on
+  the feature's first gate and refreshes it on every gate, and `run_gate.py`, `check_commit.py --feature` and
+  `push_feature.py` refuse to work for another feature in a folder whose lock is held; the push frees it. A lock
+  nobody refreshed for 12 hours (`JARVIS_LOCK_STALE_HOURS`) is taken over.
+- **The gate is tied to the published commit.** Every record of `gate-log.jsonl` carries the tree of the code it ran on
+  (`git_tree.py`: `git add -A` + `write-tree` on a copy of the index, the real index untouched), and `validate_state.py`
+  requires a Build that passed on the code of HEAD - a fix committed after the Build needs a new Build. The push
+  confirms on the remote that the branch is at the validated HEAD (`REMOTE_MOVED` otherwise) and records the commit in
+  `Plan/<ID>/push.json`; `open_pr.py` opens the pull request only from that commit and checks the head it got back.
+- **Pre-PR Coverage.** `tasks.md` gains `## Pre-PR Coverage`: each CI step of a pull request (Lint, Typecheck, Build,
+  Tests) maps to the part of the Build command that runs it, or `n/a - <reason>`. `validate_tasks.py` checks it (a
+  literal part of the Build command), requires it in a Draft and with `--require-ci-parity` (jarvis-sdlc), and only warns
+  when a `tasks.md` approved before this version lacks it.
+- **The branch merges with the base before it is published.** `push_feature.py` stops with `CONFLICT` (exit 5) when the
+  branch conflicts with the base of the pull request (`git merge-tree`, no tree touched); `--allow-conflict` publishes
+  it as the user decided. With `companies[].ci.merged_build: true` and a base that moved, the Build also runs on the
+  merge (`run_gate.py --level merged`, in a throwaway worktree), as the pull request's CI would.
+- **The CI of the published commit.** `ci_status.py wait|status|ready` reads the check runs and commit statuses of the
+  commit of `push.json` on GitHub until they finish - `GREEN`, `RED` (the failed checks with the file:line of their
+  annotations), `PENDING`, `NONE` (no CI for that commit) - and writes `ci-status.json`; `ready` marks a draft pull
+  request ready for review. Settings in `companies[].ci` (`timeout_s`, `appear_s`, `required`, `ignore`,
+  `max_rounds`...); the token is the company's GitHub token, else `gh auth token`. In jarvis-dev it runs after the push
+  (step 8.5 of the Validation): red stops and asks.
+- **jarvis-sdlc: draft pull request, CI stage, base conflict.** With the CI on and a GitHub remote, the pull request is
+  opened as a draft and the new stage `ci` waits for the CI of the published commit: green (or no CI, unless
+  `ci.required`) marks it ready; red goes to a fix round with the failed checks, a push and a new read, up to
+  `ci.max_rounds`, then stops as `ci-red` (`ci-pending` after the timeout, `ci-none` with `ci.required`); "proceed"
+  hands it over as it is. A red CI found during the agent review becomes blocking findings. A push that stops on a
+  conflict with the base becomes the question `base-conflict` ("proceed" = `--allow-conflict`). The workflows request
+  `checks: read` and `statuses: read`.
+- **jarvis-sdlc: cards follow the company's worktree.** `sdlc.worktree.enabled: null` now inherits
+  `companies[].worktree.enabled` (on by default), except on a CI runner (`CI`, `GITHUB_ACTIONS`...). With worktrees the
+  planning also runs in the card's folder, a card branch with no commits of its own is fast-forwarded to its base when
+  the card comes back to it, and a new card worktree gets `worktree.copy` / `worktree.setup`.
+
 ## [2.13] - 2026-12-29
 
 **Several features of one project at the same time, and the session belongs to the card.** Features of the same

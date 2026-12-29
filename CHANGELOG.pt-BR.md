@@ -6,6 +6,55 @@ Versões do Jarvis IA. A fonte única da versão é o arquivo [`VERSION`](VERSIO
 `python setups/bump_version.py <nova>` (grava `VERSION`, `.claude-plugin/plugin.json`, as SKILL.md e os READMEs e abre a
 seção aqui e no [CHANGELOG.md](CHANGELOG.md)) e reinstale com `python setups/setup.py --non-interactive`. `/jarvis version` mostra a versão instalada.
 
+## [2.14] - 2026-12-29
+
+**Uma worktree por feature, e o CI do commit publicado antes de uma pessoa revisar.** Sessões e tarefas que rodam ao
+mesmo tempo numa máquina não dividem mais a árvore de trabalho, e o que chega ao pull request é o commit que foi
+construído, testado e publicado - com o CI dele lido antes de alguém ser chamado para revisar. Guias:
+[setup.md › 4g](documents/pt-BR/setup.md#4g-worktrees-e-ci-antes-do-pull-request---opcional),
+[sdlc.md](documents/pt-BR/sdlc.md#como-funciona).
+
+- **Uma worktree por feature (ligada por padrão).** O `worktree.py ensure <ID>` coloca a branch da feature numa pasta
+  própria fora do repositório (`<repositório>-worktrees/<ID>`), criada a partir da branch base em que o repositório
+  está, e todo comando da feature roda ali (regra 15 do jarvis-dev; o Handoff registra `**Worktree**`). Uma worktree
+  nova recebe os arquivos que o git não leva (`worktree.copy`) e roda o `worktree.setup` da empresa. `remove`, `list` e
+  `prune` (só worktrees limpas, com a branch já na base e a trava livre ou abandonada; as branches ficam).
+  `companies[].worktree.enabled: false` mantém a feature no próprio repositório.
+- **Uma trava por pasta de trabalho.** Um arquivo no diretório git da própria pasta, nunca versionado: o `run_gate.py`
+  toma a trava no primeiro gate da feature e a renova a cada gate, e o `run_gate.py`, o `check_commit.py --feature` e o
+  `push_feature.py` se recusam a trabalhar para outra feature numa pasta cuja trava está tomada; o push a libera. Uma
+  trava que ninguém renovou em 12 horas (`JARVIS_LOCK_STALE_HOURS`) é assumida.
+- **O gate fica preso ao commit publicado.** Todo registro do `gate-log.jsonl` leva a árvore do código em que rodou
+  (`git_tree.py`: `git add -A` + `write-tree` numa cópia do index, sem tocar no index real), e o `validate_state.py`
+  exige um Build que passou no código do HEAD - uma correção commitada depois do Build pede um Build novo. O push
+  confirma no remoto que a branch está no HEAD validado (`REMOTE_MOVED` se não estiver) e registra o commit em
+  `Plan/<ID>/push.json`; o `open_pr.py` abre o pull request só a partir desse commit e confere o head que recebeu.
+- **Pre-PR Coverage.** O `tasks.md` ganha `## Pre-PR Coverage`: cada etapa do CI de um pull request (Lint, Typecheck,
+  Build, Tests) aponta a parte do comando de Build que a executa, ou `n/a - <motivo>`. O `validate_tasks.py` confere (um
+  trecho literal do comando de Build), exige a seção num Draft e com `--require-ci-parity` (jarvis-sdlc), e só avisa
+  quando falta num `tasks.md` aprovado antes desta versão.
+- **A branch mescla com a base antes de ser publicada.** O `push_feature.py` para com `CONFLICT` (saída 5) quando a
+  branch conflita com a base do pull request (`git merge-tree`, sem tocar em nenhuma árvore); `--allow-conflict`
+  publica como o usuário decidiu. Com `companies[].ci.merged_build: true` e uma base que andou, o Build também roda no
+  merge (`run_gate.py --level merged`, numa worktree descartável), como o CI do pull request rodaria.
+- **O CI do commit publicado.** O `ci_status.py wait|status|ready` lê os check runs e os commit statuses do commit do
+  `push.json` no GitHub até terminarem - `GREEN`, `RED` (os checks que falharam, com o arquivo:linha das anotações),
+  `PENDING`, `NONE` (nenhum CI para esse commit) - e grava `ci-status.json`; `ready` marca um pull request em rascunho
+  como pronto para revisão. Configuração em `companies[].ci` (`timeout_s`, `appear_s`, `required`, `ignore`,
+  `max_rounds`...); o token é o token do GitHub da empresa, senão `gh auth token`. No jarvis-dev roda depois do push
+  (passo 8.5 da Validation): vermelho para e pergunta.
+- **jarvis-sdlc: pull request em rascunho, etapa de CI, conflito com a base.** Com o CI ligado e um remoto no GitHub, o
+  pull request é aberto em rascunho e a nova etapa `ci` espera o CI do commit publicado: verde (ou nenhum CI, salvo
+  `ci.required`) o marca como pronto; vermelho vai para uma rodada de correção com os checks que falharam, um push e uma
+  nova leitura, até `ci.max_rounds`, e depois para como `ci-red` (`ci-pending` depois do tempo-limite, `ci-none` com
+  `ci.required`); "proceed" entrega como está. Um CI vermelho encontrado na revisão dos agentes vira finding bloqueante.
+  Um push que para num conflito com a base vira a pergunta `base-conflict` ("proceed" = `--allow-conflict`). Os
+  workflows pedem `checks: read` e `statuses: read`.
+- **jarvis-sdlc: os cards seguem a worktree da empresa.** `sdlc.worktree.enabled: null` agora herda
+  `companies[].worktree.enabled` (ligado por padrão), exceto num runner de CI (`CI`, `GITHUB_ACTIONS`...). Com
+  worktrees, o planejamento também roda na pasta do card, uma branch de card sem commits próprios avança até a base
+  (fast-forward) quando o card volta a ela, e uma worktree nova de card recebe `worktree.copy` / `worktree.setup`.
+
 ## [2.13] - 2026-12-29
 
 **Várias features do mesmo projeto ao mesmo tempo, e a sessão pertence ao card.** Features do mesmo projeto podem
