@@ -30,7 +30,7 @@ task: [ID_Task]
 
 # <type>(<scope>): <description in the imperative, lowercase, no trailing period>
 
-**Card:** [KEY with link | N/A because ... when the feature did not come from a card]
+**Card:** [KEY with link - a GitHub issue as `Refs GH-123` with its link, never `Closes #123` | N/A because ... when the feature did not come from a card]
 **Branch:** `<feature>` → `<base>`
 **Commits:** `<first>^..<last>` ([N] commits - use `<first>^..` to INCLUDE the changes of the first commit; `<first>..<last>` would exclude them)
 
@@ -97,7 +97,7 @@ task: [ID_Task]
 
 # Decisions - [feature name]
 
-**Card:** [KEY with link | N/A because ... when the feature did not come from a card]
+**Card:** [KEY with link - a GitHub issue as `Refs GH-123` with its link, never `Closes #123` | N/A because ... when the feature did not come from a card]
 **Summary:** [N] decisions for lack of information in the story ([n] answered by the user · [n] assumptions made) · [N] flow questions
 
 ## Decisions for lack of information in the story

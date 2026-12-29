@@ -30,7 +30,7 @@ task: [ID_Task]
 
 # <tipo>(<escopo>): <description in the imperative, lowercase, no trailing period>
 
-**Card:** [KEY with link | N/A porque ... when the feature did not come from a card]
+**Card:** [KEY with link - a GitHub issue as `Refs GH-123` with its link, never `Closes #123` | N/A porque ... when the feature did not come from a card]
 **Branch:** `<feature>` → `<base>`
 **Commits:** `<primeiro>^..<último>` ([N] commits - use `<primeiro>^..` to INCLUDE the changes of the first commit; `<primeiro>..<último>` would exclude them)
 
@@ -97,7 +97,7 @@ task: [ID_Task]
 
 # Decisões - [feature name]
 
-**Card:** [KEY with link | N/A porque ... when the feature did not come from a card]
+**Card:** [KEY with link - a GitHub issue as `Refs GH-123` with its link, never `Closes #123` | N/A porque ... when the feature did not come from a card]
 **Resumo:** [N] decisões por falta de informação na história ([n] respondidas pelo usuário · [n] premissas assumidas) · [N] perguntas do fluxo
 
 ## Decisões por falta de informação na história

@@ -5,7 +5,7 @@ metadata:
   version: "2.9"
 ---
 
-# jarvis-sdlc - one Jira card through the flow, without a terminal
+# jarvis-sdlc - one card (Jira or GitHub issue) through the flow, without a terminal
 
 **Version:** 2.9
 
@@ -27,7 +27,7 @@ This skill does not conduct the flow: the orchestrator does. Your part is to run
 | Continue a card that stopped | `python3 <jarvis-root>/scripts/sdlc_run.py resume <KEY> --company <id> --root <repository>` |
 | See where a card is | `python3 <jarvis-root>/scripts/sdlc_run.py status <KEY> --company <id> --root <repository>` |
 
-The company is mandatory in every command: the Jira credentials and the artifacts directory are per company. This flow reaches Jira through the REST API with the company's token, never through the Atlassian MCP of the tool (its scripts run on a runner, with no signed-in user): do not offer the MCP as a substitute for a missing token here. When the person did not name it, list the companies with `python3 <jarvis-root>/scripts/jarvis_company.py list --root <repository>` and ask which one.
+The company is mandatory in every command: the Jira credentials and the artifacts directory are per company. This flow reaches Jira through the REST API with the company's token, never through the Atlassian MCP of the tool (its scripts run on a runner, with no signed-in user): do not offer the MCP as a substitute for a missing token here. **Cards in GitHub Issues:** for a company with `tracker = "github"` the card is an issue, key `GH-<number>` (`#123`, `owner/repo#123` and the issue URL are accepted and become `GH-123`); it is read and moved with the company's token (`JARVIS_GITHUB_TOKEN_<ID>`), the statuses are labels (`sdlc.github_labels`) and `close` closes the issue. A label or a comment on the issue never approves a card: only `approve`, with a person of `sdlc.approvers`. When the person did not name it, list the companies with `python3 <jarvis-root>/scripts/jarvis_company.py list --root <repository>` and ask which one.
 
 ## Rules
 

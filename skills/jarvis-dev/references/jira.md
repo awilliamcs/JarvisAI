@@ -18,6 +18,8 @@ Trigger it when the request contains:
 - a Jira URL (`.../browse/PROJ-123`, `...selectedIssue=PROJ-123`), or
 - the explicit trigger `jira <CHAVE>`.
 
+**Company whose cards are GitHub issues** (`companies[].tracker = "github"`; `card_source.py --company <id>` prints `github`): the card is an issue - its URL, `owner/repo#123`, `GH-123` or a bare `#123` - with the key `GH-<number>`. Follow this file with the differences of [github-issues.md](github-issues.md) (reading channels, card source, security, commit footer).
+
 Do not trigger it when the key appears only as a side reference ("parecido com o NN-10" / "similar to NN-10") and the request itself is something else - when in doubt, ask once.
 
 The file is `<artefatos>/Constitution/jira/<chave>.md`, with the name in lowercase (e.g. `nn-1234.md`); the key stays in uppercase inside the content. A legacy file with the name in uppercase is renamed to lowercase. Remember that `<artefatos>` is the artifacts directory of the chosen company (`jarvis_paths.py --company <id>`).

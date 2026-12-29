@@ -38,6 +38,7 @@ These artifacts are **your source, not your text**: you read in them what to wri
 6. **No "How to review" and no "Checklist"** ("Como revisar" in a Portuguese document). The template does not have these sections; do not add them.
 7. **Title in Conventional Commits** (`<tipo>(<escopo>): <descrição>`), validated with `python3 <jarvis-root>/scripts/check_commit.py --message "<título>"`.
 8. **Nothing sensitive.** Do not copy secrets, tokens, connection strings or personal data from the diff or from the card.
+8a. **The card is cited, never closed by the PR.** In `**Card:**` and anywhere in the text, reference a GitHub issue as `Refs GH-123` / `Refs owner/repo#123` with its link - never `Closes`, `Fixes` or `Resolves` followed by the issue: merged, those words close the issue before the deploy (the flow closes it after the publication). The gate refuses them.
 9. **Language of the artifacts (the company's `language` from the configuration file; English when none is set), direct voice** - the section titles, labels and columns are the ones of the template of that language and do not change (`<skill-dir>/references/coding-principles.md` › Writing Voice; "Structure in the language of the artifacts" below). Identifiers, routes and file names stay as in the code.
 
 ## Process
