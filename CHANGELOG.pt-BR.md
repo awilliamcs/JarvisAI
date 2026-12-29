@@ -6,6 +6,34 @@ Versões do Jarvis IA. A fonte única da versão é o arquivo [`VERSION`](VERSIO
 `python setups/bump_version.py <nova>` (grava `VERSION`, `.claude-plugin/plugin.json`, as SKILL.md e os READMEs e abre a
 seção aqui e no [CHANGELOG.md](CHANGELOG.md)) e reinstale com `python setups/setup.py --non-interactive`. `/jarvis version` mostra a versão instalada.
 
+## [2.6.1] - 2026-12-29
+
+**O fluxo sem terminal foi conferido contra as mudanças da Constitution (2.5) e do ciclo teste primeiro (2.6).** Quase
+tudo já chegava pelas referências do `jarvis-dev`, que toda etapa segue, e pelos scripts de gate, que são os mesmos.
+Duas coisas não chegavam, e três menores foram apertadas.
+
+- **A etapa não herda mais a sessão de outra ferramenta:** o orquestrador entregava o ambiente inteiro à ferramenta
+  da etapa. Iniciado de dentro do Claude Code com Codex ou Copilot como ferramenta, o digest da etapa tomava a sessão
+  por Claude Code e deixava as regras que vêm do `CLAUDE.md` para um arquivo que essa ferramenta nunca carrega.
+  `agent_driver.tool_env` agora remove as variáveis de sessão das outras ferramentas (`CLAUDECODE`,
+  `CLAUDE_CODE_SESSION_ID`, `CLAUDE_CODE_ENTRYPOINT`, `CODEX_THREAD_ID`, `CODEX_HOME`); as da própria ferramenta
+  ficam. Em runner nada muda.
+- **`**Cycle**: tdd` é obrigatório no fluxo sem terminal:** sem o cabeçalho, o `validate_tasks.py` só avisava e nenhum
+  gate seguinte cobrava o red - sem ninguém olhando, um `tasks.md` gerado sem ele desligava o ciclo com todos os gates
+  verdes. `validate_tasks.py --require-cycle` reprova, e o gate de `tasks` do `jarvis-sdlc` usa a opção. No
+  `jarvis-dev` continua aviso: o `tasks.md` pode ser anterior ao ciclo.
+- **Tarefas desenvolvidas sem teste falhando vão para o resultado do card:** o motivo de um `--no-red` é escrito pela
+  ferramenta que implementou a tarefa. Depois do gate verde do `execute`, o orquestrador copia essas tarefas e seus
+  motivos do gate-log para o registro da etapa (`no_red`), exibido na página de cards do painel central; o prompt da
+  etapa restringe o `--no-red` aos dois casos da referência e pede a lista no resumo.
+- **A revisão do pull request carrega as regras do projeto:** os critérios citavam a Constitution, mas a etapa nunca
+  a carregava. Agora roda `validate_constitution.py --digest execute` uma vez, no início, e confere se o
+  comportamento que a mudança acrescenta ou corrige tem um teste que falharia sem ele.
+- `documents/sdlc.md` descreve a regra do teste primeiro; os testes cobrem o ambiente, a opção, o registro e o texto
+  dos prompts.
+- Não exercitado: um card com ferramenta real. A correção do ambiente foi conferida com a própria função de detecção
+  do digest, não com Codex ou Copilot rodando.
+
 ## [2.6] - 2026-12-28
 
 **O desenvolvimento passa a ser teste primeiro: red, green, refactor, do tamanho de uma tarefa.** O fluxo já mandava

@@ -224,6 +224,36 @@ class DriverTest(unittest.TestCase):
         run = agent_driver.run("claude", "p", popen=lambda argv, **kw: FakeProc(0, json.dumps({"result": "explained the rate limit"})))
         self.assertEqual((run["ok"], run["limit"]), (True, False))
 
+    def test_ambiente_nao_leva_a_sessao_de_outra_ferramenta(self):
+        outer = {"PATH": "p", "CLAUDECODE": "1", "CLAUDE_CODE_SESSION_ID": "abc", "CLAUDE_CODE_OAUTH_TOKEN": "tok",
+                 "CODEX_THREAD_ID": "t1", "CODEX_HOME": "/home/.codex"}
+        copilot = agent_driver.tool_env("copilot", outer)
+        self.assertEqual(copilot, {"PATH": "p", "CLAUDE_CODE_OAUTH_TOKEN": "tok"})
+        claude = agent_driver.tool_env("claude", outer)
+        self.assertEqual((claude.get("CLAUDECODE"), claude.get("CLAUDE_CODE_SESSION_ID")), ("1", "abc"))
+        self.assertFalse({"CODEX_THREAD_ID", "CODEX_HOME"} & set(claude))
+        codex = agent_driver.tool_env("codex", outer)
+        self.assertEqual(codex.get("CODEX_HOME"), "/home/.codex")  # é configuração da própria ferramenta
+        self.assertFalse({"CLAUDECODE", "CLAUDE_CODE_SESSION_ID"} & set(codex))
+        self.assertEqual(outer["CLAUDECODE"], "1")  # o ambiente recebido não é alterado
+
+    def test_run_entrega_o_ambiente_limpo_e_o_digest_nao_omite_regra(self):
+        import validate_constitution
+        seen = {}
+
+        def popen(argv, **kw):
+            seen["env"] = kw["env"]
+            return FakeProc(0, "feito")
+        agent_driver.run("copilot", "p", popen=popen, env={"PATH": "p", "CLAUDECODE": "1"})
+        self.assertNotIn("CLAUDECODE", seen["env"])
+        with tempfile.TemporaryDirectory() as root:
+            with open(os.path.join(root, "CLAUDE.md"), "w", encoding="utf-8") as f:
+                f.write("# rules\n")
+            # Orquestrador iniciado de dentro do Claude Code: sem a limpeza, o digest da etapa (rodada por outra
+            # ferramenta) deixaria as regras do CLAUDE.md para um arquivo que essa ferramenta não carrega.
+            self.assertEqual(validate_constitution.loaded_instruction_files(root, env={"CLAUDECODE": "1"}), ["CLAUDE.md"])
+            self.assertEqual(validate_constitution.loaded_instruction_files(root, env=seen["env"]), [])
+
 
 class FakeResponse:
     def __init__(self, payload):
@@ -476,6 +506,32 @@ class OrchestratorTest(unittest.TestCase):
         self.assertEqual(sr.stage_entry(result, "execute")["usage"]["cost_usd"], 0.5)
         self.assertIsNone(sr.stage_entry(result, "push")["tool"])
 
+    def test_gate_de_tasks_exige_o_cabecalho_do_ciclo(self):
+        orch = self.planned_and_approved()
+        self.assertEqual(orch.run(CARD), 0)
+        tasks_gate = next(g for g in self.gates.calls if g[0] == "validate_tasks.py")
+        self.assertIn("--require-cycle", tasks_gate)
+
+    def test_tarefas_sem_red_ficam_no_resultado_do_card(self):
+        orch = self.planned_and_approved()
+        orch.ctx.artifacts_dir = self.tmp.name
+        log = os.path.join(self.tmp.name, "Plan", "NN-1", "gate-log.jsonl")
+        with open(log, "w", encoding="utf-8") as f:
+            f.write(json.dumps({"level": "red", "task": "T1", "result": "PASS"}) + "\n")
+            f.write(json.dumps({"level": "quick", "task": "t2", "result": "PASS", "no_red": "refactoring, no behavior change"}) + "\n")
+            f.write("not json\n")
+            f.write(json.dumps({"level": "quick", "task": "T3", "result": "PASS", "no_red": None}) + "\n")
+        self.assertEqual(orch.run(CARD), 0)
+        result = sr.load(self.dir)
+        self.assertEqual(sr.stage_entry(result, "execute")["no_red"], [{"task": "T2", "reason": "refactoring, no behavior change"}])
+        self.assertNotIn("no_red", sr.stage_entry(result, "tasks"))
+
+    def test_sem_gate_log_nao_ha_tarefas_sem_red(self):
+        orch = self.planned_and_approved()
+        orch.ctx.artifacts_dir = self.tmp.name
+        self.assertEqual(orch.run(CARD), 0)
+        self.assertNotIn("no_red", sr.stage_entry(sr.load(self.dir), "execute"))
+
     def test_plan_pulado_nao_exige_checkpoint_do_plano(self):
         tool = FakeTool({"plan": [{"status": "done", "summary": "Small: no plan", "skipped": True}]})
         orch = self.planned_and_approved(tool=tool)
@@ -624,6 +680,17 @@ class PromptTest(unittest.TestCase):
         self.assertIn("sdlc (OK by Maria Souza, https://x/p1)", approve)
         self.assertIn("2026-12-11", approve)
         self.assertEqual(approval.check_approval("sdlc (OK by Maria Souza, https://x/p1)", "Aprovado por"), [])
+
+    def test_prompts_levam_o_ciclo_de_teste_primeiro_e_o_digest_da_revisao(self):
+        tasks = sdlc_run.build_prompt("tasks", self.ctx)
+        self.assertIn("**Cycle**: tdd", tasks)
+        self.assertIn("validate_tasks.py NN-1 --checkpoint --require-cycle", tasks)
+        execute = sdlc_run.build_prompt("execute", self.ctx)
+        self.assertIn("run_gate.py --level red --task T[N]", execute)
+        self.assertIn("--no-red", execute)
+        self.assertIn("run_gate.py NN-1 --level red --stage validation", sdlc_run.build_prompt("fix", self.ctx))
+        review = sdlc_run.build_prompt("review", self.ctx)
+        self.assertIn("validate_constitution.py --digest execute --company acme", review)
 
     def test_prompt_nao_cita_recurso_de_uma_ferramenta(self):
         files = [os.path.join(sdlc_run.REFERENCES, n) for n in ("contract.md", "policy.md")]

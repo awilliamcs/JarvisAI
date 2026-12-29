@@ -113,6 +113,27 @@ DRIVERS = {
 }
 
 
+# Variables by which a script tells which tool's session it runs in (validate_constitution.loaded_instruction_files,
+# jarvis_paths.session_id). An orchestrator started from inside one tool must not hand them to another: the stage would
+# take the caller's session for its own - and the digest would leave out the rules of an instruction file that the
+# tool of the stage never loads. CODEX_HOME is configuration too, so it is removed only for the other tools.
+SESSION_MARKERS = {
+    "claude": ("CLAUDECODE", "CLAUDE_CODE_SESSION_ID", "CLAUDE_CODE_ENTRYPOINT"),
+    "codex": ("CODEX_THREAD_ID", "CODEX_HOME"),
+}
+
+
+def tool_env(tool, env=None):
+    """Environment of one run of `tool`: the given one (default: this process's) without the session markers of the
+    other tools. The tool's own markers stay: it sets them again for the commands it runs."""
+    run_env = dict(os.environ if env is None else env)
+    for other, names in SESSION_MARKERS.items():
+        if other != tool:
+            for name in names:
+                run_env.pop(name, None)
+    return run_env
+
+
 class DriverError(Exception):
     pass
 
@@ -279,7 +300,7 @@ def run(tool, prompt, cwd=None, cfg=None, role="default", timeout=None, env=None
     if popen is None:
         argv = resolve_executable(argv)
     timeout = timeout or tcfg.get("timeout_s") or DEFAULT_TIMEOUT
-    run_env = dict(os.environ if env is None else env)
+    run_env = tool_env(tool, env)
     started = time.time()
     timed_out = False
     try:

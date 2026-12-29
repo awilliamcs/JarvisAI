@@ -45,6 +45,13 @@ Regras que não cedem:
   fica nos checkpoints como `sdlc (OK by <aprovador>, <referência>)`, e a referência é o link da mensagem do OK.
 - **Gate vermelho nunca é pulado.** A etapa roda de novo com a saída do gate, até `sdlc.attempts` (padrão 3); depois o
   card para em `FAILED`.
+- **O desenvolvimento começa pelo teste.** No `execute`, os testes de cada tarefa são escritos e vistos falhando
+  (`run_gate.py --level red`) antes da implementação, e o gate da etapa reprova tarefa com testes e sem o red. O gate
+  de `tasks` reprova um `tasks.md` sem `**Cycle**: tdd` (ou `**Ciclo**: tdd`) no cabeçalho, que é o que liga essa
+  regra. Tarefa que não tem como ter teste falhando (refatoração que não muda comportamento, teste de comportamento
+  que já existia) roda com `--no-red "<motivo>"`; essas tarefas e seus motivos vão para o resultado do card (`no_red`
+  da etapa `execute`, exibido no painel central) para uma pessoa ler. Correção da validação ou de uma rodada de
+  revisão que muda comportamento também começa pelo teste falhando.
 - **Toda execução de um card publica mensagem de início e de fim no Slack**, qualquer que seja o desfecho. Sem Slack
   configurado a execução é recusada (exceto `--offline`, para teste local).
 - **Ninguém faz merge.** O fluxo abre ou atualiza o pull request e comenta nele; o merge é de uma pessoa.
