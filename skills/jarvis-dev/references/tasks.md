@@ -59,7 +59,7 @@
 
 ### 1.5. Generate the Test Coverage Matrix (ALWAYS)
 
-This step ALWAYS runs - there is no precondition. Decide which of the two paths to follow and then generate the three sections below.
+This step ALWAYS runs - there is no precondition. Decide which of the two paths to follow and then generate the sections below: the Test Coverage Matrix, the Gate Check Commands and the [Pre-PR Coverage](#pre-pr-coverage) (each CI step of a pull request mapped to the part of the Build that runs it).
 
 **Step 0 - Read the project's quality/testing guidelines (ALWAYS, before anything else).**
 
@@ -161,6 +161,24 @@ These defaults may exceed the repository's current depth. That is intentional - 
 | Python | `ruff check . && mypy .` | `ruff check {changed:py} && pytest {changed_dirs:py}` | `ruff check . && mypy . && pytest` | `pytest {tests}` |
 
 `vitest related` and `jest --findRelatedTests` run the tests that import the changed files; in Go, `{changed_dirs:go}` runs the touched packages (dependents are left for the Build). When the runner has no "related" (pytest, `go test`, mocha) or you also want the packages that depend on the changed one, use `{affected_tests...}`: `pytest {affected_tests:py}`, `go test {affected_test_dirs:go}`, `npx vitest run {affected_tests:ts,tsx}`. Without a graph for the language, the marker covers only the tests that are among the changed files - the Verifier's Build still catches the rest. The Quick with a marker is recorded as `scoped`: its test count does not enter the "lower count fails" rule (each task runs a different slice); the rule still applies to the Full and the Build.
+
+
+## Pre-PR Coverage
+
+The Build runs once, in the Verifier, on the commit that is published - `validate_state.py` refuses a closing whose Build did not pass on the code of HEAD. So the Build **is** the local CI: whatever the project's CI runs on a pull request has to be in it, or nobody ran it before the pull request. This section proves it, step by step:
+
+| Step | Covered by |
+| ---- | ---------- |
+| Lint | `npm run lint` |
+| Typecheck | `npx tsc -b` |
+| Build | `npm run build` |
+| Tests | `npx vitest run` |
+
+- Take the steps from the CI the Constitution recorded (`architecture.md` › CI / the pipeline of `guidelines.md`) and from the repository's scripts - never invent a command.
+- `Covered by` is a **literal part of the Build command** (`validate_tasks.py` checks it). A step the CI runs and the Build does not: add it to the Build.
+- A step the project does not have: `n/a - <reason>` (e.g. `n/a - Go: the compiler is the typecheck, covered by go build`). `n/a` without a reason fails.
+- Mandatory in a new tasks.md (Draft) and always in the unattended flow (`--require-ci-parity`); an approved tasks.md older than the section only warns; the compact flow (`Profile: quick`) does not need it.
+- The remote CI is still checked: after the push, `ci_status.py` reads the checks of the published commit ([final-validation.md](final-validation.md)).
 
 ---
 

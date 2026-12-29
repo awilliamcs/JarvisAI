@@ -51,6 +51,12 @@ What it checks (heuristic markdown inspection, not a full parser):
            company of --company has a tests file with an entry for it) and the tasks are still a Draft, or with
            --require-scenarios. Already approved tasks (older than the stage) get a WARN; without the stage, nothing
   WARN   - a requirement of the spec without any scenario and not listed in `**Not covered**: <ID> - <reason>`
+  ERROR  - `## Pre-PR Coverage` broken: a step among Lint | Typecheck | Build | Tests without its row, still a
+           placeholder, `n/a` without a reason, or covered by a fragment that is not part of the Build command of
+           the Gate Check Commands (the Build that runs on the commit that is published is the local CI: whatever
+           the pull request's CI runs, it runs)
+  ERROR  - `## Pre-PR Coverage` missing while the tasks are a Draft, or with --require-ci-parity; approved tasks
+           (older than the section) get a WARN; the compact flow (`Profile: quick`) does not need it
   WARN   - (--jev) through the JEV of the company of --company: task possibly with more than one delivery
            (p of "atomic" below the threshold) and `Tests: none` in a layer that normally requires
            tests (domain, route, repository) - ERROR with --strict-jev; INFO in shadow mode;
@@ -88,6 +94,7 @@ Usage:
                 does not run the chained gates. See "--commits mode" above.
   --require-scenarios  A tasks.md without `## Acceptance Scenarios` fails, whatever its status (jarvis-sdlc, when the
                 acceptance tests stage applies to the repository).
+  --require-ci-parity  A tasks.md without `## Pre-PR Coverage` fails, whatever its status (jarvis-sdlc).
   --jev         Granularity and code layer of each task through the JEV (jev_decide.task_check). WARN.
   --strict-jev  With --jev, the JEV findings become ERROR (never in shadow mode).
 
@@ -131,6 +138,11 @@ DATE_RE = re.compile(r"\d{4}-\d{2}-\d{2}")
 # Acceptance scenarios (the stage that runs the feature after the Validation): one row per scenario, mapped to the
 # requirement it proves and to the task that delivers it. The names are English in both structures.
 SCENARIOS_SECTION = "Acceptance Scenarios"
+PRE_PR_SECTION = "Pre-PR Coverage"
+# step -> how its row may be written
+PRE_PR_STEPS = (("Lint", r"lint"), ("Typecheck", r"type[\s-]?check(?:ing)?|types?"), ("Build", r"build"),
+                ("Tests", r"tests?"))
+PRE_PR_NA_RE = re.compile(r"^n/?a\b\s*(?:[-:\u2013\u2014]\s*(?P<reason>.*))?$", re.IGNORECASE)
 SCENARIO_COLUMNS = ("id", "scenario", "requirement", "task", "kind", "expected result")
 SCENARIO_ID_RE = re.compile(r"^CT-\d+$", re.IGNORECASE)
 SCENARIO_KINDS = ("api", "ui", "manual")
@@ -646,6 +658,77 @@ def check_gate_commands(lines, errors, warnings=None):
         warnings.append("Gate Check Commands: the Sensor row does not use {tests} - each mutation would run the whole command")
 
 
+def _cells(row):
+    return [c.strip() for c in re.split(r"(?<!\\)\|", row.strip().strip("|"))]
+
+
+def _plain_command(text):
+    return re.sub(r"\s+", " ", text.replace("\\|", "|").replace("`", "")).strip()
+
+
+def gate_command(lines, level):
+    """The command of one level of the Gate Check Commands (backticks and `\\|` undone), or None."""
+    sl = section_slice(lines, "Gate Check Commands")
+    if sl is None:
+        return None
+    for ln in lines[sl[0]:sl[1]]:
+        if re.match(rf"^\|\s*{level}\b", ln.strip(), re.IGNORECASE):
+            cells = _cells(ln)
+            return _plain_command(cells[2]) if len(cells) >= 3 else None
+    return None
+
+
+def check_pre_pr(lines, mode, errors, warnings):
+    """`## Pre-PR Coverage`: each step the project's CI runs on a pull request - lint, typecheck, build, tests - is a
+    fragment of the Build command (or `n/a - <reason>`). The Build runs once, on the commit that is published
+    (validate_state.py ties it to HEAD), so a step that is not in it is a step nobody ran before the pull request.
+
+    mode: 'required' (missing section = error), 'expected' (missing = warning: tasks approved before the section
+    existed) or 'optional' (the compact flow). A section that is present is always checked."""
+    sl = section_slice(lines, PRE_PR_SECTION)
+    hint = ("add `## Pre-PR Coverage` with one row per step - Lint, Typecheck, Build, Tests - and, in `Covered by`, the "
+            "part of the Build command that runs it, or `n/a - <reason>` (references/tasks.md › Pre-PR Coverage)")
+    if sl is None:
+        if mode == "required":
+            errors.append(f"required section missing: ## {PRE_PR_SECTION} - {hint}")
+        elif mode == "expected":
+            warnings.append(f"## {PRE_PR_SECTION} missing - {hint} (ignore if this tasks.md is older than the section)")
+        return
+    body = [ln.strip() for ln in lines[sl[0]:sl[1]] if ln.strip().startswith("|")]
+    build = gate_command(lines, "Build")
+    for step, pattern in PRE_PR_STEPS:
+        row = next((ln for ln in body if re.match(rf"^\|\s*(?:{pattern})\s*\|", ln, re.IGNORECASE)), None)
+        if row is None:
+            errors.append(f"{PRE_PR_SECTION}: no row for {step} - {hint}")
+            continue
+        cells = _cells(row)
+        covered = _plain_command(cells[1]) if len(cells) >= 2 else ""
+        if not covered or covered.startswith("["):
+            errors.append(f"{PRE_PR_SECTION}: {step} still a placeholder - write the part of the Build command that runs it, "
+                          "or `n/a - <reason>`")
+            continue
+        na = PRE_PR_NA_RE.match(covered)
+        if na:
+            if len((na.group("reason") or "").strip()) < 4:
+                errors.append(f"{PRE_PR_SECTION}: {step} is `n/a` without a reason - say why the project has no {step.lower()} "
+                              "(`n/a - <reason>`)")
+            continue
+        if build and covered not in build:
+            errors.append(f"{PRE_PR_SECTION}: {step} is covered by `{covered}`, which is not part of the Build command "
+                          f"(`{build[:90]}`) - the Build is what runs on the commit that is published: put the step in it")
+
+
+def pre_pr_mode(lines, args):
+    """'required' | 'expected' | 'optional' for check_pre_pr (see there)."""
+    if getattr(args, "require_ci_parity", False):
+        return "required"
+    profile = (header_field(lines, "Perfil") or "").strip().lower().split(" ")[0].strip("*`")
+    if profile in QUICK_PROFILES:
+        return "optional"
+    status = (header_field(lines, "Status") or "").strip("` ").lower()
+    return "expected" if status in APPROVED_STATUS else "required"
+
+
 def parse_scenarios(lines):
     """Acceptance scenarios of the tasks.md: None when the section is missing; otherwise
     {'na': reason | None, 'rows': [{id, scenario, requirement, task, kind, expected}], 'not_covered': {IDs},
@@ -791,7 +874,7 @@ def load_spec_ids(feature_dir):
     return info["req_ids"]
 
 
-def check(tasks_path, require_cycle=False, scenarios="optional"):
+def check(tasks_path, require_cycle=False, scenarios="optional", pre_pr="optional"):
     lines = read_tasks(tasks_path)
     errors, warnings = [], []
 
@@ -806,6 +889,7 @@ def check(tasks_path, require_cycle=False, scenarios="optional"):
 
     check_matrix(lines, errors)
     check_gate_commands(lines, errors, warnings)
+    check_pre_pr(lines, pre_pr, errors, warnings)
 
     cycle = header_field(lines, "Ciclo")
     if cycle is None and require_cycle:
@@ -1013,6 +1097,8 @@ def main(argv=None):
     p.add_argument("--require-scenarios", action="store_true",
                    help="a tasks.md without `## Acceptance Scenarios` fails, whatever its status (default: only while it is a Draft and "
                         "the acceptance tests stage applies to the repository)")
+    p.add_argument("--require-ci-parity", action="store_true",
+                   help="a tasks.md without `## Pre-PR Coverage` fails, whatever its status (default: only while it is a Draft)")
     p.add_argument("--commits", action="store_true", help="only the task <-> commit table (the '**Hash**' of each task checked in the git of --root) for the resume; does not run the chained gates")
     p.add_argument("--jev", dest="jev", action="store_true", default=None, help="granularity and code layer of each task through the JEV (TypeSafe) of the company of --company (WARN). Default: on whenever that JEV is enabled; --no-jev turns it off")
     p.add_argument("--no-jev", dest="jev", action="store_false", help="does not consult the JEV in this run")
@@ -1029,7 +1115,9 @@ def main(argv=None):
     if args.commits:
         return report_commits(tasks_path, args.root)
 
-    errors, warnings = check(tasks_path, require_cycle=args.require_cycle, scenarios=scenarios_mode(read_tasks(tasks_path), args))
+    task_lines0 = read_tasks(tasks_path)
+    errors, warnings = check(tasks_path, require_cycle=args.require_cycle, scenarios=scenarios_mode(task_lines0, args),
+                             pre_pr=pre_pr_mode(task_lines0, args))
     infos = []
     if not errors:
         ww, wi = check_where(parse_tasks(read_tasks(tasks_path)), args)

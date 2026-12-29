@@ -58,6 +58,15 @@ Use the jarvis-dev skill.
 | Build | verifier | yarn build && yarn test:all |
 | Sensor | mutation | yarn vitest run {tests} |
 
+## Pre-PR Coverage
+
+| Step | Covered by |
+| ---- | ---------- |
+| Lint | n/a - the project has no linter configured |
+| Typecheck | `yarn build` |
+| Build | `yarn build` |
+| Tests | `yarn test:all` |
+
 {scenarios}## Execution Plan
 
 ### Phase 1: Foundation

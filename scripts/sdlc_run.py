@@ -205,7 +205,9 @@ def gate_commands(stage, ctx, result, scenarios=False):
         # gates would stop asking for the red of each task, and nobody is watching to notice.
         # ...and, when the company has acceptance tests for this repository, without the scenarios the tests stage
         # would have nothing to run: an approved tasks.md only warns about the missing section, so it is required here.
-        "tasks": [["validate_tasks.py", key, "--checkpoint", "--require-cycle"] + (["--require-scenarios"] if scenarios else [])],
+        # ...and the Pre-PR Coverage: the Build that runs on the published commit has to carry every step of the CI.
+        "tasks": [["validate_tasks.py", key, "--checkpoint", "--require-cycle", "--require-ci-parity"]
+                  + (["--require-scenarios"] if scenarios else [])],
         "execute": [["validate_state.py", key]],
         "validation": [["validate_validation.py", key]],
         "tests": [],    # its checks are the scripts of the acceptance tests, run by Orchestrator.run_tests
