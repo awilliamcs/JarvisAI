@@ -6,6 +6,41 @@ Versions of Jarvis IA. The single source of the version is the [`VERSION`](VERSI
 `python setups/bump_version.py <new>` (writes `VERSION`, `.claude-plugin/plugin.json`, the SKILL.md files and the READMEs
 and opens the section here and in [CHANGELOG.pt-BR.md](CHANGELOG.pt-BR.md)) and reinstall with `python setups/setup.py --non-interactive`. `/jarvis version` shows the installed version.
 
+## [2.5] - 2026-12-28
+
+**The Constitution was measured, and what it puts into the context got smaller.** In 83 real runs the stage is
+2.6% of the cost and 1.3% of the active time, and its content is used (55 of 68 specs cite `BR-NNN` rules; 77 of 94
+`tasks.md` cite the guidelines). What it did not show is the saving it promised: the source files of the
+Constitution kept being read again after the digest, at about the cost of the digest itself. This version cuts the
+heaviest item, cuts the digest to the feature and starts counting the re-reads.
+
+- **Jira card in two layers:** `validate_jira.py <KEY> --brief` prints what goes into the context - metadata in one
+  line, Summary and Acceptance criteria in full, Prompt information and Gaps and questions up to `--max-chars`
+  (default 8000), and the index of the sections left in the file - and `--section "<name>"` prints one section in
+  full. Specify loads the brief and the description; Plan opens only "Code enrichment"; the `business-validator`
+  and the Delivery writers load the brief. In the 51 real cards the brief is 72% smaller than the file (median
+  16.3 KB → 5.7 KB). The file keeps everything; neither command is a gate.
+- **Digest cut to the area of the feature:** `--digest specify|plan --area <folder>[,<folder>]` keeps, in
+  "Components and responsibilities" and "Folder structure and layers", only the items that cite a path of that area
+  or no path at all; the omitted ones are listed by name, diagrams and folder trees stay whole, and an area that
+  matches nothing leaves the section whole. Deterministic, no JEV. Measured on a real project: 9% of the specify
+  digest - the business rules and the glossary, which are most of it, were already cut by `--for`.
+- **Rules that the tool already loads are left to their file:** a `guidelines.md` rule whose origin names
+  `CLAUDE.md` (Claude Code; `AGENTS.md` too when `CLAUDE.md` imports it, or in Codex) leaves the digest and is listed
+  by name. Never in the security rules, the Definition of Done and the AI operating rules. New documents cite such
+  a rule in one line instead of copying it. In the documents that exist today the cut is under 1%: most rows cite
+  `AGENTS.md`, which Claude Code does not load by itself.
+- **`--all`** prints the digest with nothing omitted.
+- **Constitution reuse on the dashboard:** the Code reading card (and `statistics.md`) shows the digest calls, the
+  digests of a phase the same agent had already loaded, and the Constitution sources re-read after the digest
+  (manifests, CI, lint and test config, README, instruction files), per agent and per stage. A subagent counts from
+  its own digest. The transcripts are read again once to fill it in; a run whose transcript is gone shows nothing.
+- **The digest goes to a subagent as a command, not as text:** the references said "pasted in the payload"; in the
+  measured dispatches it never was - the subagent ran the command. The text now says that, and that it runs once per
+  subagent (the batch workers ran it 1.6 times per batch).
+- Not measured yet: whether these cuts change the cost of a feature. There is no run without the Constitution to
+  compare with; the new counter is what will tell.
+
 ## [2.4] - 2026-12-18
 
 **The gate sees a test that stopped running, not only a lower count.** The count rule compared the total of tests,

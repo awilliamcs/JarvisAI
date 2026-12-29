@@ -465,6 +465,15 @@
 "Code navigation": "Navegação no código",
 "{n} calls": "{n} chamadas",
 "Re-reads": "Releituras",
+"Constitution reuse": "Reuso da Constitution",
+"Digest": "Digest",
+"Repeated digests": "Digests repetidos",
+"{n} of a phase the same agent had already loaded": "{n} de uma fase que o mesmo agente já tinha carregado",
+"Constitution sources re-read": "Fontes da Constitution relidas",
+"{n} reads of a manifest, CI, lint, README or instruction file after the digest {where}": "{n} leituras de manifesto, CI, lint, README ou arquivo de instruções depois do digest {where}",
+"Constitution sources re-read after the digest": "Fontes da Constitution relidas depois do digest",
+"Re-read after the digest, by agent and by stage": "Relido depois do digest, por agente e por etapa",
+"A fact that is in the digest should not be looked up again in its source. These reads are outside the code navigation above. A subagent counts from its own digest: what the orchestrator loaded is not in its context.": "Um fato que está no digest não deveria ser procurado de novo na fonte. Essas leituras ficam fora da navegação de código acima. Um subagente conta a partir do próprio digest: o que o orquestrador carregou não está no contexto dele.",
 "{n} reads of a file already read {where}": "{n} leituras de arquivo já lido {where}",
 "Graph queries": "Consultas ao grafo",
 "{tokens} tokens, already counted in navigation ({pct}% of it)": "{tokens} tokens, já contados na navegação ({pct}% dela)",
@@ -1459,6 +1468,26 @@ window.JARVIS_MOCK = {"version": 7, "generated": "2026-09-30T23:15:00", "base": 
     return html + `</section>`;
   }
 
+  // Reuso da Constitution: chamadas do digest, digests repetidos no mesmo agente e fontes da Constitution relidas
+  // depois do digest (manifestos, CI, lint, README, arquivo de instruções), por agente e por etapa.
+  function constitutionReuse(t, l, where) {
+    const c = l.constitution, d = l.digest;
+    if (!c || !d || !d.calls) return "";
+    const after = c.sources_after_digest || { calls: 0, tokens: 0 }, rep = c.digest_repeats || { calls: 0, tokens: 0 };
+    let html = `<h3 style="margin:14px 0 8px;font-size:14px">${T("Constitution reuse")}</h3><section class="grid kpis" aria-label="${T("Constitution reuse")}">`;
+    html += tile(T("Digest"), tok(d.tokens), T("{n} calls", { n: d.calls }));
+    html += tile(T("Repeated digests"), tok(rep.tokens), T("{n} of a phase the same agent had already loaded", { n: rep.calls }));
+    html += tile(T("Constitution sources re-read"), tok(after.tokens), T("{n} reads of a manifest, CI, lint, README or instruction file after the digest {where}", { n: after.calls, where }));
+    html += `</section>`;
+    const stageOf = (k) => { const st = (t.steps || []).find((x) => x.key === k); return st ? TD(st.name) : k; };
+    const rows = (list, key) => (list || []).slice(0, 8).map((r) => `<tr><td>${esc(key === "stage" ? stageOf(r[key]) : r[key])}</td><td class="num">${r.calls}</td><td class="num">${tok(r.tokens)}</td></tr>`).join("");
+    if ((c.by_agent || []).length || (c.by_stage || []).length) {
+      html += `<div class="tablewrap" style="margin-top:10px"><table aria-label="${T("Constitution sources re-read after the digest")}"><thead><tr><th>${T("Re-read after the digest, by agent and by stage")}</th><th class="num">${T("Reads")}</th><th class="num">Tokens (est.)</th></tr></thead><tbody>`
+        + rows(c.by_agent, "agent") + rows(c.by_stage, "stage") + `</tbody></table></div>`;
+    }
+    return html + `<p class="muted" style="margin:10px 0 0;font-size:12.5px">${T("A fact that is in the digest should not be looked up again in its source. These reads are outside the code navigation above. A subagent counts from its own digest: what the orchestrator loaded is not in its context.")}</p>`;
+  }
+
   // Leitura de código: o que entrou no contexto para navegar o código, as releituras e as consultas ao grafo.
   function readingSection(t) {
     const l = t.leitura;
@@ -1472,6 +1501,7 @@ window.JARVIS_MOCK = {"version": 7, "generated": "2026-09-30T23:15:00", "base": 
     html += tile(T("Graph queries"), String(l.graph.calls), l.graph.calls ? T("{tokens} tokens, already counted in navigation ({pct}% of it)", { tokens: tok(l.graph.tokens), pct: (l.graph.tokens / Math.max(1, nav.tokens) * 100).toFixed(0) }) : T("none: the code was read directly"));
     html += tile(T("Git diffs"), tok(l.diff.tokens), T("{n} calls (diff, show, log)", { n: l.diff.calls }));
     html += `</section>`;
+    html += constitutionReuse(t, l, where);
     const parts = [[T("Code Read"), l.code_read, "var(--series-1)"], ["Shell (cat, sed, grep...)", l.shell, "var(--series-2)"], ["Grep/Glob", l.search, "var(--series-3, var(--text-muted))"], [T("Code graph"), l.graph, "var(--good)"]];
     const tot = Math.max(1, nav.tokens);
     html += `<div class="legend">${parts.map(([n, v, c]) => `<span><span class="sw" style="background:${c}"></span>${n} ${tok(v.tokens)} (${v.calls})</span>`).join("")}</div>`;

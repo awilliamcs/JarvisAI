@@ -401,7 +401,20 @@ NAV_SHELL_RE = re.compile(r"(?:^|[\s;&|(])(?:rtk\s+)?(rg|grep|sg|ast-grep|find|c
 NAV_SRC_RE = re.compile(r"\.(?:go|tsx?|jsx?|py|cs|java|kt|vue|sql)\b|(?:^|[\s/\"'])(?:src|internal|pkg|cmd|app|lib|modules)/|--include|\s-t\s")
 NAV_DIFF_RE = re.compile(r"\bgit\b[^|&;\n]*\b(?:diff|show|log)\b")
 NAV_GRAPH_RE = re.compile(r"\bcode_graph\.py\b")
-NAV_CATS = {"r": "code_read", "s": "shell", "g": "search", "d": "diff", "q": "graph"}
+# Constitution reuse (dashboard: "Constitution sources re-read"): the digest calls and the reads of a source file of
+# the Constitution - the files it was generated from, so a fact of theirs is already in the digest. Both stay OUT of
+# `navigation` (they were never in it). NAV_VERSION: a transcript cache from before these two is read again once.
+NAV_DIGEST_RE = re.compile(r"validate_constitution(?:\.py)?\b[^|&;\n]*?--digest[\s=]+[\"']?(\w+)")
+NAV_CONFIG_RE = re.compile(
+    r"(?i)(?:^|[\\/\s\"'=(])(package\.json|go\.mod|pom\.xml|build\.gradle(?:\.kts)?|Gemfile|requirements[\w.-]*\.txt"
+    r"|pyproject\.toml|[\w.-]+\.csproj|Directory\.Build\.props|Makefile|Dockerfile[\w.-]*|docker-compose[\w.-]*\.ya?ml"
+    r"|\.editorconfig|\.eslintrc[\w.]*|eslint\.config\.\w+|\.prettierrc[\w.]*|ruff\.toml|\.golangci\.ya?ml"
+    r"|tsconfig[\w.-]*\.json|(?:jest|vitest|vite|playwright|cypress)\.config\.\w+|\.env\.example"
+    r"|appsettings[\w.-]*\.json|launchSettings\.json|README[\w.-]*|CONTRIBUTING[\w.-]*|CLAUDE\.md|AGENTS\.md"
+    r"|copilot-instructions\.md|azure-pipelines\.ya?ml|\.gitlab-ci\.yml|workflows[\\/][\w.-]+\.ya?ml)"
+    r"(?=$|[\s\"'|;:)])")
+NAV_VERSION = 2
+NAV_CATS = {"r": "code_read", "s": "shell", "g": "search", "d": "diff", "q": "graph", "c": "config_read", "k": "digest"}
 READ_CHARS_PER_TOKEN = 3.6
 READ_TOP_FILES = 12
 
@@ -412,11 +425,15 @@ def nav_class(name, tin):
         fp = str(tin.get("file_path") or "").replace("\\", "/")
         if os.path.splitext(fp)[1].lower() in NAV_SRC_EXT:
             return ["r", "/".join(fp.split("/")[-5:])]
-        return None
+        m = NAV_CONFIG_RE.search(fp)
+        return ["c", m.group(1)] if m else None
     if name in ("Grep", "Glob"):
         return ["g", ""]
     if name in SHELL_TOOLS:
         cmd = str(tin.get("command") or "")
+        m = NAV_DIGEST_RE.search(cmd)
+        if m:
+            return ["k", m.group(1).lower()]
         if NAV_GRAPH_RE.search(cmd):
             return ["q", ""]
         if INTEREST_RE.search(cmd) or STATS_CMD_RE.search(cmd):
@@ -425,22 +442,49 @@ def nav_class(name, tin):
             return ["d", ""]
         if NAV_SHELL_RE.search(cmd) and NAV_SRC_RE.search(cmd):
             return ["s", ""]
+        m = NAV_CONFIG_RE.search(cmd) if NAV_SHELL_RE.search(cmd) else None
+        if m:
+            return ["c", m.group(1)]
     return None
+
+
+def _constitution_zero():
+    return {"digest_repeats": {"calls": 0, "tokens": 0}, "sources_after_digest": {"calls": 0, "tokens": 0},
+            "by_stage": [], "by_agent": []}
 
 
 def _reading_zero():
     out = {k: {"calls": 0, "tokens": 0} for k in NAV_CATS.values()}
-    out.update(available=False, navigation={"calls": 0, "tokens": 0}, rereads={"calls": 0, "tokens": 0}, files=0, top_files=[])
+    out.update(available=False, navigation={"calls": 0, "tokens": 0}, rereads={"calls": 0, "tokens": 0}, files=0, top_files=[],
+               constitution=_constitution_zero())
     return out
 
 
-def summarize_reading(rows):
+def _bump(rows, key, name, tok):
+    """Adds one call to the row of `name` in a by_stage / by_agent list (created on first use)."""
+    row = next((r for r in rows if r[key] == name), None)
+    if row is None:
+        row = {key: name, "calls": 0, "tokens": 0}
+        rows.append(row)
+    row["calls"] += 1
+    row["tokens"] += tok
+
+
+def summarize_reading(rows, stage_at=None, owner_name=None):
     """Code reading of a flow. rows: (ts, category, characters, file, owner). `navigation` = code Read +
     read/search shell + Grep/Glob + code graph queries (the total cost of finding and reading code; `graph`
     is the graph share); `rereads` = reads of a code file that had already been read before in the same flow,
-    by any agent."""
+    by any agent.
+
+    `constitution` = how much the digest is reused: `sources_after_digest` are the reads of a source file of the
+    Constitution (config_read) made by a thread - the main one or a subagent - AFTER that same thread loaded a
+    digest (a subagent has its own context: what the orchestrator read does not count for it), with the split
+    `by_stage` (stage_at(ts) -> stage key) and `by_agent` (owner_name(owner) -> agent type; "main" = orchestrator);
+    `digest_repeats` are the digests of a phase that the same thread had already loaded."""
     out = _reading_zero()
     files = {}
+    digests = {}   # owner -> {phase}
+    con = out["constitution"]
     for ts, cat, chars, key, owner in sorted(rows, key=lambda r: r[0]):
         name = NAV_CATS.get(cat)
         if not name:
@@ -448,6 +492,17 @@ def summarize_reading(rows):
         tok = int(round((chars or 0) / READ_CHARS_PER_TOKEN))
         out[name]["calls"] += 1
         out[name]["tokens"] += tok
+        if cat == "k":
+            seen = digests.setdefault(owner, set())
+            if key in seen:
+                con["digest_repeats"]["calls"] += 1
+                con["digest_repeats"]["tokens"] += tok
+            seen.add(key)
+        elif cat == "c" and owner in digests:
+            con["sources_after_digest"]["calls"] += 1
+            con["sources_after_digest"]["tokens"] += tok
+            _bump(con["by_stage"], "stage", (stage_at(ts) if stage_at else None) or "?", tok)
+            _bump(con["by_agent"], "agent", (owner_name(owner) if owner_name else None) or owner or "?", tok)
         if cat in ("r", "s", "g", "q"):
             out["navigation"]["calls"] += 1
             out["navigation"]["tokens"] += tok
@@ -459,6 +514,8 @@ def summarize_reading(rows):
             f["reads"] += 1
             f["tokens"] += tok
             f["owners"].add(owner)
+    for k in ("by_stage", "by_agent"):
+        con[k].sort(key=lambda r: (-r["tokens"], str(r.get("stage") or r.get("agent"))))
     out["available"] = bool(rows)
     out["files"] = len(files)
     top = sorted(files.values(), key=lambda f: (-f["tokens"], f["file"]))[:READ_TOP_FILES]
@@ -477,6 +534,19 @@ def _merge_reading(parts):
         for k in list(NAV_CATS.values()) + ["navigation", "rereads"]:
             for m in ("calls", "tokens"):
                 out[k][m] += int((p.get(k) or {}).get(m) or 0)
+        con, pc = out["constitution"], p.get("constitution") or {}   # absent in a run from before the counter
+        for k in ("digest_repeats", "sources_after_digest"):
+            for m in ("calls", "tokens"):
+                con[k][m] += int((pc.get(k) or {}).get(m) or 0)
+        for k, field in (("by_stage", "stage"), ("by_agent", "agent")):
+            for r in pc.get(k) or []:
+                row = next((x for x in con[k] if x[field] == r.get(field)), None)
+                if row is None:
+                    row = {field: r.get(field), "calls": 0, "tokens": 0}
+                    con[k].append(row)
+                row["calls"] += int(r.get("calls") or 0)
+                row["tokens"] += int(r.get("tokens") or 0)
+            con[k].sort(key=lambda r: (-r["tokens"], str(r[field])))
         out["files"] = max(out["files"], int(p.get("files") or 0))
         for f in p.get("top_files") or []:
             acc = files.setdefault(f.get("file"), {"file": f.get("file"), "reads": 0, "tokens": 0, "agents": 0})
@@ -1518,7 +1588,7 @@ RECENT_SHELL = 64  # recent shell commands kept in the cache (to know what went 
 
 def _fresh_cache(path):
     return {"v": SCHEMA_VERSION, "path": path, "off": 0, "recs": {}, "cmds": [], "pend": {},
-            "first": None, "last": None, "stop": None, "bg": {}, "recent": {}, "vreads": [], "nav": [], "navp": {},
+            "first": None, "last": None, "stop": None, "bg": {}, "recent": {}, "vreads": [], "nav": [], "navp": {}, "navv": NAV_VERSION,
             "dirs": {}}
 
 
@@ -1561,7 +1631,7 @@ def scan_transcript(store, path):
         return cache
     # a cache without "nav"/"dirs" is from before the code reading / the multi-system mode: re-reads from scratch (once), only
     # with the transcript still on disk (without it, the old cache stays valid - tokens are not lost)
-    if size < cache["off"] or "nav" not in cache or "dirs" not in cache:  # file recreated
+    if size < cache["off"] or "nav" not in cache or "dirs" not in cache or cache.get("navv") != NAV_VERSION:  # file recreated
         cache = _fresh_cache(path)
     if size == cache["off"]:
         return cache
@@ -3115,7 +3185,7 @@ def consolidate(target, t_now=None, aggregate=True):
         "prompt": prompt,
         "jev": jev_summary,
         "rtk": rtk_summary,
-        "leitura": summarize_reading(nav_rows),
+        "leitura": summarize_reading(nav_rows, stage_at, lambda o: "main" if o == "main" else (agents.get(o) or {}).get("type") or "subagent"),
         "jarvis_version": jv,
         "artifacts": list_artifacts(target.project_dir, target.task, profile, company, target.project),
         # docs profile: the documentation directory of the mode - the second root the dashboard serves the artifacts from
@@ -3832,6 +3902,12 @@ MD_PT = {
         "- Por tipo: Read {read} (~{read_tokens}) · shell {shell} (~{shell_tokens}) · Grep/Glob {search} "
         "(~{search_tokens}) · grafo de código {graph} (~{graph_tokens}) · {files} arquivo(s) de código lidos",
     "| Most read file | Reads | Agents | Tokens (est.) |": "| Arquivo mais lido | Leituras | Agentes | Tokens (est.) |",
+    "- Constitution: digest {digests} call(s) (~{digest_tokens}), {repeats} repeated in the same thread "
+    "(~{repeat_tokens}) · Constitution sources re-read after the digest: {after} (~{after_tokens})":
+        "- Constitution: digest {digests} chamada(s) (~{digest_tokens}), {repeats} repetida(s) no mesmo agente "
+        "(~{repeat_tokens}) · fontes da Constitution relidas depois do digest: {after} (~{after_tokens})",
+    "  - By agent: {rows}": "  - Por agente: {rows}",
+    "  - By stage: {rows}": "  - Por etapa: {rows}",
     "No code reading recorded (transcript unavailable).": "Sem leitura de código registrada (transcript indisponível).",
     # RTK
     "- Tokens saved: {saved} ({pct}%) · commands through RTK: {commands} · command output {before} → {after}":
@@ -4196,6 +4272,21 @@ def render_md(s, language=None):
                         shell_tokens=fmt_tok(lei["shell"]["tokens"]), search=lei["search"]["calls"],
                         search_tokens=fmt_tok(lei["search"]["tokens"]), graph=lei["graph"]["calls"],
                         graph_tokens=fmt_tok(lei["graph"]["tokens"]), files=lei["files"]))
+        con = lei.get("constitution") or {}
+        if (lei.get("digest") or {}).get("calls"):
+            after, rpt = con.get("sources_after_digest") or {}, con.get("digest_repeats") or {}
+            lines.append(tr("- Constitution: digest {digests} call(s) (~{digest_tokens}), {repeats} repeated in the same "
+                            "thread (~{repeat_tokens}) · Constitution sources re-read after the digest: {after} "
+                            "(~{after_tokens})",
+                            digests=lei["digest"]["calls"], digest_tokens=fmt_tok(lei["digest"]["tokens"]),
+                            repeats=int(rpt.get("calls") or 0), repeat_tokens=fmt_tok(int(rpt.get("tokens") or 0)),
+                            after=int(after.get("calls") or 0), after_tokens=fmt_tok(int(after.get("tokens") or 0))))
+            if con.get("by_agent"):
+                lines.append(tr("  - By agent: {rows}", rows=" · ".join(
+                    f"{r['agent']} {r['calls']} (~{fmt_tok(r['tokens'])})" for r in con["by_agent"][:6])))
+            if con.get("by_stage"):
+                lines.append(tr("  - By stage: {rows}", rows=" · ".join(
+                    f"{r['stage']} {r['calls']} (~{fmt_tok(r['tokens'])})" for r in con["by_stage"][:8])))
         if lei.get("top_files"):
             lines += ["", tr("| Most read file | Reads | Agents | Tokens (est.) |"), "| ----------------- | -------- | ------- | ------------- |"]
             for f in lei["top_files"][:8]:

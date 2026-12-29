@@ -45,6 +45,15 @@ Usage:
             Only Portuguese and English have a check of the content language; with another one (e.g. es), it is off.
             The Portuguese spelling --idioma is still accepted.
   --strict  Treats warnings as errors.
+  --brief   Prints the brief of the card and exits (never a gate): metadata in one line, Summary and Acceptance
+            criteria in full, Prompt information and Gaps and questions up to --max-chars (default 8000), and
+            the index of the sections left in the file (Card description, Code enrichment, Dependencies and
+            links, Collection history) with their size. It is what the phases after the collection load into
+            the context instead of the whole file.
+  --section NAME[,NAME]  Prints those sections in full and exits (Portuguese or English name; a `###`
+            subsection of Code enrichment is accepted). For what the brief leaves in the file.
+  --max-chars N  Size limit of the brief, in characters (default 8000). Summary and Acceptance criteria are
+            never cut: when they alone exceed the limit, the brief exceeds it too.
 
 Exit codes: 0 passed, 1 errors found (or warnings with --strict), 2 usage error.
 """
@@ -382,12 +391,105 @@ def check(path, today=None, idioma=None):
     return errors, warnings
 
 
+# Brief of the card (--brief): what the phases after the collection keep in the context. The whole file stays on
+# disk and is opened per section (--section) only when the brief does not answer. Canonical (Portuguese) names.
+BRIEF_FULL = ("Resumo", "Critérios de aceite")                  # never cut
+BRIEF_CAPPED = ("Informações do prompt", "Lacunas e dúvidas")   # cut at the line when the limit is reached
+BRIEF_ON_DEMAND = ("Descrição do card", "Enriquecimento pelo código", "Dependências e vínculos", "Histórico de coleta")
+BRIEF_MAX_CHARS = 8000
+
+
+def _raw_and_canon(path):
+    """(lines as written, lines in the canonical structure) of the card; same number of lines in both."""
+    with open(path, "r", encoding="utf-8") as f:
+        text = f.read()
+    raw, canon = text.splitlines(), al.canon(text, KIND).splitlines()
+    return raw, (canon if len(canon) == len(raw) else raw)
+
+
+def _section(raw, canon, name):
+    """(title as written, body lines without the empty edges) of a `##` section - or of a `###` subsection, when
+    there is no `##` with that name. The name may be the Portuguese or the English one. None when missing."""
+    canonical = al.canon(f"## {name}", KIND)[3:].strip()
+    for level in (2, 3):
+        b = section_bounds(canon, canonical, level=level)
+        if b:
+            body = raw[b[0]:b[1]]
+            while body and not body[0].strip():
+                body = body[1:]
+            while body and not body[-1].strip():
+                body = body[:-1]
+            return raw[b[0] - 1].lstrip("#").strip(), body
+    return None
+
+
+def print_sections(path, names):
+    """Prints the named sections in full. Returns the exit code (2 when a name is not a section of the card)."""
+    raw, canon = _raw_and_canon(path)
+    missing = []
+    for name in names:
+        found = _section(raw, canon, name)
+        if not found:
+            missing.append(name)
+            continue
+        print(f"## {found[0]}\n")
+        print("\n".join(found[1]))
+        print()
+    if missing:
+        known = ", ".join(al.name(n, KIND, "en") for n in REQUIRED_SECTIONS + ["Histórico de coleta"])
+        print(f"validate_jira: section(s) not found in {path}: {', '.join(missing)}. Sections of a card: {known}.", file=sys.stderr)
+        return 2
+    return 0
+
+
+def print_brief(path, max_chars=BRIEF_MAX_CHARS):
+    """Prints the brief of the card (see BRIEF_*). Returns the exit code."""
+    raw, canon = _raw_and_canon(path)
+    _, body_start = parse_frontmatter(canon)
+    title = next((ln.strip() for ln in raw[body_start:] if ln.startswith("# ")), "# " + os.path.basename(path))
+    out = [f"{title} (brief of the card)", ""]
+    b = section_bounds(canon, "Metadados")
+    if b:
+        cells = [split_row(ln) for ln in raw[b[0]:b[1]] if ln.strip().startswith("|") and not is_separator(ln)]
+        pairs = [f"{c[0]}: {c[1]}" for c in cells[1:] if len(c) >= 2 and c[1]]
+        if pairs:
+            out += [" · ".join(pairs), ""]
+    for name in BRIEF_FULL:
+        found = _section(raw, canon, name)
+        if found:
+            out += [f"## {found[0]}", "", *found[1], ""]
+    capped = [f for f in (_section(raw, canon, name) for name in BRIEF_CAPPED) if f]
+    for n, (heading, body) in enumerate(capped):
+        budget = max(0, max_chars - len("\n".join(out))) // (len(capped) - n)
+        kept, used = [], 0
+        for ln in body:
+            if used + len(ln) + 1 > budget:
+                break
+            kept.append(ln)
+            used += len(ln) + 1
+        out += [f"## {heading}", "", *kept]
+        if len(kept) < len(body):
+            out += ["", f"(+{len(body) - len(kept)} line(s) left in the file: --section \"{heading}\")"]
+        out.append("")
+    rest = [(f[0], len(f[1]), len("\n".join(f[1]))) for f in (_section(raw, canon, name) for name in BRIEF_ON_DEMAND) if f]
+    if rest:
+        out += ["## Left in the file (open a section only when the brief does not answer)", ""]
+        out += [f"- {heading}: {lines} line(s), ~{chars} characters" for heading, lines, chars in rest]
+        out += ["", f"One section in full: python3 <jarvis-root>/scripts/validate_jira.py \"{path}\" --section \"{rest[0][0]}\""]
+    out.append(f"File: {path}")
+    print("\n".join(out))
+    return 0
+
+
 def main(argv=None):
     p = argparse.ArgumentParser(prog="validate_jira.py", description="Checks of the history of a Jira card in <base>/<Project>/Constitution/jira/.")
     p.add_argument("target", nargs="?", default=None)
     jp.add_arguments(p)
     p.add_argument("--language", "--idioma", dest="language", default=None, help="Language of the content of the artifacts (default: the `language` of the company of --company, else English)")
     p.add_argument("--strict", action="store_true")
+    p.add_argument("--brief", action="store_true", help="Prints the brief of the card (what goes into the context) and exits")
+    p.add_argument("--section", default=None, metavar="NAME[,NAME]", help="Prints those sections of the card in full and exits")
+    p.add_argument("--max-chars", type=int, default=BRIEF_MAX_CHARS, metavar="N", help=f"Size limit of the brief (default {BRIEF_MAX_CHARS})")
     args = p.parse_args(argv)
 
     if args.target and os.path.exists(args.target):
@@ -398,6 +500,10 @@ def main(argv=None):
     if not path:
         print("validate_jira: could not find Constitution/jira/<key>.md. Pass a path or a key, and check JARVIS_ARTIFACTS_DIR / --project.", file=sys.stderr)
         return 2
+    if args.section:
+        return print_sections(path, [n.strip() for n in args.section.split(",") if n.strip()])
+    if args.brief:
+        return print_brief(path, args.max_chars)
 
     errors, warnings = check(path, idioma=jp.resolve_language(getattr(args, "company", None), args.language))
     for w in warnings:

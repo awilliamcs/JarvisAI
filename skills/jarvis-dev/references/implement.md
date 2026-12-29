@@ -10,7 +10,7 @@ This is where the code gets written. Every task follows the same cycle: plan →
 
 **Entry gate:** `python3 <jarvis-root>/scripts/validate_tasks.py <feature> --checkpoint` must exit with 0 - the `tasks.md` exists, is structurally valid and was approved by the user. Without a `tasks.md`, or with the checkpoint failing, STOP and go back to [Tasks](tasks.md): the phase is mandatory in every scope and Execute never replaces it with an inline list.
 
-**Read the Constitution digest** - `python3 <jarvis-root>/scripts/validate_constitution.py --digest execute --company <id>` (code standards, errors and logs, tests, security, Definition of Done, AI rules, allowed and forbidden dependencies; see [constitution.md](constitution.md)). The rules there take precedence over the general preferences in [coding-principles.md](coding-principles.md). Need a dependency outside the allowed list? Stop and ask. Keep the output: it is pasted into the payload of every worker (the Verifier receives the `verifier` digest).
+**Read the Constitution digest** - `python3 <jarvis-root>/scripts/validate_constitution.py --digest execute --company <id>` (code standards, errors and logs, tests, security, Definition of Done, AI rules, allowed and forbidden dependencies; see [constitution.md](constitution.md)). The rules there take precedence over the general preferences in [coding-principles.md](coding-principles.md). Need a dependency outside the allowed list? Stop and ask. Run it once per execution of the stage. A worker runs the same command itself, once, at the start of its batch - the payload carries the command, never the text (the Verifier runs `--digest verifier`).
 
 **Read [coding-principles.md](coding-principles.md) and state:**
 
@@ -330,7 +330,7 @@ When the task you have just finished is the **last task of the feature** (or of 
 - Per-task adequacy self-check (steps 5-6): cheap, always runs, done by the author, confirms each task in isolation.
 - Feature-level validation (step 9): an independent and trustworthy gate at completion, always on, done by the Verifier subagent.
 
-**How to delegate:** dispatch a fresh subagent with the role in [verifier.md](../../../agents/tools/verifier.md) and the payload described in [delegation.md](delegation.md) › Verifier (it includes the output of `validate_constitution.py --digest verifier`). What it does is in [validate.md](validate.md); it fixes nothing and returns a compact verdict with **SIGNALS** and ranked gaps.
+**How to delegate:** dispatch a fresh subagent with the role in [verifier.md](../../../agents/tools/verifier.md) and the payload described in [delegation.md](delegation.md) › Verifier (it includes the command `validate_constitution.py --digest verifier`, which the Verifier runs once). What it does is in [validate.md](validate.md); it fixes nothing and returns a compact verdict with **SIGNALS** and ranked gaps.
 
 **On receiving the verdict (PASS or FAIL), the orchestrator:**
 

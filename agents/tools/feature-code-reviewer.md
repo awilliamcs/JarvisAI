@@ -19,7 +19,7 @@ You do the code review that the developer would do on the PR, **before the PR ex
 ## What you receive
 
 - The `ID_Task`, the language of the artifacts, the feature branch, the base branch and the **commit range** (`<primeiro>^..HEAD`).
-- The output of `validate_constitution.py --digest execute` (code standards, errors and logs, tests, security, Definition of Done, allowed and forbidden dependencies).
+- The command `validate_constitution.py --digest execute`, which you run once, at the start (code standards, errors and logs, tests, security, Definition of Done, allowed and forbidden dependencies).
 - The acceptance criteria of the spec (to judge the behavior, not to repeat the Verifier).
 - The round number (1 to 5). In a later round, the **delta of the fixes** (`<HEAD da rodada anterior>..HEAD`) and the list of findings of the previous one **with the resolution of each**. Do not reopen a finding that was discarded with a recorded reason, unless the fix of another one made it true.
 

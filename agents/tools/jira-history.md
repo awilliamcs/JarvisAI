@@ -47,11 +47,12 @@ Get: summary, description, type, status, priority, assignee, epic/parent, labels
 
 If the workspace contains the related source code, do a light scan (Knowledge Verification Chain, Steps 1-2 - see `<skill-dir>/references/knowledge-chain.md` and `code-analysis.md`):
 
-- **Start from the Constitution digest, when it comes in the payload** (output of `validate_constitution.py --digest specify`: glossary, BR rules, components and folder structure). It tells in which component and in which folder each thing lives and translates the terms of the card into the domain entities: go straight to those folders, without exploring the repository or rediscovering stack and layers. Without a digest (project with no Constitution yet), explore as before.
+- **Start from the Constitution digest, when its command comes in the payload** - run it once, before the scan (`validate_constitution.py --digest specify`: glossary, BR rules, components and folder structure). It tells in which component and in which folder each thing lives and translates the terms of the card into the domain entities: go straight to those folders, without exploring the repository or rediscovering stack and layers. Without a digest (project with no Constitution yet), explore as before.
 - Locate the modules, files, endpoints, tables and tests that the card touches (search for terms of the card, entity names, routes, error messages).
 - Record each finding with a real path (`path/arquivo.ext` or `path/arquivo.ext:linha`) and the reason it is relevant.
 - Point out existing patterns that the implementation must follow and visible risks (coupling, missing tests, migrations).
 - Keep the scan light: it is enrichment, not design. Do not propose a solution.
+- **The file is read in two layers.** The phases after you load only the brief (`validate_jira.py <CHAVE> --brief`: metadata, Summary, Acceptance criteria, Prompt information, Gaps and questions) and open the other sections one by one. So: every criterion goes in "Acceptance criteria" and every open point in "Gaps and questions", never only inside the description; the "Summary" stands on its own; and the description is organized, not a transcript - comments and history of the card enter only for the decision or the rule they carry.
 
 Without access to the code, write in the section `No access to the source code: <reason>`.
 

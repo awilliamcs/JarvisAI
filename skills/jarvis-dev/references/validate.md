@@ -16,7 +16,7 @@
 
 ## What you receive
 
-`ID_Task` and `<artefatos>`; `spec.md`; path of `tasks.md` (Gate Check Commands, Test Coverage Matrix); commit range ending at HEAD; test files in scope; the output of `validate_constitution.py --digest verifier` (security rules, Definition of Done, allowed and forbidden dependencies); the language of the artifacts; on re-verification, the iteration number, the gaps of the previous report, the path of the previous report and the **HEAD it verified** (the end of its `**Diff range**`).
+`ID_Task` and `<artefatos>`; `spec.md`; path of `tasks.md` (Gate Check Commands, Test Coverage Matrix); commit range ending at HEAD; test files in scope; the command `validate_constitution.py --digest verifier`, run once at the start (security rules, Definition of Done, allowed and forbidden dependencies); the language of the artifacts; on re-verification, the iteration number, the gaps of the previous report, the path of the previous report and the **HEAD it verified** (the end of its `**Diff range**`).
 
 ## Re-verification: only what changed (iteration 2+ and Verifier after the Validation)
 

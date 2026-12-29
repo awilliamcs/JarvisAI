@@ -34,7 +34,7 @@ Resolve the `jira-history` agent as described in "Loading this skill's files" in
 - the **id of the company** chosen in the first step (e.g. `acme`) - the agent uses it to check that the Atlassian MCP of the session reaches that company's site (`jarvis_company.py site <id>`), in `jira.ps1 -Company <id>` when it does not, and in `jarvis_paths.py --company <id>`;
 - **the user's complete prompt**, without summarizing - every piece of information there (constraints, decisions, examples) needs to go into the file;
 - the project root and whether there is source code accessible in the workspace;
-- **when the Constitution already exists** (the `--plan` did not say GENERATE for `architecture.md` and `business.md`), the output of `validate_constitution.py --digest specify --company <id>` pasted into the payload: glossary, BR rules, components and folder structure take the sweep of the card straight to the right area, without rediscovering the project;
+- **when the Constitution already exists** (the `--plan` did not say GENERATE for `architecture.md` and `business.md`), the command `validate_constitution.py --digest specify --company <id> --root <repositório>` in the payload, for the agent to run once before the scan: glossary, BR rules, components and folder structure take the sweep of the card straight to the right area, without rediscovering the project;
 - with the code graph, the card's area is found without sweeping: `python3 <jarvis-root>/scripts/code_graph.py search <termos do card> --root <repositório> --company <id>` lists the files and symbols whose name matches, and `features <arquivo>` shows the previous features that touched them. The "Code enrichment" section cites only `arquivo:linha` that the agent opened and checked (`search` is by name: it locates, it does not prove);
 - the language of the artifacts (the company's `language`, unless another language is requested in the prompt).
 
@@ -60,9 +60,21 @@ The stage's gate (`validate_constitution.py --jira <CHAVE> --company <id>`) repe
 
 Present to the user, in a few lines: file path, company, origin of the card, whether the code was analyzed and the main **Gaps and questions**. Then continue the [Constitution](constitution.md) stage (three documents and gate) and proceed to the Specify, which:
 
-- loads `<artefatos>/Constitution/jira/<chave>.md` as the primary input (facts already collected are not asked again);
+- loads the **brief** of the card as the primary input - `python3 <jarvis-root>/scripts/validate_jira.py <CHAVE> --brief --company <id> --root <repositório>` - plus the description (`--section "Card description"`); facts already collected are not asked again;
 - turns the **Gaps and questions** into clarification questions / gray areas;
 - uses the card's key as the ID_Task (e.g. `<artefatos>/Plan/NN-1234/`) and cites the key in the spec's Problem Statement.
+
+## The card in two layers
+
+The file keeps everything (it is the record of the collection); the context receives the brief. In the measured features the card was the heaviest item of the Constitution in the orchestrator's context: 16 KB at the median, 13 of 51 above 30 KB, up to 90 KB - most of it description and code enrichment that only one phase uses.
+
+| Layer | Command | Content | Who loads it |
+| ----- | ------- | ------- | ------------ |
+| Brief | `validate_jira.py <CHAVE> --brief` | Metadata in one line, Summary and Acceptance criteria in full, Prompt information and Gaps and questions up to the limit (`--max-chars`, default 8000), the index of the other sections with their size | Specify, compact flow, `business-validator`, the Delivery writers |
+| Section | `validate_jira.py <CHAVE> --section "<nome>"` | One section in full (Portuguese or English name; a `###` of Code enrichment is accepted) | Specify: Card description. Plan: Code enrichment. Anyone, when the brief does not answer |
+| File | `Read` of `Constitution/jira/<chave>.md` | Everything | Only `jira-history`, which writes it, and the gate |
+
+Summary and Acceptance criteria are never cut: a card whose criteria alone exceed the limit has a brief above it. Neither command is a gate; both exit with 0.
 
 ## Rules
 
