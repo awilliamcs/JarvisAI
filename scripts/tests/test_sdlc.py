@@ -449,8 +449,10 @@ class OrchestratorTest(unittest.TestCase):
     def make(self, tool=None, gates=None, cfg=None, name="claude"):
         ctx = sdlc_run.Context("NN-1", "acme", self.tmp.name, self.dir, cfg=cfg or config(), tool=name)
         self.tool, self.gates = tool or FakeTool(), gates or FakeGates()
-        return sdlc_run.Orchestrator(ctx, agent=self.tool, gate=self.gates,
+        return sdlc_run.Orchestrator(ctx, agent=self.tool, gate=self.gates, acceptance=lambda c: self.acceptance,
                                      jira=lambda c, status, comment=None: self.jira.append((status, comment)), out=lambda *_: None)
+
+    acceptance = False   # the company of these tests has no acceptance tests, unless a test turns them on
 
     def planned_and_approved(self, **kw):
         orch = self.make(**kw)
@@ -497,7 +499,8 @@ class OrchestratorTest(unittest.TestCase):
         self.assertEqual(result["status"], sr.DONE)
         self.assertEqual(self.tool.calls[3:], ["approve", "tasks", "execute", "validation", "delivery"])  # push não chama a ferramenta
         self.assertEqual([s["name"] for s in result["stages"]], list(sdlc_run.STAGE_NAMES))
-        self.assertTrue(all(s["status"] == "done" for s in result["stages"]))
+        self.assertEqual([s["name"] for s in result["stages"] if s["status"] != "done"], ["tests"])  # nothing configured
+        self.assertEqual(sr.stage_entry(result, "tests")["status"], "skipped")
         gates = [g[0] for g in self.gates.calls[3:]]
         self.assertEqual(gates, ["validate_spec.py", "validate_plan.py", "validate_tasks.py", "validate_state.py",
                                  "validate_validation.py", "push_feature.py", "validate_resume.py", "open_pr.py"])

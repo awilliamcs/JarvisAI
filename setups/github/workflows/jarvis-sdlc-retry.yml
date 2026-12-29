@@ -83,6 +83,7 @@ jobs:
           SLACK_TOKEN: ${{ secrets.JARVIS_SLACK_TOKEN }}
           SLACK_WEBHOOK: ${{ secrets.JARVIS_SLACK_WEBHOOK }}
           JARVIS_DASHBOARD_TOKEN: ${{ secrets.JARVIS_DASHBOARD_TOKEN }}
+          TEST_SECRETS: ${{ secrets.JARVIS_TEST_SECRETS }}
           AGENT_CREDENTIALS: ${{ secrets.JARVIS_AGENT_CREDENTIALS }}
           AGENT_API_KEY: ${{ secrets.JARVIS_AGENT_API_KEY }}
         run: python jarvis/scripts/sdlc_ci.py

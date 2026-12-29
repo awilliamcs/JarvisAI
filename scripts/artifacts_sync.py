@@ -12,8 +12,9 @@ filled in, the company's artifacts directory is a clone of that repository:
 
 Without `artifacts_repo` both do nothing (`result=NO_REPO`): the artifacts stay only on the machine.
 
-Never published: the statistics (`.stats/`), the lock of a card (`run.lock`) and the local credential locks
-(`.sdlc-locks/`). The repository carries specs, plans and reports of ONE company; use one repository per company.
+Never published: the statistics (`.stats/`), the lock of a card (`run.lock`), the local credential locks
+(`.sdlc-locks/`) and, of the acceptance tests of a card (`acceptance_vN/`), the evidence files, the suite and the logs
+of the projects - only the plan, the results and the report travel. The repository carries specs, plans and reports of ONE company; use one repository per company.
 
 Usage:
   python3 <jarvis-root>/scripts/artifacts_sync.py pull --company <id>
@@ -32,7 +33,8 @@ if HERE not in sys.path:
     sys.path.insert(0, HERE)
 
 EXCLUDES = (":(exclude,glob)**/.stats/**", ":(exclude).stats", ":(exclude,glob)**/run.lock", ":(exclude,glob)**/.sdlc-locks/**",
-            ":(exclude).sdlc-locks")
+            ":(exclude).sdlc-locks", ":(exclude,glob)**/acceptance_v*/evidence/**", ":(exclude,glob)**/acceptance_v*/suite/**",
+            ":(exclude,glob)**/acceptance_v*/logs/**")
 PUSH_TRIES = 3
 TIMEOUT = 180
 
