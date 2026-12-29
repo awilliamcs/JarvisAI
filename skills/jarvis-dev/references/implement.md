@@ -466,9 +466,8 @@ Written in the artifacts' language: the headings and labels below are the Englis
 
 When the work is interrupted, paused or a session ends before the feature is complete:
 
-1. Open `<artefatos>/state.md`.
-2. Locate the `## Handoff` section.
-3. **Replace only the body of that section** with the current snapshot (feature, phase/task, done, in progress `file:line`, next step, blockers, uncommitted files, branch). See [memory.md](memory.md) for the exact format.
-4. Do NOT touch the `## Decisions` section above it - decisions are written only during Plan.
+1. `python3 <jarvis-root>/scripts/state_memory.py handoff path <ID_Task> --company <id>` - the feature's `Plan/[ID_Task]/handoff.md`.
+2. **Write the whole file** with the `## Handoff` heading and the current snapshot (feature, phase/task, done, in progress `file:line`, next step, blockers, uncommitted files, branch). See [memory.md](memory.md) for the exact format.
+3. Do NOT touch `state.md` - its decisions are written only during Plan, through `state_memory.py decision add`.
 
-**Section-scoped write (critical):** Replace the content between the `## Handoff` heading and the next `##` heading (or the end of the file). Never overwrite the whole file - that silently destroys the decision log.
+**One file per feature (critical):** other features of the same project may be paused or running at the same time; each has its own `handoff.md`, so a pause never overwrites another feature's snapshot. Never write a Handoff into `state.md`.

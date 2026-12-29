@@ -288,12 +288,14 @@ def reduced_features(tool, wanted):
     return [name for name in wanted if not caps.get(name)]
 
 
-def run(tool, prompt, cwd=None, cfg=None, role="default", timeout=None, env=None, wanted=(), popen=None, dirs=()):
+def run(tool, prompt, cwd=None, cfg=None, role="default", timeout=None, env=None, wanted=(), popen=None, dirs=(),
+        extra_env=None):
     """Runs the tool once with the prompt and returns the same record for every tool:
 
     {tool, ok, exit, text, usage, limit, timeout, seconds, reduced, denials, command}
     `ok` = the process ended with 0 and the tool did not report an error. The stage's own outcome is not here: it is
     in the stage.json the tool wrote and in the gate the orchestrator runs afterwards.
+    `extra_env`: variables added on top of the environment (jarvis-sdlc: the identity of the task - run, card, stage, attempt).
     """
     tcfg = tool_config(cfg, tool)
     argv = build_command(tool, tcfg, role, dirs)
@@ -301,6 +303,7 @@ def run(tool, prompt, cwd=None, cfg=None, role="default", timeout=None, env=None
         argv = resolve_executable(argv)
     timeout = timeout or tcfg.get("timeout_s") or DEFAULT_TIMEOUT
     run_env = tool_env(tool, env)
+    run_env.update({k: str(v) for k, v in (extra_env or {}).items() if v is not None})
     started = time.time()
     timed_out = False
     try:

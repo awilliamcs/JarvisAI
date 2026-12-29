@@ -57,6 +57,7 @@ import re
 import subprocess
 import sys
 import time
+import uuid
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 if HERE not in sys.path:
@@ -129,6 +130,10 @@ class Context:
         self.pool = None  # agent_pool.Pool: credentials switched on busy / limit; None = the machine's own login
         self.summary = None  # title of the card, for the messages
         self.guardrails = None  # the company's guardrails agent: None | {path, name, exists} (jarvis_company)
+        # One run = one command of this script on the card: its stages share the run id (one execution N, one _vN
+        # of the documents), whatever tool runs each one. `attempt` is the attempt of the stage being run.
+        self.run_id = f"{_slug(key)}-{time.strftime('%Y%m%d%H%M%S')}-{uuid.uuid4().hex[:6]}"
+        self.attempt = 1
         try:
             self.attempts = max(1, int(self.block.get("attempts") or DEFAULT_ATTEMPTS))
         except (TypeError, ValueError):
@@ -219,9 +224,22 @@ def run_gate(argv, ctx):
         return 124, f"{argv[0]}: no answer after {GATE_TIMEOUT}s"
 
 
+def _slug(text):
+    return re.sub(r"[^\w.-]", "-", str(text or "card")).strip("-").lower() or "card"
+
+
+def stage_env(stage, ctx):
+    """Identity of the task given to the session of a stage (jarvis_paths.run_identity reads it): the run, the card,
+    the stage and the attempt. JARVIS_SESSION_ID names the session for a tool that exports none of its own."""
+    attempt = getattr(ctx, "attempt", 1) or 1
+    run_id = getattr(ctx, "run_id", None) or f"{_slug(ctx.key)}-run"
+    return {"JARVIS_RUN_ID": run_id, "JARVIS_TASK": ctx.key, "JARVIS_STAGE": stage, "JARVIS_ATTEMPT": str(attempt),
+            "JARVIS_SESSION_ID": f"{run_id}-{stage}-{attempt}"}
+
+
 def run_agent(prompt, stage, ctx):
     kwargs = dict(cwd=ctx.root, cfg=ctx.cfg, role=stage, wanted=WANTED.get(stage, DEFAULT_WANTED),
-                  dirs=[ctx.artifacts_dir] if ctx.artifacts_dir else [])
+                  dirs=[ctx.artifacts_dir] if ctx.artifacts_dir else [], extra_env=stage_env(stage, ctx))
     if ctx.pool is None:
         return agent_driver.run(ctx.tool, prompt, **kwargs)
     return agent_pool.run_with_pool(ctx.pool, prompt, first=ctx.tool, **kwargs)
@@ -580,6 +598,7 @@ class Orchestrator:
         feedback = None
         while record["result"] is None and record["attempts"] < ctx.attempts:
             record["attempts"] += 1
+            ctx.attempt = record["attempts"]
             if os.path.isfile(ctx.stage_file):
                 os.remove(ctx.stage_file)
             try:
@@ -676,6 +695,7 @@ class Orchestrator:
 
         for attempt in range(1, ctx.attempts + 1):
             entry["attempts"] += 1
+            ctx.attempt = attempt
             if os.path.isfile(ctx.stage_file):
                 os.remove(ctx.stage_file)
             sr.save(ctx.sdlc_dir, result)

@@ -62,6 +62,16 @@ Rules that do not bend:
   request. A project whose authentication needs a person to sign in skips the stage in this flow. Without a tests
   file the stage is `skipped`. Each review round that changes code runs the scenarios again before its push.
 - **Nobody merges.** The flow opens or updates the pull request and comments on it; the merge is a person's.
+- **The session belongs to the card, not to the tool.** Each stage is a fresh session of whichever tool runs it, and
+  the orchestrator gives every one the identity of the task: `JARVIS_RUN_ID` (one command on one card), `JARVIS_TASK`,
+  `JARVIS_STAGE` and `JARVIS_ATTEMPT` (plus `JARVIS_SESSION_ID` for a tool that exports no session of its own). The
+  sessions of one run share one execution number, so the documents of the run are one `_vN` whatever tool wrote them.
+- **Several cards of one project at the same time.** Each card writes in its own folder (`Plan/<KEY>/`, with its own
+  `handoff.md`); what the cards share is written under a lock - the lessons (`lessons.json`) and the decisions of
+  `state.md`, whose AD-NNN number comes from `state_memory.py`. Runners on different machines meet in the artifacts
+  repository, whose clone gets merge drivers that join both sides (lessons by key, decisions by number, renumbering a
+  collision with a note; the `*.jsonl` logs by union), so a rebase does not stop on these files. A worktree of the
+  repository is the same project as its main checkout: same artifacts, same company.
 - **The company's guardrails hold in every stage.** With `companies[].guardrails` set, the rules of that file go into
   the prompt of every stage, and after the green gate of each stage that produces something (constitution, specify,
   plan, tasks, execute, validation, delivery and each fix round) a separate read-only session checks the result against

@@ -12,8 +12,14 @@ filled in, the company's artifacts directory is a clone of that repository:
 
 Without `artifacts_repo` both do nothing (`result=NO_REPO`): the artifacts stay only on the machine.
 
-Never published: the statistics (`.stats/`), the lock of a card (`run.lock`), the local credential locks
-(`.sdlc-locks/`) and, of the acceptance tests of a card (`acceptance_vN/`), the evidence files, the suite and the logs
+Several runners write to the same project files at the same time (each card its own folder, but every card the
+project's lessons.json and the decisions of state.md). The clone gets merge drivers for them in `.git/info/attributes`
+and in its own config, so a rebase joins both sides instead of stopping on a conflict: lessons.json by the lesson key
+(lessons.py merge-driver), state.md by the AD-NNN entries (state_memory.py merge-driver), the append-only logs
+(`*.jsonl`) by union, and lessons.md - rendered from lessons.json - keeps the local side until the next write.
+
+Never published: the statistics (`.stats/`), the lock of a card (`run.lock`), the write locks of shared files
+(`*.lock`) and their temporary files, the local credential locks (`.sdlc-locks/`) and, of the acceptance tests of a card (`acceptance_vN/`), the evidence files, the suite and the logs
 of the projects - only the plan, the results and the report travel. The repository carries specs, plans and reports of ONE company; use one repository per company.
 
 Usage:
@@ -32,9 +38,15 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 if HERE not in sys.path:
     sys.path.insert(0, HERE)
 
-EXCLUDES = (":(exclude,glob)**/.stats/**", ":(exclude).stats", ":(exclude,glob)**/run.lock", ":(exclude,glob)**/.sdlc-locks/**",
-            ":(exclude).sdlc-locks", ":(exclude,glob)**/acceptance_v*/evidence/**", ":(exclude,glob)**/acceptance_v*/suite/**",
-            ":(exclude,glob)**/acceptance_v*/logs/**")
+EXCLUDES = (":(exclude,glob)**/.stats/**", ":(exclude).stats", ":(exclude,glob)**/*.lock", ":(exclude,glob)**/.sdlc-locks/**",
+            ":(exclude).sdlc-locks", ":(exclude,glob)**/*.tmp", ":(exclude,glob)**/acceptance_v*/evidence/**",
+            ":(exclude,glob)**/acceptance_v*/suite/**", ":(exclude,glob)**/acceptance_v*/logs/**")
+MERGE_ATTRIBUTES = (
+    "lessons.json merge=jarvis-lessons",
+    "lessons.md merge=jarvis-keep",
+    "state.md merge=jarvis-state",
+    "*.jsonl merge=union",
+)
 PUSH_TRIES = 3
 TIMEOUT = 180
 
@@ -74,6 +86,41 @@ def is_clone(directory):
         return os.path.normcase(os.path.realpath(top)) == os.path.normcase(os.path.realpath(directory))
 
 
+def _driver(script):
+    """Command line of a merge driver: this Python and the script, forward slashes (git runs it through sh)."""
+    py = sys.executable.replace("\\", "/")
+    path = os.path.join(HERE, script).replace("\\", "/")
+    return f'"{py}" "{path}" merge-driver %O %A %B'
+
+
+def install_merge_drivers(directory):
+    """Merge drivers of the shared files in the clone (its .git/info/attributes and config; nothing is committed).
+    Idempotent; run before every pull and push, so a moved Jarvis or another Python is picked up."""
+    rc, gitdir, _ = git(directory, "rev-parse", "--git-dir")
+    if rc != 0:
+        return
+    gitdir = gitdir if os.path.isabs(gitdir) else os.path.join(directory, gitdir)
+    info = os.path.join(gitdir, "info")
+    os.makedirs(info, exist_ok=True)
+    attributes = os.path.join(info, "attributes")
+    lines = []
+    if os.path.isfile(attributes):
+        with open(attributes, encoding="utf-8") as f:
+            lines = [ln.rstrip("\n") for ln in f]
+    missing = [ln for ln in MERGE_ATTRIBUTES if ln not in lines]
+    if missing:
+        with open(attributes, "a", encoding="utf-8", newline="\n") as f:
+            if lines and lines[-1].strip():
+                f.write("\n")
+            f.write("\n".join(missing) + "\n")
+    git(directory, "config", "merge.jarvis-lessons.name", "Jarvis lessons.json")
+    git(directory, "config", "merge.jarvis-lessons.driver", _driver("lessons.py"))
+    git(directory, "config", "merge.jarvis-state.name", "Jarvis state.md decisions")
+    git(directory, "config", "merge.jarvis-state.driver", _driver("state_memory.py"))
+    git(directory, "config", "merge.jarvis-keep.name", "Jarvis rendered file: keep the local side")
+    git(directory, "config", "merge.jarvis-keep.driver", "true")
+
+
 def _has_upstream_commits(directory):
     return git(directory, "rev-parse", "--verify", "--quiet", "@{upstream}")[0] == 0
 
@@ -90,7 +137,9 @@ def pull(repo, directory):
         rc, _, err = git(None, "clone", repo, directory)
         if rc != 0:
             raise SyncError(f"could not clone the artifacts repository: {err}")
+        install_merge_drivers(directory)
         return "CLONED"
+    install_merge_drivers(directory)
     rc, _, err = git(directory, "fetch", "--quiet")
     if rc != 0:
         raise SyncError(f"could not reach the artifacts repository: {err}")
@@ -110,6 +159,7 @@ def push(repo, directory, message="jarvis-sdlc: artifacts"):
         return "NO_REPO"
     if not is_clone(directory):
         raise SyncError(f"{directory} is not a clone of the artifacts repository: run `pull` first")
+    install_merge_drivers(directory)
     rc, _, err = git(directory, "add", "-A", "--", ".", *EXCLUDES)
     if rc != 0:
         raise SyncError(f"could not stage the artifacts: {err}")

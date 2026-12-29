@@ -25,7 +25,7 @@ The same folder already holds, since the start of the feature, `statistics.md` a
 
 ## When it runs
 
-- **At the end of Validation**, after `python3 <jarvis-root>/scripts/validate_validation.py <ID_Task>` exits with 0 and `push_feature.py` has published the commits ([final-validation.md](final-validation.md) step 8): the advance question **is** the document selection question (step 2 below) - a single question, which ends the turn. The stage is mandatory - if the user postpones it, record in the `## Handoff` of `state.md` that the Entrega is pending; the feature is not complete until it is answered.
+- **At the end of Validation**, after `python3 <jarvis-root>/scripts/validate_validation.py <ID_Task>` exits with 0 and `push_feature.py` has published the commits ([final-validation.md](final-validation.md) step 8): the advance question **is** the document selection question (step 2 below) - a single question, which ends the turn. The stage is mandatory - if the user postpones it, record in the feature's Handoff (`handoff.md`) that the Entrega is pending; the feature is not complete until it is answered.
 - **On demand** with the trigger `delivery` (aliases: `entrega`, `pr`, `summary`, `resumo`, "gera o resumo" (generate the summary), "texto da PR" (PR text), "descrição da PR" (PR description), "decisões" (decisions)) for an already validated feature - for example, after post-PR fixes. The document is **updated** in a new version (new `updated_at`), never duplicated. A request that already names the document ("texto da PR", "decisões da NN-1234") generates only that one, without the selection question; `delivery`/`summary` (or an alias) with no document named asks the question.
 - **Never before an approved Validation.** If `validate_validation.py` fails, the feature is not complete: go back to the [Validation](final-validation.md) (or, with the Verifier in FAIL, to the fix→re-verify loop). A summary of an unvalidated feature describes something that may change.
 
@@ -66,18 +66,18 @@ A free-text answer ("só a PR" - only the PR, "PR e decisões" - PR and decision
 
 **Before the question, record what is still unrecorded.** Every question asked in this conversation that is not in the log yet goes in now, with `decisions_log.py add` (SKILL.md, rule 12): `decisions.md` is written by a subagent, which does not see the conversation - what is not in the log does not reach the document, and a fresh context (below) would lose it too. Then record the answer to this question the same way: `decisions_log.py add <ID_Task> --stage Entrega --kind flow ...` - **before** dispatching the writers, so that it makes the list.
 
-**Fresh context (offer, in the same call).** The Entrega does not need the conversation of the previous stages: everything it uses is on disk (the artifacts, the question log, the `## Handoff`). Run `python3 <jarvis-root>/scripts/stats.py context <ID_Task>` before the question; when it answers `offer: yes` (the main thread's context is above the threshold), add a second question to the same `AskUserQuestion` call - "The conversation is at ~[N]k tokens of context, which every turn of the Entrega pays again. Continue how?":
+**Fresh context (offer, in the same call).** The Entrega does not need the conversation of the previous stages: everything it uses is on disk (the artifacts, the question log, the feature's `handoff.md`). Run `python3 <jarvis-root>/scripts/stats.py context <ID_Task>` before the question; when it answers `offer: yes` (the main thread's context is above the threshold), add a second question to the same `AskUserQuestion` call - "The conversation is at ~[N]k tokens of context, which every turn of the Entrega pays again. Continue how?":
 
 | Option | What happens |
 | ----- | -------------- |
 | **Continue in this session** | Proceeds to step 3 right away |
-| **Fresh context first** | Record the selection and `Next step: Entrega - delivery_prepare.py --docs <seleção>` in the `## Handoff` of `state.md`, tell the user to type `/compact` and then `continue` - or to open a new session with `/jarvis-dev resume <ID_Task>` - and end the turn. On return, the Handoff is the source: go straight to step 3 |
+| **Fresh context first** | Record the selection and `Next step: Entrega - delivery_prepare.py --docs <seleção>` in the feature's Handoff (`handoff.md`), tell the user to type `/compact` and then `continue` - or to open a new session with `/jarvis-dev resume <ID_Task>` - and end the turn. On return, the Handoff is the source: go straight to step 3 |
 
 It is an offer, never a rule: with `offer: no`, without the `context` answer (harness without transcripts) or in automatic mode, do not ask and proceed. The same offer exists at the entry of the Execute ([tasks.md](tasks.md)).
 
 **Automatic mode** (literally requested by the user): do not ask - announce `Entrega: generating all the documents (automatic advance)` and proceed with **All**.
 
-Record the selection in the `## Handoff` of `state.md` (`**Entrega**: <the selected documents, comma-separated> | no document`).
+Record the selection in the feature's Handoff (`handoff.md`; `**Entrega**: <the selected documents, comma-separated> | no document`).
 
 **`None` selected:** skip steps 3 to 5 and go to step 6 with `--docs none`.
 
@@ -175,7 +175,7 @@ The numbers on the statistics line come from `python3 <jarvis-root>/scripts/stat
 
 **Blast radius:** the Entrega only writes the selected documents. Opening the PR (`gh pr create`), commenting on Jira or transitioning the card requires an explicit request from the user for that action; the only push of the flow is the one at the closing of the Validation. If the user asks to open the PR, use `pull-request.md` as the body (title = the file's `# ` line, body = the rest without the frontmatter).
 
-Update the `## Handoff` of `state.md` to record the feature as complete, with the Entrega selection and the paths of the generated documents (replace only that section; see [memory.md](memory.md)).
+Update the feature's Handoff (`handoff.md`, written whole; see [memory.md](memory.md)) to record the feature as complete, with the Entrega selection and the paths of the generated documents.
 
 ---
 

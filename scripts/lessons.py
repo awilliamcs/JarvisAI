@@ -29,7 +29,13 @@ Commands:
   prune      Drops stale candidates that were not corroborated (also runs automatically on add/list).
   status     Prints counts (used by the self-check in validate.md).
   init       Creates the empty store + the rendered file.
+  merge-driver  git merge driver of lessons.json (installed by artifacts_sync.py in the clone of the
+             artifacts repository): joins the lessons of both sides by their key; an id taken on both
+             sides by different lessons gets a new id on the incoming side.
   selftest   Runs stdlib regressions (normalisation).
+
+Parallel features: every write holds lessons.json.lock and replaces the file atomically (file_lock.py),
+so two runs that record lessons at the same time never erase each other.
 
 Exit codes: 0 ok, 2 usage/validation error (e.g. grounding missing).
 """
@@ -45,6 +51,7 @@ import unicodedata
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import jarvis_paths as jp  # noqa: E402
 import artifact_labels as al  # noqa: E402
+import file_lock  # noqa: E402
 
 # Forces UTF-8 output (the Windows console defaults to cp1252 and corrupts accents).
 for _stream in (sys.stdout, sys.stderr):
@@ -110,10 +117,16 @@ def _load(root):
 
 def _save(root, data):
     os.makedirs(root, exist_ok=True)
-    with open(_store_path(root), "w", encoding="utf-8") as f:
-        json.dump(data, f, indent=2, ensure_ascii=False)
-        f.write("\n")
+    file_lock.atomic_write(_store_path(root), json.dumps(data, indent=2, ensure_ascii=False) + "\n")
     _render(root, data)
+
+
+LOCK_TIMEOUT_S = 120  # add --dedup and list --for wait for the JEV while holding the lock
+
+
+def _locked(root):
+    """Lock of lessons.json: one writer at a time across the parallel runs of the project."""
+    return file_lock.locked(_store_path(root), timeout=LOCK_TIMEOUT_S)
 
 
 def _norm(text):
@@ -280,8 +293,7 @@ def _render(root, data, language=None):
     lines += block(tx["candidate"], by_status["candidate"], tx["candidate_note"])
     lines += block(tx["quarantined"], by_status["quarantined"], tx["quarantined_note"])
 
-    with open(_render_path(root), "w", encoding="utf-8") as f:
-        f.write("\n".join(lines).rstrip() + "\n")
+    file_lock.atomic_write(_render_path(root), "\n".join(lines).rstrip() + "\n")
 
 
 # ----------------------------- commands -----------------------------
@@ -417,9 +429,14 @@ def cmd_penalize(root, args):
 
 
 def cmd_list(root, args):
-    data = _load(root)
-    if _auto_prune(data):
-        _save(root, data)
+    try:
+        with _locked(root):
+            data = _load(root)
+            if _auto_prune(data):
+                _save(root, data)
+    except file_lock.LockTimeout:
+        data = _load(root)  # another run is writing: list what is there, the prune runs on the next write
+        _auto_prune(data)
     want = args.status
     q = (args.query or "").lower().strip()
     scope = (args.scope or "").lower().strip()
@@ -484,6 +501,71 @@ def cmd_status(root, args):
     return 0
 
 
+_STATUS_RANK = {"candidate": 0, "confirmed": 1, "quarantined": 2}
+
+
+def _id_number(lid):
+    m = re.match(r"L-(\d+)$", str(lid or ""))
+    return int(m.group(1)) if m else 0
+
+
+def merge_stores(ours, theirs):
+    """lessons.json of both sides joined by the lesson key: features and evidence united, recurrence recounted,
+    the stronger status kept (quarantined > confirmed > candidate); a lesson only on the incoming side whose id is
+    already taken gets the next free id. Returns (data, [(old id, new id)])."""
+    data = dict(ours)
+    lessons = [dict(l) for l in ours.get("lessons", [])]
+    by_key = {l.get("key"): l for l in lessons}
+    taken = {l["id"] for l in lessons}
+    top = max([_id_number(l["id"]) for l in lessons] + [ours.get("next_id", 1) - 1, theirs.get("next_id", 1) - 1, 0])
+    incoming = [l for l in theirs.get("lessons", []) if l.get("key") not in by_key]
+    top = max([top] + [_id_number(l["id"]) for l in incoming])
+    renumbered = []
+    for other in theirs.get("lessons", []):
+        mine = by_key.get(other.get("key"))
+        if mine is None:
+            new = dict(other)
+            if new["id"] in taken:
+                top += 1
+                renumbered.append((new["id"], f"L-{top:03d}"))
+                new["id"] = f"L-{top:03d}"
+            taken.add(new["id"])
+            by_key[new.get("key")] = new
+            lessons.append(new)
+            continue
+        for field in ("features", "evidence", "aliases"):
+            merged = list(mine.get(field, []))
+            merged += [x for x in other.get(field, []) if x not in merged]
+            if merged:
+                mine[field] = merged
+        mine["recurrence"] = len(mine.get("features", []))
+        mine["harmful"] = max(mine.get("harmful", 0), other.get("harmful", 0))
+        mine["last_seen"] = max(mine.get("last_seen", ""), other.get("last_seen", ""))
+        if _STATUS_RANK.get(other.get("status"), 0) > _STATUS_RANK.get(mine.get("status"), 0):
+            mine["status"] = other["status"]
+    threshold = data.get("promote_threshold", DEFAULTS["promote_threshold"])
+    for l in lessons:
+        if l.get("status") == "candidate" and l.get("recurrence", 0) >= threshold:
+            l["status"] = "confirmed"
+    data["lessons"] = sorted(lessons, key=lambda l: _id_number(l["id"]))
+    data["next_id"] = top + 1
+    return data, renumbered
+
+
+def cmd_merge_driver(args):
+    def load(path):
+        try:
+            with open(path, encoding="utf-8") as f:
+                return json.load(f)
+        except (OSError, ValueError):
+            return {"lessons": [], "next_id": 1}
+    data, renumbered = merge_stores(load(args.ours), load(args.theirs))
+    file_lock.atomic_write(args.ours, json.dumps(data, indent=2, ensure_ascii=False) + "\n")
+    for old, new in renumbered:
+        print(f"lessons.json: {old} of the other side renumbered to {new}", file=sys.stderr)
+    return 0
+
+
 def _add_common(sp):
     """--root/--project/--base also AFTER the subcommand (e.g. lessons.py list --root X).
 
@@ -540,12 +622,26 @@ def main(argv=None):
     sp = sub.add_parser("selftest", help="Runs stdlib regressions (normalisation)")
     sp.set_defaults(fn=lambda root, args: _selftest_norm())
 
+    sp = sub.add_parser("merge-driver", help="git merge driver of lessons.json (<ancestor> <ours> <theirs>)")
+    sp.add_argument("ancestor")
+    sp.add_argument("ours")
+    sp.add_argument("theirs")
+
     args = p.parse_args(argv)
     if args.cmd == "selftest":
         return args.fn(None, args)
+    if args.cmd == "merge-driver":
+        return cmd_merge_driver(args)
     root = jp.from_args(args, "lessons").project_dir
     # The rendered lessons.md follows the artifact language (the company's, else the config root's, else English).
     _render_language[0] = jp.resolve_language(getattr(args, "company", None), None)
+    if args.cmd in ("init", "add", "penalize", "prune"):
+        try:
+            with _locked(root):
+                return args.fn(root, args)
+        except file_lock.LockTimeout as e:
+            print(f"ERROR: {e} - try again", file=sys.stderr)
+            return 2
     return args.fn(root, args)
 
 

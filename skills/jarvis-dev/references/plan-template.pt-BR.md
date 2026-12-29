@@ -34,7 +34,7 @@ graph TD
 | -------------------- | --------------------- | ------------------------ | ------------------- |
 | [What we decided]    | [What we chose]       | [What else was evaluated] | [Why - brief]      |
 
-> **Project-level decisions:** If a decision here establishes a convention, pattern or constraint that future features must follow, add it to `<artefatos>/state.md` `## Decisions` as the next `AD-NNN` entry (see [memory.md](memory.md)). Decisions local to the feature stay only in this table.
+> **Project-level decisions:** If a decision here establishes a convention, pattern or constraint that future features must follow, record it with `state_memory.py decision add`, which appends the next `AD-NNN` to `<artefatos>/state.md` (see [memory.md](memory.md)). Decisions local to the feature stay only in this table.
 
 ---
 

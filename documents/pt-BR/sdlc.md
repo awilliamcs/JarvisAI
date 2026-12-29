@@ -63,6 +63,16 @@ Regras que não cedem:
   etapa fica `skipped`.
   Cada rodada de revisão que muda código roda os cenários de novo antes do push.
 - **Ninguém faz merge.** O fluxo abre ou atualiza o pull request e comenta nele; o merge é de uma pessoa.
+- **A sessão é do card, não da ferramenta.** Cada etapa é uma sessão nova da ferramenta que a roda, e o orquestrador
+  entrega a todas a identidade da tarefa: `JARVIS_RUN_ID` (um comando num card), `JARVIS_TASK`, `JARVIS_STAGE` e
+  `JARVIS_ATTEMPT` (e `JARVIS_SESSION_ID` para a ferramenta que não exporta sessão própria). As sessões de uma execução
+  compartilham um número de execução, então os documentos da execução são um único `_vN`, seja qual for a ferramenta.
+- **Vários cards do mesmo projeto ao mesmo tempo.** Cada card escreve na sua pasta (`Plan/<CHAVE>/`, com o seu próprio
+  `handoff.md`); o que os cards compartilham é escrito com trava - as lições (`lessons.json`) e as decisões do
+  `state.md`, cujo número AD-NNN vem do `state_memory.py`. Runners em máquinas diferentes se encontram no repositório de
+  artefatos, cujo clone recebe merge drivers que juntam os dois lados (lições pela chave, decisões pelo número,
+  renumerando uma colisão com uma nota; os logs `*.jsonl` por união), então um rebase não para nesses arquivos. Uma
+  worktree do repositório é o mesmo projeto do checkout principal: mesmos artefatos, mesma empresa.
 - **Os guardrails da empresa valem em todas as etapas.** Com `companies[].guardrails` preenchido, as regras desse
   arquivo entram no prompt de cada etapa, e depois do gate verde de cada etapa que produz algo (constitution, specify,
   plan, tasks, execute, validation, delivery e cada rodada de correção) uma sessão separada, somente leitura, confere o

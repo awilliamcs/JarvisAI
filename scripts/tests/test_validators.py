@@ -1096,6 +1096,49 @@ def companies_with_dirs(tmp):
     }
 
 
+class TestJarvisPathsWorktree(GitEnv):
+    """Worktrees of the same repository share the project, the group and the artifacts."""
+
+    def setUp(self):
+        super().setUp()
+        self._saved_paths = {k: os.environ.pop(k, None) for k in ("JARVIS_PROJECTS_ROOT", "JARVIS_GROUP", "JARVIS_PROJECT")}
+        self.projects = os.path.join(self.tmp.name, "Projetos")
+        os.makedirs(os.path.join(self.projects, "Acme"))
+        self.repo = git_repo(os.path.join(self.projects, "Acme"), "api-pedidos")
+        os.makedirs(os.path.join(self.repo, "src", "deep"))
+        self.wt = os.path.join(self.tmp.name, "worktrees", "nn-1234-orca")
+        git(self.repo, "worktree", "add", "-q", "-b", "feat/nn-1234", self.wt)
+
+    def tearDown(self):
+        for k, v in self._saved_paths.items():
+            if v is None:
+                os.environ.pop(k, None)
+            else:
+                os.environ[k] = v
+        super().tearDown()
+
+    def test_project_is_the_main_repository_from_every_checkout(self):
+        for where in (self.repo, os.path.join(self.repo, "src", "deep"), self.wt):
+            with self.subTest(where=where):
+                self.assertEqual(jarvis_paths.detect_project(where), "api-pedidos")
+                self.assertEqual(os.path.normcase(jarvis_paths.repo_root(where)), os.path.normcase(os.path.realpath(self.repo)))
+
+    def test_worktree_outside_the_projects_root_keeps_the_group(self):
+        os.environ["JARVIS_PROJECTS_ROOT"] = self.projects
+        self.assertEqual(jarvis_paths.detect_group(self.wt), ("Acme", True))
+        base = os.path.join(self.tmp.name, "artefatos")
+        main_paths = jarvis_paths.resolve(root=self.repo, base=base)
+        wt_paths = jarvis_paths.resolve(root=self.wt, base=base)
+        self.assertEqual(wt_paths.project_dir, main_paths.project_dir)
+        self.assertEqual(wt_paths.project_dir, os.path.join(base, "Acme", "api-pedidos"))
+
+    def test_outside_git_uses_the_folder_name(self):
+        plain = os.path.join(self.tmp.name, "solto", "meu-projeto")
+        os.makedirs(plain)
+        self.assertIsNone(jarvis_paths.repo_root(plain))
+        self.assertEqual(jarvis_paths.detect_project(plain), "meu-projeto")
+
+
 class TestJarvisCompany(unittest.TestCase):
     """Empresas do arquivo de configuração: primeiro passo do fluxo (Jira por empresa)."""
 

@@ -521,7 +521,7 @@ def suggest(comps, root="."):
     if len(comps) == 1:
         return comps[0], "the only company configured"
     root_abs = os.path.abspath(root)
-    top = jp._git_toplevel(root_abs) or root_abs
+    top = jp.repo_root(root_abs) or root_abs  # the main checkout, also from a linked worktree
     for c in comps:
         pr = c["artifacts"]["projects_root"]
         if pr and _inside(top, pr):
@@ -840,7 +840,7 @@ def cmd_tests(args):
     root = os.path.abspath(args.root)
     top = jp._git_toplevel(root) or root
     if not errors and (args.project or args.check):
-        ref = args.project or os.path.basename(top)
+        ref = args.project or jp.detect_project(root)  # the repository's name, also from a linked worktree
         try:
             profile = ac.resolve_project(data, ref, company_id=c["id"], projects_root=_projects_root(c, args.config), root=top,
                                          base_dir=os.path.dirname(t["path"]))
