@@ -42,6 +42,7 @@ import jarvis_paths as jp  # noqa: E402
 import validate_jira as vj  # noqa: E402
 import validate_resume as vr  # noqa: E402
 import validate_state as vs  # noqa: E402
+import validate_acceptance as va  # noqa: E402
 from push_feature import git, pick_remote, remote_default_branch  # noqa: E402
 
 for _stream in (sys.stdout, sys.stderr):
@@ -51,9 +52,9 @@ for _stream in (sys.stdout, sys.stderr):
 HERE = os.path.dirname(os.path.abspath(__file__))
 PACKAGE_NAME = "delivery-package.md"
 PLAN_DOCS = ("spec.md", "clarify.md", "context.md", "plan.md", "tasks.md", "validation.md", "final-validation.md")
-DOC_NAMES = {"pr": "pull-request", "decisions": "decisions", "tests": "qa-tests"}
-DOC_AGENTS = {"pr": "pull-request-writer", "decisions": "decisions-writer", "tests": "manual-test-writer"}
-DOC_DIGEST = {"pr": "resume", "tests": "tests"}   # decisions.md needs no Constitution digest
+DOC_NAMES = {"pr": "pull-request", "decisions": "decisions"}
+DOC_AGENTS = {"pr": "pull-request-writer", "decisions": "decisions-writer"}
+DOC_DIGEST = {"pr": "resume"}   # decisions.md needs no Constitution digest
 MAX_SURFACE_LINES = 400                            # per git output; a larger feature gets the head and the count
 
 
@@ -97,6 +98,31 @@ def clip(text):
     if len(lines) <= MAX_SURFACE_LINES:
         return text
     return "\n".join(lines[:MAX_SURFACE_LINES]) + f"\n... (+{len(lines) - MAX_SURFACE_LINES} line(s); run the command for the rest)"
+
+
+def acceptance_section(args, plan_dir):
+    """Lines of the package about the acceptance tests of the feature on the current HEAD (what the PR text reports)."""
+    st = va.state(plan_dir, args.root, *(getattr(args, flag, None) for flag in ("company", "project", "base", "group")))
+    result, results = st["result"], st["results"] or {}
+    out = ["", "## Acceptance tests (state on the current HEAD)", ""]
+    if result == "PASS":
+        tot = results.get("totals") or {}
+        out.append(f"- Result: **passed** on `{str(results.get('commit') or '')[:10]}` · {tot.get('passed', 0)} passed · "
+                   f"{tot.get('failed', 0)} failed · {tot.get('manual', 0)} manual (not automated)"
+                   + (f" · environment `{results['environment']}`" if results.get("environment") else ""))
+        for s in results.get("scenarios") or []:
+            out.append(f"  - {s.get('status')} · {s.get('kind')} · {s.get('scenario')} → expected: {s.get('expected')}"
+                       + (" · with a simulated dependency" if s.get("simulated") else ""))
+    elif result == "WAIVED":
+        out.append(f"- Result: **not run** - waived by decision: {st['reason']}")
+    elif result == "SKIP":
+        out.append(f"- Result: **not run** - {st['reason'] or 'the stage does not apply to this feature'}")
+    else:
+        out.append(f"- Result: **{result}** - the scenarios did not pass on what is published; the text cannot state that they did")
+        out += [f"  - {m}" for m in st["messages"][:10]]
+    out += ["", "In the PR text this goes to **Tests › Acceptance tests**: the scenarios written out in full (the sentence, "
+            "never its `CT-NN`) with the totals, or `Not run - <reason>`. No path, report file or tool of the flow."]
+    return out, result
 
 
 def build_package(args, paths, plan_dir, resume_dir, selected, writes, rng):
@@ -153,11 +179,15 @@ def build_package(args, paths, plan_dir, resume_dir, selected, writes, rng):
         out += ["", "## Areas and tests reached (code graph - it locates; check the code before asserting)", "", "```", clip(impact), "```"]
     else:
         out += ["", "## Areas and tests reached", "", "Code graph unavailable for this range - use the git surface above."]
+    acceptance = "-"
+    if "pr" in selected:
+        lines, acceptance = acceptance_section(args, plan_dir)
+        out += lines
     package = os.path.join(plan_dir, PACKAGE_NAME)
     with open(package, "w", encoding="utf-8", newline="\n") as f:
         f.write("\n".join(out) + "\n")
     return package, {"commits": len(log.splitlines()), "files": len(names.splitlines()), "branch": branch, "base": base,
-                     "language": language, "graph": rc == 0 and bool(impact)}
+                     "language": language, "graph": rc == 0 and bool(impact), "acceptance": acceptance}
 
 
 def main(argv=None):
@@ -207,7 +237,8 @@ def main(argv=None):
     print(f"  entry gate: {'skipped (--no-chain)' if args.no_chain else 'validate_validation.py exit 0'}")
     print(f"  range: {rng} · {info['commits']} commit(s) · {info['files']} file(s) · branch {info['branch']}"
           + (f" · base {info['base']}" if info["base"] else ""))
-    print(f"  language: {info['language']} · code graph: {'impact included' if info['graph'] else 'unavailable'}")
+    print(f"  language: {info['language']} · code graph: {'impact included' if info['graph'] else 'unavailable'}"
+          f" · acceptance tests: {info['acceptance']}")
     for doc in sorted(selected):
         print(f"  {DOC_NAMES[doc]}.md → {DOC_AGENTS[doc]} → {writes[doc]}")
     print("  payload of each agent: the path of the package, its write path and the language - nothing pasted")

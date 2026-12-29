@@ -22,6 +22,7 @@
     ["Automatizados", "Automated"],
     ["O que os testes cobrem", "What the tests cover"],
     ["Como testar manualmente", "How to test manually"],
+    ["Testes de aceitação", "Acceptance tests"],
     ["Riscos", "Risks"]
   ],
   "columns": [

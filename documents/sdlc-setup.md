@@ -232,6 +232,7 @@ Commit the four files it writes under `.github/workflows/` to the default branch
 | `JARVIS_AGENT_API_KEY` | API key of the LLM tool - optional, used only when every token is at its limit |
 | `JARVIS_REPO_TOKEN` | Only when the Jarvis IA repository is private |
 | `JARVIS_DASHBOARD_TOKEN` | Only with the central dashboard (step 8) |
+| `JARVIS_TEST_SECRETS` | Only with acceptance tests: a JSON object `{"<NAME>": "<value>"}` with the secrets the company's tests file names. The tests file itself travels in the artifacts repository (a relative `tests.file` is looked up there on the runner) |
 
 For Claude Code, each subscription token is created with `claude setup-token`, signed in as one of the company's
 development accounts. For Copilot the tokens are fine-grained personal access tokens with the "Copilot Requests"

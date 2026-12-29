@@ -20,7 +20,7 @@ ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 README_GROUPS = (
     ("Get started", "Começar", 3),
     ("The project", "O projeto", 4),
-    ("jarvis-dev", "jarvis-dev", 6),
+    ("jarvis-dev", "jarvis-dev", 7),
     ("jarvis-docs and jarvis-sdlc", "jarvis-docs e jarvis-sdlc", 2),
     ("Configuration and integrations", "Configuração e integrações", 3),
     ("Development", "Desenvolvimento", 2),

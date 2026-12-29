@@ -2,8 +2,8 @@
 
 <p align="center"><a href="../../README.pt-BR.md">← README</a> · <a href="sdlc-setup.md">Guia de configuração</a> · <a href="../sdlc.md">English</a> · <b>Português</b></p>
 
-O `jarvis-sdlc` roda o mesmo fluxo do `jarvis-dev` (Constitution → Specify → Plan → Tasks → Execute → Validation → push →
-Entrega) sem uma pessoa no teclado. As pessoas ficam onde importam: planejam o card numa thread do Slack, um aprovador
+O `jarvis-sdlc` roda o mesmo fluxo do `jarvis-dev` (Constitution → Specify → Plan → Tasks → Execute → Validation → testes de
+aceitação → push → Entrega) sem uma pessoa no teclado. As pessoas ficam onde importam: planejam o card numa thread do Slack, um aprovador
 nomeado dá o OK e uma pessoa revisa o pull request no final.
 
 O `jarvis-dev` e o `jarvis-docs` não mudam. O `jarvis-sdlc` é uma skill separada e um conjunto de scripts; sem
@@ -36,7 +36,7 @@ guarda o estado em arquivos. É isso que o torna independente da ferramenta.
 | Segmento | Etapas | Termina em |
 | --- | --- | --- |
 | `plan` | constitution, specify, plan (opcional) | `NEEDS_INPUT` (pergunta para as pessoas) ou `AWAITING_APPROVAL` |
-| `run` | approve (grava a aprovação nos checkpoints), tasks, execute, validation, push, delivery, pr | `DONE` com o pull request aberto |
+| `run` | approve (grava a aprovação nos checkpoints), tasks, execute, validation, tests, push, delivery, pr | `DONE` com o pull request aberto |
 | `review` | rodadas de revisão por agentes, cada uma com sua correção e push | `DONE`, ou `FAILED` quando sobram achados bloqueantes depois da última rodada |
 
 Regras que não cedem:
@@ -54,6 +54,14 @@ Regras que não cedem:
   revisão que muda comportamento também começa pelo teste falhando.
 - **Toda execução de um card publica mensagem de início e de fim no Slack**, qualquer que seja o desfecho. Sem Slack
   configurado a execução é recusada (exceto `--offline`, para teste local).
+- **Os testes de aceitação rodam antes do push.** Para a empresa com arquivo de testes (`companies[].tests`) e o card
+  cujo `tasks.md` tem cenários de aceitação, a etapa `tests` sobe o projeto e os projetos de que ele depende, roda os
+  cenários numa sessão nova, para o que subiu e publica o resultado com o relatório no card. Cenário que falha ganha
+  uma correção e uma nova rodada, no máximo 3; depois disso o card para com uma pergunta (`acceptance-rounds`), e só a
+  resposta de uma pessoa deixa seguir sem os testes - registrada com o nome da pessoa e citada no pull request.
+  Projeto cuja autenticação exige uma pessoa para fazer login pula a etapa neste fluxo. Sem arquivo de testes a
+  etapa fica `skipped`.
+  Cada rodada de revisão que muda código roda os cenários de novo antes do push.
 - **Ninguém faz merge.** O fluxo abre ou atualiza o pull request e comenta nele; o merge é de uma pessoa.
 - **Os guardrails da empresa valem em todas as etapas.** Com `companies[].guardrails` preenchido, as regras desse
   arquivo entram no prompt de cada etapa, e depois do gate verde de cada etapa que produz algo (constitution, specify,
@@ -201,7 +209,9 @@ real). Ainda não feito na data da versão 2.0:
 - um card de ponta a ponta com LLM real;
 - os workflows num runner real, e a suíte em Linux (o job de CI existe; a primeira execução está pendente);
 - Slack, GitHub e Jira contra os serviços reais;
-- os adaptadores do Codex e do Copilot contra as ferramentas reais, incluindo como cada uma informa o limite atingido.
+- os adaptadores do Codex e do Copilot contra as ferramentas reais, incluindo como cada uma informa o limite atingido;
+- a etapa de testes de aceitação (2.9) com um LLM real e num runner real - lá, os repositórios do `depends_on`
+  precisam estar ao lado do código ou subir a partir de imagens.
 
 Limites conhecidos: o `jarvis-test` (testes automatizados do card entre a revisão dos agentes e a da pessoa) é só um
 workflow de reserva; a ponte do Slack usa a Events API (sem Socket Mode); uma resposta só é aceita enquanto o card

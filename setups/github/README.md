@@ -75,6 +75,7 @@ In `JARVIS_CONFIG_JSON`, the company needs at least: `jira.base_url`, `jira.emai
 | `JARVIS_JIRA_TOKEN` | Yes | API token of the company's Jira service account |
 | `JARVIS_PR_TOKEN` | Recommended | Token (GitHub App or fine-grained) with `contents` and `pull requests` write on the code repository and write on the artifacts repository |
 | `JARVIS_DASHBOARD_TOKEN` | No | Token of the central dashboard, when `dashboard.url` is in the configuration (setups/dashboard/README.md) |
+| `JARVIS_TEST_SECRETS` | Only with acceptance tests | A JSON object `{"<NAME>": "<value>"}` with the secrets the company's tests file names (`user_env`, `password_env`, `key_env`); each one reaches the scripts as `JARVIS_TEST_<ID>_<NAME>` |
 | `JARVIS_REPO_TOKEN` | When Jarvis IA is private | Token that reads the Jarvis IA repository |
 
 Without `JARVIS_PR_TOKEN` the job's own token opens the pull request, and GitHub does not start other workflows for it: the checks of the pull request would not run. The job's token also cannot reach another repository, so the artifacts repository needs this secret.

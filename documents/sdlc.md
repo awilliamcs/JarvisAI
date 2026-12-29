@@ -2,8 +2,8 @@
 
 <p align="center"><a href="../README.md">← README</a> · <a href="sdlc-setup.md">Setup guide</a> · <b>English</b> · <a href="pt-BR/sdlc.md">Português</a></p>
 
-`jarvis-sdlc` runs the same flow as `jarvis-dev` (Constitution → Specify → Plan → Tasks → Execute → Validation → push →
-Delivery) without a person at the keyboard. People stay where they matter: they plan the card in a Slack thread, a
+`jarvis-sdlc` runs the same flow as `jarvis-dev` (Constitution → Specify → Plan → Tasks → Execute → Validation → acceptance
+tests → push → Delivery) without a person at the keyboard. People stay where they matter: they plan the card in a Slack thread, a
 named approver gives the OK, and a person reviews the pull request at the end.
 
 `jarvis-dev` and `jarvis-docs` do not change. `jarvis-sdlc` is a separate skill and a set of scripts; with nothing
@@ -36,7 +36,7 @@ keeps the state in files. That is what makes it independent of the tool.
 | Segment | Stages | Ends in |
 | --- | --- | --- |
 | `plan` | constitution, specify, plan (optional) | `NEEDS_INPUT` (a question for people) or `AWAITING_APPROVAL` |
-| `run` | approve (writes the approval in the checkpoints), tasks, execute, validation, push, delivery, pr | `DONE` with the pull request open |
+| `run` | approve (writes the approval in the checkpoints), tasks, execute, validation, tests, push, delivery, pr | `DONE` with the pull request open |
 | `review` | rounds of agent review, each with its fix and push | `DONE`, or `FAILED` when blocking findings remain after the last round |
 
 Rules that do not bend:
@@ -54,6 +54,13 @@ Rules that do not bend:
   changes behavior starts with its failing test too.
 - **Every execution of a card posts a start and an end message in Slack**, whatever the outcome. Without Slack
   configured the execution is refused (except `--offline`, for a local test).
+- **The acceptance tests run before the push.** For a company with a tests file (`companies[].tests`) and a card whose
+  `tasks.md` has acceptance scenarios, the stage `tests` starts the project and the projects it depends on, runs the
+  scenarios in a fresh session, stops what it started and publishes the result with the report to the card. A scenario
+  that fails gets a fix and a new round, at most 3; after that the card stops with a question (`acceptance-rounds`),
+  and only a person's answer lets it go on without the tests - recorded with the person's name and cited in the pull
+  request. A project whose authentication needs a person to sign in skips the stage in this flow. Without a tests
+  file the stage is `skipped`. Each review round that changes code runs the scenarios again before its push.
 - **Nobody merges.** The flow opens or updates the pull request and comments on it; the merge is a person's.
 - **The company's guardrails hold in every stage.** With `companies[].guardrails` set, the rules of that file go into
   the prompt of every stage, and after the green gate of each stage that produces something (constitution, specify,
@@ -201,7 +208,9 @@ server). Not yet done at the time of version 2.0:
 - a card from end to end with a real LLM;
 - the workflows on a real runner, and the suite on Linux (the CI job exists; its first run is pending);
 - Slack, GitHub and Jira against the real services;
-- the Codex and Copilot drivers against the real tools, including how each reports a reached limit.
+- the Codex and Copilot drivers against the real tools, including how each reports a reached limit;
+- the acceptance tests stage (2.9) with a real LLM and on a real runner - there, the repositories of `depends_on` must
+  sit next to the code or start from images.
 
 Known limits: `jarvis-test` (automated tests of the card between the agent review and the person's review) is only a
 placeholder workflow; the Slack bridge uses the Events API (no Socket Mode); an answer is accepted only while the card

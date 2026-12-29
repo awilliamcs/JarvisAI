@@ -113,6 +113,7 @@ sys.path.insert(0, os.path.join(ROOT, "scripts"))  # scripts shared by the skill
 
 import jarvis_company as jc  # noqa: E402  (companies: the same reading the skill uses at run time)
 import config_template  # noqa: E402  (template of the file's properties)
+import acceptance_config as ac  # noqa: E402  (tests file of a company)
 
 CONFIG_FILENAME = "jarvis.config.json"
 EXAMPLE_CONFIG = config_template.EXAMPLE_PATH
@@ -130,7 +131,7 @@ MARKERS = {
 SH_QUOTE = "'" + chr(92) + "''"  # closes the quote, escapes one quote and reopens: the '\'' of sh
 _VAR_LINE_RE = re.compile(r"^\s*(?:export\s+|\$env:)([A-Za-z_][A-Za-z0-9_]*)\s*=")
 
-TOOLS = ("install", "artifacts", "jira", "jev", "rtk")
+TOOLS = ("install", "artifacts", "jira", "jev", "rtk", "tests")
 DEFAULT_LANGUAGE = "en"
 JEV_KEYS_URL = "https://console.typesafe.ai/keys"
 LANGUAGE_RE = re.compile(r"^[A-Za-z]{2,3}(-[A-Za-z0-9]{2,8})*$")  # pt-BR, en, es, en-US
@@ -923,6 +924,47 @@ def setup_install(cfg, args):
 # show / remove / enable-disable
 # --------------------------------------------------------------------------- #
 
+def tests_targets(cfg, args):
+    """Target companies of a `tests` operation: it is always per company, so --company is required."""
+    if not args.company:
+        print("setup: `tests` is per company - pass --company <id>.", file=sys.stderr)
+        return None
+    return company_targets(cfg, args)
+
+
+def setup_tests(cfg, args):
+    """--enable tests --company <id>: creates the company's tests file from the model (never over an existing one) and
+    points the company to it. The path comes from --tests-file, else from the one already in the file, else
+    <folder of the usage file>/tests/<id>.tests.json."""
+    targets = tests_targets(cfg, args)
+    if not targets:
+        return False
+    company = targets[0]
+    block = company.get("tests") if isinstance(company.get("tests"), dict) else {}
+    if isinstance(company.get("tests"), str):
+        block = {"file": company["tests"]}
+    base = os.path.dirname(CONFIG_PATH)
+    value = args.tests_file or block.get("file") or os.path.join("tests", f"{company['id']}.tests.json")
+    current = ac.normalize_tests({"file": value}, base)
+    if ac.write_template(current["path"]):
+        step(f"Tests: file created from the model at {current['path']} (full example: setups/tests.example.json)")
+    else:
+        step(f"Tests: file kept as it is at {current['path']}")
+    block["enabled"], block["file"] = True, value
+    company["tests"] = block
+    try:
+        errors, warnings = ac.validate(ac.load(current["path"]))
+    except ac.TestsConfigError as e:
+        errors, warnings = [str(e)], []
+    for w in warnings:
+        step(f"Tests: warning - {w}")
+    for e in errors:
+        step(f"Tests: ERROR - {e}")
+    step(f"Tests: enabled for '{company['id']}'. Fill in `projects` in the file and check it with "
+         f"`python scripts/jarvis_company.py tests {company['id']} --check --root <repository>`.")
+    return not errors
+
+
 def show(cfg):
     print(f"File: {CONFIG_PATH}" + ("" if os.path.isfile(CONFIG_PATH) else " (does not exist yet)"))
     inst = cfg.get("install") or {}
@@ -966,6 +1008,9 @@ def show(cfg):
     print("  guardrails agent of the company's rules, every stage of jarvis-dev and jarvis-sdlc (guardrails - edit the file)")
     for c in comps:
         print(f"    - {c['id']:<12} {jc.guardrails_label(c['guardrails'])}")
+    print("  tests     acceptance tests per company (tests.file - the company's tests file; --enable tests --company <id>)")
+    for c in comps:
+        print(f"    - {c['id']:<12} {ac.tests_label(c['tests'])}")
     rb = cfg.get("rtk") if isinstance(cfg.get("rtk"), dict) else {}
     print(f"  rtk       enabled={'(not configured: off)' if rb.get('enabled') is None else rb['enabled']} "
           f"exclude={rb.get('exclude') or []} "
@@ -997,6 +1042,14 @@ def remove(cfg, tool, args):
             owner.pop("jev", None)
         persist_env("jev", values)
         step("JEV: keys and blocks removed from: " + ", ".join(label for _o, label, _e in targets))
+    elif tool == "tests":
+        targets = tests_targets(cfg, args)
+        if targets is None:
+            return 2
+        for c in targets:
+            c.pop("tests", None)
+        step("Tests: block removed from: " + (", ".join(c["id"] for c in targets) or "no company")
+             + " (the tests file itself was not deleted).")
     elif tool == "rtk":
         cfg.pop("rtk", None)
         step("RTK: block removed from the configuration (the RTK installed on the machine was not touched).")
@@ -1050,7 +1103,13 @@ def main(argv=None):
     p.add_argument("--jev-api-key", default=None, help="TypeSafe API key (prefer to omit it and type it at the secure prompt)")
     p.add_argument("--jev-model", default=None, help="JEV model (default jev-latest; e.g. jev-1.13.0 to pin the version)")
     p.add_argument("--jev-shadow", choices=["on", "off"], default=None, help="shadow mode: JEV answers and records, but the skill decides as it does today")
+    # acceptance tests (per company)
+    p.add_argument("--tests-file", default=None, help="path of the tests file of the company of --company (with --enable tests); default tests/<id>.tests.json next to the usage file")
     args = p.parse_args(argv)
+    if (args.tests_file or "tests" in (args.enable, args.disable, args.remove)) and not args.company:
+        p.error("the acceptance tests are per company: --enable/--disable/--remove tests and --tests-file require --company <id>")
+    if args.tests_file and args.enable != "tests":
+        p.error("--tests-file goes with --enable tests")
     if (args.jira_base_url or args.jira_email or args.jira_token or args.company_name or args.company_group is not None
             or args.company_artifacts_dir or args.company_projects_root) and not args.company:
         p.error("--jira-*/--company-* require --company <id>")
@@ -1107,10 +1166,29 @@ def main(argv=None):
             step("JEV disabled for: " + ", ".join(label for _o, label, _e in targets)
                  + " (the key was kept; re-enable with --enable jev" + (f" --company {args.company}" if args.company else (" --jev-global" if args.jev_global else "")) + ").")
             return 0
+        if args.disable == "tests":
+            targets = tests_targets(cfg, args)
+            if targets is None:
+                return 2
+            for c in targets:
+                block = c.get("tests")
+                c["tests"] = dict(block if isinstance(block, dict) else {"file": block if isinstance(block, str) else None}, enabled=False)
+            save_config(cfg)
+            step("Tests disabled for: " + ", ".join(c["id"] for c in targets)
+                 + f" (the path was kept; re-enable with --enable tests --company {args.company}).")
+            return 0
         cfg.setdefault(args.disable, {})["enabled"] = False
         save_config(cfg)
         step(f"{args.disable}: disabled.")
         return 0
+    if args.enable == "tests":
+        # tests-only operation: does not go through installation, artifacts, Jira, JEV and RTK again
+        if tests_targets(cfg, args) is None:
+            return 2
+        ok = setup_tests(cfg, args)
+        save_config(cfg)
+        step(f"Configuration saved to {CONFIG_PATH}")
+        return 0 if ok else 1
     if args.enable and args.enable not in ("jira", "jev"):
         cfg.setdefault(args.enable, {})["enabled"] = True
 

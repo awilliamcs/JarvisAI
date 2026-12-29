@@ -284,7 +284,7 @@ flowchart LR
 
 ### Local execution
 
-> How to bring the system up on the developer's machine to test by hand. This is where the `manual-test-writer` takes the "how to bring it up" of each feature from, without rereading the code. Test values only - never real secrets.
+> How to bring the system up on the developer's machine to test by hand. It is the reference for filling in the company's acceptance tests file (start command, port and dependencies of each project). Test values only - never real secrets.
 
 | Item | How | Source |
 | ---- | --- | ------ |

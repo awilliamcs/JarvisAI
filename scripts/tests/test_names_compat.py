@@ -199,11 +199,9 @@ class TestResumeNames(unittest.TestCase):
             self.assertIn("selected documents: decisoes.md", out)
             rc, out = run("--only", "decisoes")  # alias de --only
             self.assertEqual(rc, 0, out)
-            rc, out = run("--only", "testes")
-            self.assertEqual(rc, 1)
-            self.assertIn("qa-tests.md: missing", out)
-            with self.assertRaises(SystemExit), mock.patch("sys.stderr"):
-                run("--only", "spec")
+            for gone in ("testes", "spec"):  # o documento de Testes QA não existe mais
+                with self.assertRaises(SystemExit), mock.patch("sys.stderr"):
+                    run("--only", gone)
 
 
 if __name__ == "__main__":

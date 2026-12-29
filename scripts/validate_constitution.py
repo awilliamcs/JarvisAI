@@ -421,7 +421,8 @@ DIGEST_SECTIONS = {
         "guidelines.md": ["Padrões de API", "Versionamento", "Definition of Done"],
         "architecture.md": ["Tech stack"],
     },
-    # Manual test script (manual-test-writer): how to start the system, authenticate and build the test data.
+    # Acceptance tests (acceptance-tester, and whoever fills in the company's tests file): how the system starts,
+    # authenticates and which integrations and data it depends on.
     "tests": {
         "architecture.md": ["Ambientes e CI/CD", "Integrações externas e contratos", "Arquitetura de dados"],
         "guidelines.md": ["Regras de segurança"],

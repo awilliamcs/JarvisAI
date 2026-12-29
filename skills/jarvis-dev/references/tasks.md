@@ -4,7 +4,7 @@
 
 **Mandatory phase, in every scope.** Tasks is never skipped and always writes `<artefatos>/Plan/[ID_Task]/tasks.md` - even in a Small feature, with one or two tasks. The scope changes the size of the file, not its existence. Execute only starts with the `tasks.md` approved by the user and `validate_tasks.py <feature> --checkpoint` = 0. A request to "go straight to the code" is answered by explaining that the phase is mandatory and offering the leanest possible `tasks.md`.
 
-**Structure names:** the section, field and status names cited here are the English structure of [tasks-template.md](tasks-template.md). When the artifacts' language is Portuguese, use the Portuguese names of [tasks-template.pt-BR.md](tasks-template.pt-BR.md) (`Protocolo de Execução`, `Aprovado por`, `Data`, `Modo de avanço`, `Idioma`, `Empresa`, `Perfil: completo | compacto`, `Ciclo: tdd`, `Execução: inline | lotes`, `Agente`, `Desvio da spec`, `(modificar)`); the names that are English in both (`Test Coverage Matrix`, `Gate Check Commands`, `Execution Plan`, `Task Breakdown`, `What`, `Where`, `Depends on`, `Tests`, `Gate`, `Hash`, `Status: Draft | Approved | In Progress | Done`) do not change. `validate_tasks.py` accepts both.
+**Structure names:** the section, field and status names cited here are the English structure of [tasks-template.md](tasks-template.md). When the artifacts' language is Portuguese, use the Portuguese names of [tasks-template.pt-BR.md](tasks-template.pt-BR.md) (`Protocolo de Execução`, `Aprovado por`, `Data`, `Modo de avanço`, `Idioma`, `Empresa`, `Perfil: completo | compacto`, `Ciclo: tdd`, `Execução: inline | lotes`, `Agente`, `Desvio da spec`, `(modificar)`); the names that are English in both (`Test Coverage Matrix`, `Gate Check Commands`, `Acceptance Scenarios` and its columns, `Not covered`, `Execution Plan`, `Task Breakdown`, `What`, `Where`, `Depends on`, `Tests`, `Gate`, `Hash`, `Status: Draft | Approved | In Progress | Done`) do not change. `validate_tasks.py` accepts both.
 
 ## Why granular tasks?
 
@@ -195,11 +195,41 @@ Group the tasks into ordered phases. Each phase depends on the previous ones; th
 
 This keeps the phase boundaries meaningful while allowing the packing to hit the target number of workers.
 
+### 4.5. Map the acceptance scenarios
+
+The acceptance tests stage runs the feature after the Validation - the project up, with the ones it depends on - and proves each scenario with evidence. The scenarios are mapped **here**, while the tasks are being cut, so that what is tested is what was asked for and not what happened to be built.
+
+**Does the stage apply?** `python3 <jarvis-root>/scripts/jarvis_company.py tests <id> --project <repo> --root <repository>`: exit `0` = it runs for this repository (the profile printed says which kinds of scenario the project accepts - `kinds` - and which data and recipes exist); `1` = it does not (no tests file, turned off, or the repository has no entry) - write the section anyway when the feature has behavior observable from outside, it costs a few lines and the scenarios are ready the day the stage is turned on; `3` / `4` = the tests file is missing or invalid: say so in the summary of the stage and go on.
+
+**Render this section literally in `tasks.md`**, after the Gate Check Commands:
+
+## Acceptance Scenarios
+
+| ID | Scenario | Requirement | Task | Kind | Expected result |
+| -- | -------- | ----------- | ---- | ---- | --------------- |
+| CT-01 | Paying an approved order registers the invoice | PAY-01 | T4, T5 | api | `201` and the invoice shows up in `GET /orders/{id}` |
+| CT-02 | An order already paid is refused | PAY-02 | T4 | api | `409` with the code `ORDER_ALREADY_PAID`; no second invoice |
+| CT-03 | The order screen shows the invoice after the payment | PAY-03 | T6 | ui | The "Invoice" block appears with the number and the date |
+| CT-04 | The printed receipt carries the invoice number | PAY-04 | T6 | manual - needs the fiscal printer of the store | The number on paper matches the screen |
+
+**Not covered**: PAY-05 - audit log line; nothing to observe from outside (covered by the unit tests of T5)
+
+How to write them:
+
+1. **From the spec, not from the code.** One scenario per acceptance criterion that can be observed from outside (an API response, a screen, a file, a message), plus the listed edge cases and error paths that a caller can provoke. The unit and integration tests of the tasks stay where they are: a scenario is what a person testing the delivery would do.
+2. **`Requirement` and `Task` are the map.** Every scenario names the requirement of the spec it proves and the task(s) that deliver it; a requirement without a scenario goes to `**Not covered**: <ID> - <reason>`, never silently.
+3. **`Kind`** is `api` (a call and its response), `ui` (a screen in the browser) or `manual - <reason>` (it cannot be automated: a physical device, a third party without a test environment). A kind the project does not accept (`kinds` of its profile) is written as `manual - the project runs no <kind> scenarios`.
+4. **`Expected result` is checkable**: a status, a field, a text on the screen, a record that exists afterwards. "Works correctly" passes or fails nothing.
+5. **Data**: when a scenario needs a record in a given state, prefer what the profile already offers (`data`, `recipes`) and name it in the scenario; a scenario that writes creates its own data.
+6. **Nothing observable from outside** (internal refactoring, a library with no caller in this repository): replace the table with `N/A - <reason>`.
+
+`validate_tasks.py` checks the section whenever it is present (IDs, kinds, expected results, tasks and requirements that exist) and, when the stage applies to the repository, fails a Draft `tasks.md` without it.
+
 ### 5. Validate before presenting (MANDATORY)
 
 Before showing the tasks to the user, run ALL three pre-approval checks. They are NOT optional - they are gates. If any check fails, restructure the tasks and run again until all of them pass.
 
-**Deterministic backing (run it, do not trust your eyes).** `python3 <jarvis-root>/scripts/validate_tasks.py <tasks-path-or-feature> --company <id>` enforces the structural half of these checks so that they do not drift (with the company's JEV enabled it also asks, by itself, whether each task is a single deliverable and whether its code layer calls for tests - `--no-jev` turns that off): it flags a `Where` that cites several files (granularity smell, Check 1), a diagram edge without a matching `Depends on` within a phase and vice versa (Check 2), a task without the `Tests` or `Gate` field, a `Tests: none` to confirm against the matrix (Check 3), and any dependency pointing to a later phase. A non-zero exit code means restructuring before presenting. The script checks the structure; you still build the two tables below (the layer-test co-location judgment is yours). With JEV enabled for the company, add `--jev`: for each task it warns when the deliverable looks multiple (granularity) and when `Tests: none` falls on a layer that normally requires tests (domain, route, repository) - warnings that support Checks 1 and 3 (`--strict-jev` turns them into errors; unavailable = one `INFO` line). If no code execution tool is available, do the checks by reading the `tasks.md`.
+**Deterministic backing (run it, do not trust your eyes).** `python3 <jarvis-root>/scripts/validate_tasks.py <tasks-path-or-feature> --company <id>` enforces the structural half of these checks so that they do not drift (with the company's JEV enabled it also asks, by itself, whether each task is a single deliverable and whether its code layer calls for tests - `--no-jev` turns that off): it flags a `Where` that cites several files (granularity smell, Check 1), a diagram edge without a matching `Depends on` within a phase and vice versa (Check 2), a task without the `Tests` or `Gate` field, a `Tests: none` to confirm against the matrix (Check 3), any dependency pointing to a later phase, and the `Acceptance Scenarios` (step 4.5: a scenario without an ID, a kind, an expected result, or citing a task or a requirement that does not exist; the section missing while the acceptance tests stage applies to the repository). A non-zero exit code means restructuring before presenting. The script checks the structure; you still build the two tables below (the layer-test co-location judgment is yours). With JEV enabled for the company, add `--jev`: for each task it warns when the deliverable looks multiple (granularity) and when `Tests: none` falls on a layer that normally requires tests (domain, route, repository) - warnings that support Checks 1 and 3 (`--strict-jev` turns them into errors; unavailable = one `INFO` line). If no code execution tool is available, do the checks by reading the `tasks.md`.
 
 **Check 1: Task granularity** - check that each task is atomic (see the Task granularity check section).
 

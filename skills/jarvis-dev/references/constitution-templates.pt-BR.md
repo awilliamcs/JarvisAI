@@ -282,7 +282,7 @@ flowchart LR
 
 ### Execução local
 
-> Como subir o sistema na máquina do desenvolvedor para testar à mão. É daqui que o `manual-test-writer` tira o "como subir" de cada feature, sem reler o código. Só valores de teste - nunca segredos reais.
+> Como subir o sistema na máquina do desenvolvedor para testar à mão. É a referência para preencher o arquivo de testes de aceitação da empresa (comando de subida, porta e dependências de cada projeto). Só valores de teste - nunca segredos reais.
 
 | Item | Como | Origem |
 | ---- | ---- | ------ |

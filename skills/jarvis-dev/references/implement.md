@@ -370,6 +370,7 @@ With `python3 <jarvis-root>/scripts/validate_state.py <feature>` exiting with 0,
 - run again, with fresh reviewers, until the round comes out clean (at most 5 rounds);
 - if there was a fix, run the Verifier again;
 - close with `python3 <jarvis-root>/scripts/validate_validation.py <feature>` = 0;
+- run the acceptance tests when the company has a tests file for the repository ([acceptance.md](acceptance.md));
 - publish the commits: `python3 <jarvis-root>/scripts/push_feature.py <feature>` (without asking; protected branch or rejected push = stop and ask).
 
 ### 11. Entrega (after Validation is approved - MANDATORY, always runs)

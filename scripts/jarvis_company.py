@@ -38,6 +38,10 @@ companies in the "companies" block:
       "guardrails": "agents/acme-guardrails.md"   # optional: the company's guardrails agent (same path rules; null = none).
                                                   # Its rules apply to EVERY stage of jarvis-dev (full and compact) and of
                                                   # jarvis-sdlc, and a read-only check runs after each stage's exit gate
+      "tests": {                          # optional: acceptance tests of the company (run after the Validation)
+        "enabled": true,                  # false turns the stage off without losing the path
+        "file": "tests/acme.tests.json"   # the company's tests file (same path rules): environments, projects,
+      }                                   # accounts, data and recipes, in lists (scripts/acceptance_config.py)
     }
   ],
   "jev": { "enabled": false, "api_key": "", "store_key": true, "model": "jev-latest" }
@@ -62,6 +66,7 @@ Usage (the skill runs `list` before anything else and asks the user):
   python3 <jarvis-root>/scripts/jarvis_company.py site <id>                          # host of the company's Atlassian site (MCP check)
   python3 <jarvis-root>/scripts/jarvis_company.py env <id> [--shell sh|ps]           # exports JIRA_*, JARVIS_LANGUAGE and TYPESAFE_API_KEY (curl)
   python3 <jarvis-root>/scripts/jarvis_company.py custom-agent <id> --stage <stage>  # the company's custom agent of the stage
+  python3 <jarvis-root>/scripts/jarvis_company.py tests <id> [--project <repo>] [--check]  # acceptance tests: projects / one profile
 
 The Jira token and the JEV key are never printed by `list` nor by `resolve`
 (only the origin: file, environment variable or missing). `env` prints both -
@@ -70,6 +75,8 @@ use it only with `eval "$(...)"` / `Invoke-Expression`, never show the output.
 Exit codes: 0 ok; 2 no company configured, company not found,
 invalid file or invalid argument. `custom-agent`: 1 = no agent configured for the stage,
 3 = the configured file does not exist (the path is still printed, for the statistics).
+`tests`: 1 = nothing to run (no tests file, turned off, or the repository has no entry in `projects`), 3 = the
+configured file does not exist, 4 = the file is invalid or, with --check, something it needs is missing on this machine.
 """
 
 import argparse
@@ -86,6 +93,7 @@ for _stream in (sys.stdout, sys.stderr):
 SCRIPT_DIR = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, SCRIPT_DIR)
 
+import acceptance_config as ac  # noqa: E402
 import jarvis_paths as jp  # noqa: E402
 
 ENV_CONFIG = "JARVIS_CONFIG"
@@ -406,6 +414,7 @@ def _normalize(entry, default_language=DEFAULT_LANGUAGE, base_dir=None):
         "jev": normalize_jev(entry.get("jev"), jev_key_env_name(cid)),
         "custom_agents": normalize_custom_agents(entry.get("custom_agents"), base_dir),
         "guardrails": normalize_guardrails(entry.get("guardrails"), base_dir),
+        "tests": ac.normalize_tests(entry.get("tests"), base_dir),
         "_token": token,
     }
 
@@ -621,6 +630,7 @@ def cmd_resolve(args):
              ("token", _token_label(c)), ("jev", jev_label(c["jev"]) + " - assisted decisions (jev_decide.py); never a gate"),
              ("custom agents", custom_agents_label(c["custom_agents"])),
              ("guardrails", guardrails_label(c["guardrails"]) + " - rules of every stage; read-only check after each exit gate"),
+             ("tests", ac.tests_label(c["tests"]) + " - acceptance tests after the Validation (`tests <id>` lists the projects)"),
              ("scripts", f"--company {c['id']}"),
              ("jira.ps1", f"-Company {c['id']}")]
     width = max(len(k) for k, _ in lines)
@@ -729,6 +739,106 @@ def cmd_guardrails(args):
     return 0
 
 
+def _projects_root(c, config=None):
+    """Root of the company's repositories: its own, else the global one of the file ('' if none)."""
+    return c["artifacts"]["projects_root"] or os.environ.get(jp.ENV_PROJECTS_ROOT, "").strip() or default_projects_root(config)
+
+
+def cmd_tests(args):
+    """Acceptance tests of the company. Without --project: the projects of the tests file. With it: the profile of one
+    repository, resolved. 0 = ok; 1 = nothing to run; 3 = the file is missing; 4 = invalid (or --check found a gap)."""
+    c = resolve(args.ref, args.config)
+    t = c["tests"]
+    if not t or not t["enabled"]:
+        reason = "no tests file configured (`tests.file`)" if not t else "turned off (`tests.enabled: false`)"
+        if args.json:
+            print(json.dumps({"company": c["id"], "tests": t, "skip": reason}, ensure_ascii=False, indent=2))
+        else:
+            print(f"no acceptance tests for the company {c['id']}: {reason}")
+        return 1
+    if not t["exists"]:
+        print(f"jarvis_company: tests file not found: {t['path']} - warn in the stage summary and proceed without the "
+              f"acceptance tests (create it with `python setups/setup.py --enable tests --company {c['id']}`).", file=sys.stderr)
+        return 3
+    try:
+        data = ac.load(t["path"])
+    except ac.TestsConfigError as e:
+        print(f"jarvis_company: {e}", file=sys.stderr)
+        return 4
+    errors, warnings = ac.validate(data)
+    profile, skip = None, ""
+    root = os.path.abspath(args.root)
+    top = jp._git_toplevel(root) or root
+    if not errors and (args.project or args.check):
+        ref = args.project or os.path.basename(top)
+        try:
+            profile = ac.resolve_project(data, ref, company_id=c["id"], projects_root=_projects_root(c, args.config), root=top,
+                                         base_dir=os.path.dirname(t["path"]))
+        except ac.TestsConfigError as e:
+            errors.append(str(e))
+        if not errors and profile is None:
+            skip = f"the repository '{ref}' has no entry in `projects`"
+        if profile and args.check:
+            more_errors, more_warnings = ac.check_machine(profile)
+            errors += more_errors
+            warnings += more_warnings
+    if args.json:
+        print(json.dumps({"company": c["id"], "file": t["path"], "errors": errors, "warnings": warnings, "skip": skip or None,
+                          "projects": [ac._ident(p) for p in ac._entries(data, "projects")], "profile": profile},
+                         ensure_ascii=False, indent=2))
+    else:
+        print(f"file      {t['path']}")
+        if profile:
+            _print_profile(profile)
+        elif not errors:
+            _print_projects(data)
+        for w in warnings:
+            print(f"WARNING   {w}")
+        for e in errors:
+            print(f"ERROR     {e}")
+        if skip:
+            print(f"skip      {skip}: the acceptance tests stage does not run here (warn in the stage summary)")
+        print("result=" + ("INVALID" if errors else "SKIP" if skip else "OK"))
+    return 4 if errors else 1 if skip else 0
+
+
+def _print_projects(data):
+    rows = [("project", "repo", "environment", "target", "kinds", "suite", "depends on")]
+    for p in ac._entries(data, "projects"):
+        s = ac.project_settings(data, p)
+        env = ac._environment(data, s)
+        rows.append((ac._ident(p), str(s.get("repo") or ac._ident(p)), str(s.get("environment") or "-"), str(env.get("target") or "-"),
+                     ",".join(s.get("kinds") or []) or "-", str(s.get("suite") or "-"), ", ".join(s.get("depends_on") or []) or "-"))
+    widths = [max(len(r[k]) for r in rows) for k in range(len(rows[0]))]
+    for r in rows:
+        print("  ".join(v.ljust(widths[k]) for k, v in enumerate(r)).rstrip())
+    for name in ("environments", "accounts", "data", "recipes"):
+        ids = [ac._ident(e) for e in ac._entries(data, name)]
+        print(f"{name:<12}  {', '.join(ids) or '-'}")
+
+
+def _print_profile(p):
+    ready = p.get("ready") if isinstance(p.get("ready"), dict) else {}
+    auth = p.get("auth") if isinstance(p.get("auth"), dict) else {}
+    lines = [("project", f"{p['id']} (repo {p['repo']})"), ("dir", p.get("dir") or "(not found)"),
+             ("environment", f"{p['environment']['id']} - target {p['target']}" + (" (protected)" if p["environment"]["protected"] else "")),
+             ("suite", f"{p.get('suite')} - kinds {', '.join(p.get('kinds') or [])}"),
+             ("env file", p.get("env_file") or "(none: the project's own commands load what they load)"),
+             ("up", p.get("up") or "-"), ("ready", ready.get("url") or "-"), ("seed", p.get("seed") or "-"), ("down", p.get("down") or "-"),
+             ("base url", p.get("base_url") or "-"), ("api url", p.get("api_url") or "-"),
+             ("auth", str(auth.get("mode")) + (f" (account {auth['account']})" if auth.get("account") else "")
+              + (" - needs a person: never in the unattended flow" if p.get("interactive_auth") else "")),
+             ("starts first", " -> ".join(d["id"] for d in p["depends_on"]) or "-"),
+             ("accounts", ", ".join(a.get("id", "?") for a in p["accounts"]) or "-"),
+             ("data", ", ".join(d.get("id", "?") for d in p["data"]) or "-"),
+             ("recipes", ", ".join(r.get("id", "?") for r in p["recipes"]) or "-")]
+    width = max(len(k) for k, _ in lines)
+    for k, v in lines:
+        print(f"{k:<{width}}  {v}")
+    for s in p["secrets"]:  # never the value: only where it comes from and whether it is there
+        print(f"{'secret':<{width}}  {s['name']} <- {s['env']} ({'set' if s['set'] else 'MISSING'})")
+
+
 def main(argv=None):
     p = argparse.ArgumentParser(prog="jarvis_company.py", description="Companies configured in Jarvis IA (Jira per company).")
     p.add_argument("--config", default=None, help=f"configuration file (default: ${ENV_CONFIG}, setups/jarvis.config.json, ~/.jarvis/config.json)")
@@ -768,6 +878,14 @@ def main(argv=None):
     sp.add_argument("ref")
     sp.add_argument("--json", action="store_true")
     sp.set_defaults(fn=cmd_guardrails)
+
+    sp = sub.add_parser("tests", help="Acceptance tests of the company: the projects of its tests file, or the profile of one repository")
+    sp.add_argument("ref")
+    sp.add_argument("--project", default=None, help="repository (name or id of the entry of `projects`); with --check and without it, the one of --root")
+    sp.add_argument("--root", default=".", help="Repository directory (the project of the card and the base to find its neighbours)")
+    sp.add_argument("--check", action="store_true", help="also checks what the profile needs on this machine: repositories, env files and secrets")
+    sp.add_argument("--json", action="store_true")
+    sp.set_defaults(fn=cmd_tests)
 
     args = p.parse_args(argv)
     try:

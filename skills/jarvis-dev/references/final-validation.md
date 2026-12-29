@@ -10,6 +10,7 @@
                                            ├── new round until it is clean (max. 5)
                                            ├── Verifier again, if there was a fix
                                            ├── company's custom agent of `validation` (if configured), after the green gate
+                                           ├── acceptance tests (if the company has a tests file for the repository)
                                            └── git push of the commits (push_feature.py)
 ```
 
@@ -119,15 +120,19 @@ If the Verifier returns FAIL, fix through the same cycle of step 4, record it in
 3. `python3 <jarvis-root>/scripts/validate_validation.py <ID_Task> --company <id> --root <repositório>`. It chains `validate_state.py`. During the rounds, use `--no-chain` to check the partial report; the exit gate runs **chained**. Code ≠ 0 = fix the report or go back to the corresponding step.
 4. **Guardrails of the company**, when configured - with the gate at 0 and **before the push**, the check of the stage ([delegation.md › Guardrails of the company](delegation.md#guardrails-of-the-company); FAIL → the same question and the same fix as the custom agent's). Then the **custom agent of the company** (`validation`), when configured - with the gate at 0 and **before the push** ([delegation.md › Custom agents of the company](delegation.md#custom-agents-of-the-company)). FAIL → the findings go into a question (fix · proceed anyway · adjust; automatic mode stops and asks); fixing = a new round of step 3-4 (counted in the limit of 5), the gate of item 3 again and the custom agent once more.
 
+### 7.5. Acceptance tests (when the company has them for the repository)
+
+With the gate of step 7 at 0 and before the push, run [acceptance.md](acceptance.md): `python3 <jarvis-root>/scripts/run_acceptance.py prepare <ID_Task> --company <id> --root <repositório>` tells whether the stage applies (`result=SKIP` = it does not: one line in the summary and go to step 8). When it does: `up` → a fresh `acceptance-tester` → `report` → `down`. A scenario that fails because of the feature is fixed through steps 4, 6 and 7 of this file (source `Acceptance CT-NN` in the `## Fixes` table) and every scenario runs again, at most 3 rounds; anything else that stops the scenarios from passing is a question to the user. The push of step 8 refuses while the scenarios do not pass on HEAD.
+
 ### 8. Publish the commits (push) and close
 
-With the gate of step 7 at 0, **publish the feature's commits before entering the Entrega** - without asking, in both advance modes (the user has authorized this push permanently; it is the only one in the flow):
+With the gate of step 7 at 0 and the acceptance tests of step 7.5 passed (or not applicable), **publish the feature's commits before entering the Entrega** - without asking, in both advance modes (the user has authorized this push permanently; it is the only one in the flow):
 
 ```bash
 python3 <jarvis-root>/scripts/push_feature.py <ID_Task> --company <id> --root <repositório>
 ```
 
-The script chains `validate_validation.py`, requires a clean tree and publishes the current branch to the branch of the same name on the remote (`git push -u` when there is no upstream yet). Never use `git push` directly, never `--force`. Read the last line (`result=...`) and the exit code:
+The script chains `validate_validation.py` and `validate_acceptance.py`, requires a clean tree and publishes the current branch to the branch of the same name on the remote (`git push -u` when there is no upstream yet). Never use `git push` directly, never `--force`. Read the last line (`result=...`) and the exit code:
 
 | `result` (exit) | What to do |
 | ---------------- | ----------- |
@@ -136,7 +141,7 @@ The script chains `validate_validation.py`, requires a clean tree and publishes 
 | `NO_REMOTE` (0) | The repository has no remote: warn in one line and proceed |
 | `PROTECTED` (3) | The branch is protected (`main`, `master`, `develop`, `development`, `release/*`, `hotfix/*` or the remote's default branch). **Stop and ask**, even in automatic mode: publish to it anyway (run again with `--allow-protected`) · proceed to the Entrega without a push · stop here <!-- stop:push-protected --> |
 | `REJECTED` (4) | The push failed (remote ahead, no credentials, no network, timeout). **Stop and ask**, even in automatic mode, showing the error: try again · proceed to the Entrega without a push · stop here. Never `--force`, `pull` or `rebase` on your own |
-| `BLOCKED` (1 or 2) | Precondition not met (Validation red, dirty tree, detached HEAD, ambiguous remote): fix the cause and run again |
+| `BLOCKED` (1 or 2) | Precondition not met (Validation red, dirty tree, detached HEAD, ambiguous remote): fix the cause and run again. `motivo=acceptance`: the acceptance scenarios did not pass on HEAD, or the projects of the run are still up - go back to step 7.5; never `--no-chain` |
 
 The Entrega only starts with the push done (`PUSHED` / `UP_TO_DATE` / `NO_REMOTE`) or with the user's decision to proceed without it - record that decision in the `## Handoff` of `state.md` (`**Push**: not published - <reason>, user decision on <date>`).
 
@@ -148,6 +153,7 @@ Then show only this in the chat (in the user's language - the wording below is t
 - Business: [N] items (✅ [n] · ➖ [n])
 - Code review: [N] round(s) · High [n] · Medium [n] · Low [n] found · [n] discarded
 - Fixes: [N] commit(s) · Verifier again: [PASS | not needed]
+- Acceptance tests: [N] passed · [N] manual · round [N] · `<run_dir>/report.html` | not applicable - [reason] | not run - [reason], user decision
 - Push: `<branch>` → `<remote>/<branch>` ([N] commits) | already published | no remote | not published - [reason]
 - Guardrails: `<agent>` PASS | WARN - [n] points | FAIL - [decision] · `<report>`   (only when the company has them)
 - Custom agent: `<agent>` PASS | WARN - [n] points | FAIL - [decision] · `<report>`   (only when the company has one)

@@ -29,6 +29,11 @@ handed to the scripts under the company's own names:
   PR_TOKEN              -> JARVIS_GITHUB_TOKEN_<ID>
   AGENT_CREDENTIALS     -> JARVIS_AGENT_<TOOL>_CREDENTIALS  AGENT_API_KEY -> JARVIS_AGENT_<TOOL>_API_KEY
   JARVIS_DASHBOARD_TOKEN  token of the central dashboard, when `dashboard.url` is configured (used as it is)
+  TEST_SECRETS          -> JARVIS_TEST_<ID>_<NAME>, one variable per entry: a JSON object {"<NAME>": "<value>"} with the
+                        secrets the company's tests file names (`user_env`, `password_env`, `key_env`) - acceptance tests
+
+A relative `tests.file` of a company is looked up, on the runner, inside that company's artifacts directory: the tests
+file travels in the artifacts repository, next to the specs.
 
 Outcome for the job: the stops that are part of the flow (a question, waiting for approval, no credential left) end
 the job green - they are states of the card, not failures of the pipeline. Only FAILED and a configuration error
@@ -102,6 +107,30 @@ def map_secrets(env, company, tool):
     return env
 
 
+def map_test_secrets(env, company):
+    """TEST_SECRETS (a JSON object name -> value) becomes one JARVIS_TEST_<ID>_<NAME> variable per entry, in `env`.
+    Returns the names of the variables set - never a value. Not valid JSON, or not an object -> CiError."""
+    raw = str(env.get("TEST_SECRETS") or "").strip()
+    if not raw:
+        return []
+    try:
+        data = json.loads(raw)
+    except json.JSONDecodeError:
+        raise CiError("TEST_SECRETS is not valid JSON (expected an object {\"<NAME>\": \"<value>\"})")
+    if not isinstance(data, dict):
+        raise CiError("TEST_SECRETS must be a JSON object {\"<NAME>\": \"<value>\"}")
+    import acceptance_config
+    names = []
+    for name, value in data.items():
+        if not acceptance_config.ENV_NAME_RE.match(str(name)) or not isinstance(value, str) or not value:
+            raise CiError("TEST_SECRETS: every entry is the NAME of a variable (letters, digits and _) with a text value")
+        target = acceptance_config.secret_env_name(company, name)
+        if not env.get(target):
+            env[target] = value
+        names.append(target)
+    return names
+
+
 def write_config(env, directory):
     """Writes the configuration of the job to a file outside the repository and points JARVIS_CONFIG to it.
 
@@ -126,6 +155,11 @@ def write_config(env, directory):
                 if isinstance(company["artifacts"], dict):
                     company["artifacts"]["dir"] = os.path.join(base, str(company["id"]))
                     company["artifacts"]["projects_root"] = None
+                tests = company.get("tests")
+                tests = {"file": tests} if isinstance(tests, str) else tests
+                if isinstance(tests, dict) and isinstance(tests.get("file"), str) and tests["file"].strip() \
+                        and not os.path.isabs(os.path.expanduser(tests["file"].strip())):
+                    company["tests"] = dict(tests, file=os.path.join(base, str(company["id"]), tests["file"].strip()))
     os.makedirs(directory, exist_ok=True)
     path = os.path.join(directory, "jarvis.config.json")
     with open(path, "w", encoding="utf-8", newline="\n") as f:
@@ -199,6 +233,7 @@ def main(env=None, run=None):
     try:
         request = read_request(env)
         map_secrets(env, request["company"], request["tool"])
+        map_test_secrets(env, request["company"])
         write_config(env, env.get("RUNNER_TEMP") or tempfile.gettempdir())
     except CiError as e:
         print(f"sdlc_ci: {e}", file=sys.stderr)

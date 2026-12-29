@@ -113,6 +113,12 @@ COMPANY = {
     # they apply to every stage of jarvis-dev (full and compact) and of jarvis-sdlc, and a read-only check runs after
     # each stage's exit gate (PASS / WARN / FAIL; FAIL becomes a question to a person, never a gate). null = none.
     "guardrails": None,
+    # Acceptance tests of the company, run after the Validation: everything about them (environments, projects, accounts,
+    # data and recipes, in lists) lives in ONE file of the company, and this block only points to it. Same path rules.
+    "tests": {
+        "enabled": None,      # null = on when there is a file (only false turns it off)
+        "file": None,         # the company's tests file (model: setups/tests.example.json); null = no acceptance tests
+    },
     "sdlc": SDLC,
 }
 

@@ -54,6 +54,7 @@ Summary of each agent in the project: what it does, when to use it, what it deli
 | [integration-architect](#integration-architect) | infrastructure | opus | Read, Grep, Glob | Designs integrations and event-driven architectures: messaging (SQS, SNS, EventBridge, Kafka, RabbitMQ, Service Bus, Event Grid)… | Plan, Execute |
 | [runbook-writer](#runbook-writer) | infrastructure | sonnet | Bash, Read, Grep, Glob, Write | Writes the operational runbook of a service: identification, owner and on-call, criticality and SLO, upstream/downstream dependencies with… | jarvis-docs (Generation) |
 | [security-specialist](#security-specialist) | infrastructure | opus | Bash, Read, Grep, Glob | AppSec/DevSecOps specialist and explicit release gate: threat modeling (STRIDE), OWASP Top 10/CWE Top 25 audit, secret scanning, CVEs in… | Specify, Plan, Validate |
+| [acceptance-tester](#acceptance-tester) | tools | sonnet | Bash, Read, Grep, Glob, Edit, Write | Executor of the acceptance tests stage of the jarvis-dev skill | *Internal* - Acceptance tests |
 | [business-validator](#business-validator) | tools | sonnet | Bash, Read, Grep, Glob | Business Verifier of the Validation stage of the jarvis-dev skill | *Internal* - Validation |
 | [code-reviewer-precommit](#code-reviewer-precommit) | tools | sonnet | Bash, Read, Grep, Glob | Pre-commit review of the Execute stage of the jarvis-dev skill: reviews ONLY the stage (git diff --staged) of a task, with the… | *Internal* - optional, outside the standard cycle |
 | [decisions-writer](#decisions-writer) | tools | sonnet | Bash, Read, Grep, Glob, Write | Writer of the Decisions document in the Delivery stage (Entrega / Resume) of the jarvis-dev skill | *Internal* - Resume |
@@ -64,7 +65,6 @@ Summary of each agent in the project: what it does, when to use it, what it deli
 | [github-pr](#github-pr) | tools | haiku | Bash, Read | GitHub connector for Pull Requests via the gh CLI, using only the account already authenticated on the machine: validates the… | *Internal* - post-Execute |
 | [jira-history](#jira-history) | tools | sonnet | all | Use when a Jira card is given as the starting point of a feature (Constitution stage of the jarvis-dev skill): fetches the details of the… | *Internal* - Constitution |
 | [jira-story](#jira-story) | tools | haiku | all | Documents and refines user stories in Jira: story (Como/Quero/Para que), verifiable acceptance criteria, technical refinement (impacted… | Specify |
-| [manual-test-writer](#manual-test-writer) | tools | sonnet | Bash, Read, Grep, Glob, Write | Writer of the Testes QA (QA Tests) document of a feature of the jarvis-dev skill | *Internal* - on request |
 | [memory-query](#memory-query) | tools | haiku | Read, Grep, Glob | Answers questions about the project by reading the canonical memory in .claude/memory/{business,architecture,guidelines}.md and returning… | Specify, Plan |
 | [phase-batch-worker](#phase-batch-worker) | tools | inherit | Bash, Read, Grep, Glob, Edit, Write | Phase-batch worker of the Execute stage of the jarvis-dev skill | *Internal* - Execute |
 | [project-memory-keeper](#project-memory-keeper) | tools | sonnet | Bash, Read, Grep, Glob, Edit, Write | Generates, updates and synchronizes the project's canonical memory: the trio .claude/memory/{business,architecture,guidelines}.md… | post-Execute |
@@ -215,7 +215,7 @@ Summary of each agent in the project: what it does, when to use it, what it deli
 - **Does:** assisted validation of a task against the real test environment (no mock), with the browser visible: disposable Playwright runner outside the repository, login through a persistent profile (without storing a password), rounds with `results.json` and an evidence package. Configured by the `e2e-qa` block of the project's or the personal `CLAUDE.md`. Handles personal data and secrets before capturing and never runs against production.
 - **Use when:** "run the E2E", "validate in QA", "generate the test evidence", "send the validation to the ticket".
 - **Delivers:** in `output_dir`, `<TICKET>-validacao-QA.pdf`, `<TICKET>-e2e-bruto.md` and `<TICKET>-texto-ticket.md` (plus the UX and change packages, if configured), written in the configured language (default English; the file names do not change); publishes to the tracker only with approval of the draft.
-- **Not for:** automated tests that stay in the repository (use `cypress-qa-analyst`) or the manual test script of a feature of the flow (`manual-test-writer`, on request through `jarvis-dev`).
+- **Not for:** automated tests that stay in the repository (use `cypress-qa-analyst`) or the acceptance tests of a feature of the flow (`acceptance-tester`, in the acceptance tests stage of `jarvis-dev`).
 - **Works with:** the stack agent (defects found), `cypress-qa-analyst` (automating what is worth keeping in the repository).
 
 ### api-contract
@@ -530,18 +530,16 @@ Summary of each agent in the project: what it does, when to use it, what it deli
 - **Dispatched when:** in the Delivery (`Entrega`) stage (Resume), when the user selects `decisions.md` (in parallel with `pull-request-writer`, if `pull-request.md` was also selected). It receives the path of `delivery-package.md`. Also on demand with `/jarvis-dev delivery <ID_Task>`.
 - **Delivers:** the file, validated by `validate_resume.py --only decisions`, and a summary with the number of rows per table, what it added to the log and the pending items.
 
-### manual-test-writer
-
-- **Internal to `jarvis-dev`**, optional and **outside the flow** - it is not called by the `jarvis` router and is not part of the Entrega stage.
-- **Does:** after Validation is approved, reads the spec, clarify, plan, the business rules of the Constitution, `validation.md` and the changed code and writes `<artifacts>/Resume/[ID_Task]/qa-tests.md` (QA Tests): the business rules written out in full, each changed endpoint with example request and response, the script for running the manual test, how to bring the system up, authentication, test data and each affected scenario (happy path, edge, error, regression) with detailed steps, headers, input JSON, `curl`, expected result and how to check the side effects, plus the requirement → scenario traceability. Read-only in the repository.
-- **Dispatched when:** only when the user asks for the QA Tests document by name ("testes QA da NN-1234", "QA tests for NN-1234"), after the Validation is approved: `delivery_prepare.py --docs tests` and then the agent. The Entrega never offers nor generates it.
-- **Delivers:** the file, validated by `validate_resume.py --only tests`, and a summary with the scenario count by priority and type and the pending items.
-- **Not for:** test automation (use `cypress-qa-analyst`, `go-sdet-backend` or the language agent).
 
 ### docs-verifier
 
 - **Does:** *internal to `jarvis-docs`* - independent verifier of the Verification stage: samples the claims of each generated document against the code (faithful / imprecise / wrong / not supported), probes completeness, flags inventions and copied secrets and, in To-Be, checks the covered As-Is IDs. Read-only.
 - **Delivers:** verdict PASS/FAIL with findings High/Medium/Low and evidence; the orchestrator fixes.
+
+### acceptance-tester
+
+- **Does:** *internal to `jarvis-dev`* - executor of the acceptance tests stage: with the project and its dependencies already started by `run_acceptance.py`, reads the plan of the run (the scenarios of the `tasks.md` and the company's tests file), writes a disposable suite outside the repository, runs each `api` and `ui` scenario against the running system and saves the evidence. Never starts or stops a project, never reads an env file, never prints a secret, never changes the feature and never adjusts an expected result.
+- **Delivers:** `results.json` and the evidence files in `<artifacts>/<Project>/Resume/<ID_Task>/acceptance_vN/`, checked and turned into `report.html` by `run_acceptance.py report`; a compact PASS / FAIL / INCOMPLETE / BLOCKED summary to the orchestrator.
 
 ### eval-writer
 

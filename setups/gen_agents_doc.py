@@ -69,7 +69,7 @@ INTERNAL_HINTS = {
     "feature-code-reviewer": "to `jarvis-dev` (Validation stage - code review of the feature); to review code or a PR use `code-reviewer`",
     "pull-request-writer": "to `jarvis-dev` (Entrega stage)",
     "decisions-writer": "to `jarvis-dev` (Entrega stage)",
-    "manual-test-writer": "to `jarvis-dev` (QA Tests document, only on explicit request - outside the Entrega); for test automation use `cypress-qa-analyst` / `go-sdet-backend`",
+    "acceptance-tester": "to `jarvis-dev` (acceptance tests stage); for an assisted E2E against a test environment use `e2e-qa`",
     "docs-verifier": "to `jarvis-docs` (Verification stage); to document a system use the `jarvis-docs` skill",
     "eval-writer": "to the maintenance of Jarvis itself (`/jarvis evals add <candidate>`)",
 }
@@ -169,7 +169,7 @@ FASES = {
     "feature-code-reviewer": "*Internal* - Validation",
     "pull-request-writer": "*Internal* - Resume",
     "decisions-writer": "*Internal* - Resume",
-    "manual-test-writer": "*Internal* - on request",
+    "acceptance-tester": "*Internal* - Acceptance tests",
     "adr": "Plan",
     "architecture-diagram": "Plan",
     "sequence-diagram": "Plan",

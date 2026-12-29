@@ -6,6 +6,53 @@ Versões do Jarvis IA. A fonte única da versão é o arquivo [`VERSION`](VERSIO
 `python setups/bump_version.py <nova>` (grava `VERSION`, `.claude-plugin/plugin.json`, as SKILL.md e os READMEs e abre a
 seção aqui e no [CHANGELOG.md](CHANGELOG.md)) e reinstale com `python setups/setup.py --non-interactive`. `/jarvis version` mostra a versão instalada.
 
+## [2.9] - 2026-12-29
+
+**Testes de aceitação: o fluxo roda o que desenvolveu.** Até aqui a feature saía do fluxo com os testes de unidade
+verdes e uma revisão de código, e ninguém tinha visto o sistema rodando. Uma etapa nova, entre a Validation e o push,
+sobe o projeto e os projetos de que ele depende, executa os cenários de aceitação da feature contra o sistema em
+execução, guarda as evidências e publica o resultado no card do Jira - o último passo antes do pull request. A etapa
+só existe para a empresa que tem um arquivo de testes; sem ele, o fluxo é o mesmo da 2.8. Procedimento:
+[acceptance.md](skills/jarvis-dev/references/acceptance.md).
+
+- **Um arquivo de testes por empresa.** `companies[].tests` leva só `{enabled, file}`; o arquivo tem listas -
+  ambientes, projetos (como cada um sobe, para e avisa que está pronto, e o seu `depends_on`), contas, massa de dados,
+  receitas e regras. `setup.py --enable|--disable|--remove tests --company <id>` e
+  `jarvis_company.py tests <id> [--project] [--check]`; exemplo em `setups/tests.example.json`.
+- **Cenários no `tasks.md`.** Seção `## Acceptance Scenarios`, uma linha por cenário (`CT-NN`, requisito, tarefa,
+  tipo `api` / `ui` / `manual`, resultado esperado). O `validate_tasks.py` confere a seção e a exige quando a etapa se
+  aplica (opcional no fluxo compacto).
+- **`run_acceptance.py`:** `prepare` (plano da execução), `up` (o projeto e as dependências, cada um com o seu arquivo
+  de ambiente), `report` (veredito, relatório HTML autocontido) e `down` (para só o que a execução subiu). Um cenário
+  só passa com arquivo de evidência. Tudo fica em `Resume/<ID_Task>/acceptance_vN/`, junto da entrega.
+- **Agente novo `acceptance-tester`:** executa os cenários `api` e `ui` contra o sistema que já está no ar e grava os
+  resultados e as evidências. Nunca sobe nem para projeto, nunca lê arquivo de ambiente e nunca muda a feature nem um
+  resultado esperado.
+- **Gate antes do push.** O `push_feature.py` encadeia o `validate_acceptance.py`: os cenários passaram no commit que
+  vai ser publicado. Cenário que falha vai para o mecanismo de correção da Validation, no máximo 3 rodadas; publicar
+  sem os testes é só decisão de uma pessoa (`--waive "<motivo>"`), presa àquele commit.
+- **Resultado no card do Jira.** O `publish_acceptance.py` anexa o relatório e mantém um comentário, atualizado a cada
+  rodada. O `jarvis-dev` pergunta antes de publicar; o `jarvis-sdlc` publica. O `jira_client.py` ganha anexos e
+  comentário que é atualizado em vez de repetido.
+- **`jarvis-sdlc`:** etapa `tests` entre `validation` e `push`, e de novo antes do push de cada rodada de revisão que
+  muda código. Depois de 3 rodadas o card para com uma pergunta. No runner os segredos de teste vêm do secret
+  `JARVIS_TEST_SECRETS`.
+- **O pull request diz o que rodou.** O pacote da Entrega traz o estado dos testes de aceitação e o modelo ganha
+  `**Testes de aceitação:**`; o `validate_resume.py` reprova o `pull-request.md` sem essa linha quando os cenários
+  rodaram ou foram dispensados.
+- **Segredos e dados.** O arquivo de testes leva o nome de uma variável, nunca um valor
+  (`JARVIS_TEST_<EMPRESA>_<NOME>` no ambiente); segredo literal reprova a validação e o relatório mascara qualquer
+  valor que vaze. Cada projeto sobe com um arquivo de ambiente dedicado (o `.env` padrão gera aviso; o Jarvis nunca lê
+  o conteúdo). Ambiente marcado como `protected` bloqueia a etapa. Evidência com dado pessoal não é anexada ao card,
+  a menos que o arquivo da empresa libere.
+- **Removido: o documento de Testes QA.** O `qa-tests.md`, o agente `manual-test-writer`, o `--docs tests` /
+  `--only tests` e o modelo saíram - os cenários agora rodam, em vez de serem descritos para alguém rodar à mão. A
+  feature que já tem o arquivo fica com ele, e o painel continua listando. O time tem 59 agentes.
+- **Limites desta versão.** Os projetos rodam na máquina (`target: local`) e os cenários são escritos para a execução
+  (`suite: generated`); suíte já existente e ambiente remoto ainda não são suportados. Não exercitado: a etapa com um
+  modelo real, num runner real e contra o Jira real (os testes usam substitutos). O tempo da etapa conta em
+  Validation no painel.
+
 ## [2.8] - 2026-12-29
 
 **Os prompts do próprio Jarvis agora são medidos: evals.** Os testes unitários provam os scripts; nada provava os

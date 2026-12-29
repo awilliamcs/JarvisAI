@@ -232,6 +232,7 @@ valores de `artifacts.dir` são trocados por um diretório do runner.
 | `JARVIS_AGENT_API_KEY` | Chave de API da ferramenta de LLM - opcional, usada só quando todos os tokens estão no limite |
 | `JARVIS_REPO_TOKEN` | Só quando o repositório do Jarvis IA é privado |
 | `JARVIS_DASHBOARD_TOKEN` | Só com o painel central (passo 8) |
+| `JARVIS_TEST_SECRETS` | Só com testes de aceitação: um objeto JSON `{"<NOME>": "<valor>"}` com os segredos que o arquivo de testes da empresa nomeia. O arquivo de testes viaja no repositório de artefatos (um `tests.file` relativo é procurado lá no runner) |
 
 No Claude Code, cada token de assinatura é criado com `claude setup-token`, logado como uma das contas de
 desenvolvimento da empresa. No Copilot os tokens são personal access tokens fine-grained com a permissão "Copilot

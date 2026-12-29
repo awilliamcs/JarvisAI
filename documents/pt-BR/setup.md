@@ -18,6 +18,7 @@ Guia do que precisa ser feito, uma vez por máquina, para usar as skills `jarvis
 - [4c. RTK - opcional](#4c-rtk---opcional)
 - [4d. Agentes personalizados por empresa - opcional](#4d-agentes-personalizados-por-empresa---opcional)
 - [4e. Guardrails por empresa - opcional](#4e-guardrails-por-empresa---opcional)
+- [4f. Testes de aceitação por empresa - opcional](#4f-testes-de-aceitação-por-empresa---opcional)
 - [5. Reiniciar terminal e editor](#5-reiniciar-terminal-e-editor)
 - [6. Conferir o setup](#6-conferir-o-setup)
 - [7. Hook de commit (opcional)](#7-hook-de-commit-opcional)
@@ -112,6 +113,7 @@ Dois passos também têm script próprio: [`setups/install.py`](#2-instalar-skil
 | 4c | RTK (economia de tokens na saída dos comandos) | Não (nunca é gate) | `setup.py --enable rtk` → bloco `rtk` da raiz; o `rtk` instalado à parte |
 | 4d | Agentes personalizados por empresa (fim do Execute, da Validation e da Entrega) | Não (nunca é gate) | editar `companies[].custom_agents` no arquivo de uso |
 | 4e | Guardrails por empresa (regras de todas as etapas do `jarvis-dev` e do `jarvis-sdlc`) | Não (nunca é gate) | editar `companies[].guardrails` no arquivo de uso |
+| 4f | Testes de aceitação por empresa (o projeto roda e os cenários da feature são executados antes do push) | Não (sem ele a etapa não existe) | `setup.py --enable tests --company <id>` → `companies[].tests` + o arquivo de testes + `JARVIS_TEST_<ID>_<NOME>` |
 | 5 | Reiniciar terminal e editor | Sim, depois de 3 e 4 | - |
 | 6 | Conferir o setup | Recomendado | `setup.py --show` + `jarvis_paths.py` |
 | 7 | Hook `commit-msg` | Não | [Hook de commit](#7-hook-de-commit-opcional) |
@@ -180,7 +182,7 @@ Em todos os destinos, `documents/*.md` vai para `<base>/documents/` (as traduç�
 O que o script faz e não faz:
 
 - No Copilot, os agentes ficam sem subpastas, com extensão `.agent.md`, `tools` convertido para os aliases do Copilot (`execute`, `read`, `search`, `edit`, `web`, `agent`) e sem `model` e `color`. Sem `model`, o agente usa o modelo selecionado no chat.
-- Os agentes internos do `jarvis-dev` (`phase-batch-worker`, `verifier`, `pull-request-writer`, `decisions-writer`, `manual-test-writer`) recebem `user-invocable: false` no Copilot: continuam despacháveis como sub-agente, mas saem do menu.
+- Os agentes internos do `jarvis-dev` (`phase-batch-worker`, `verifier`, `pull-request-writer`, `decisions-writer`) recebem `user-invocable: false` no Copilot: continuam despacháveis como sub-agente, mas saem do menu.
 - Sobrescreve só os arquivos do Jarvis IA; nunca apaga outros arquivos. Rode de novo para atualizar.
 - Recusa `--scope project` apontando para o próprio repositório do Jarvis (sai com código 2).
 
@@ -225,7 +227,7 @@ Estrutura gerada pela skill:
 | `<artifacts.dir da empresa>/` | Ou JARVIS\_ARTIFACTS\_DIR (padrão) para empresa sem dir próprio |
 | `Constitution/` | guidelines.md, business.md, architecture.md, jira/&lt;chave&gt;.md |
 | `Plan/<ID_Task>/` | spec.md, clarify.md, context.md, plan.md, tasks.md, validation.md |
-| `Resume/<ID_Task>/` | pull-request.md, decisions.md, statistics.\* (qa-tests.md só a pedido) |
+| `Resume/<ID_Task>/` | pull-request.md, decisions.md, statistics.\*, `acceptance_vN/` (testes de aceitação: plano, resultados, relatório, evidências) |
 | `<stats>/` | Diretório ÚNICO das estatísticas e do painel, por sessão (JARVIS\_STATS\_DIR, `stats.dir` do arquivo ou &lt;JARVIS\_ARTIFACTS\_DIR&gt;/.stats) |
 
 <p align="right"><a href="#top">↑ topo</a></p>
@@ -367,6 +369,40 @@ Procedimento completo: [delegation.md › Guardrails of the company](../../skill
 
 <p align="right"><a href="#top">↑ topo</a></p>
 
+## 4f. Testes de aceitação por empresa - opcional
+
+Cada empresa pode ter **um arquivo de testes**: com ele, o `jarvis-dev` e o `jarvis-sdlc` ganham a etapa de testes de aceitação entre a Validation e o push (o projeto roda, os cenários da feature são executados, a evidência vai para o card do Jira). Sem ele, o fluxo é o mesmo de antes.
+
+```
+python setups/setup.py --enable tests --company acme          # cria tests/acme.tests.json a partir do exemplo e liga
+python setups/setup.py --enable tests --company acme --tests-file D:/qa/acme.tests.json
+python setups/setup.py --disable tests --company acme         # mantém o caminho, desliga a etapa
+python setups/setup.py --remove tests --company acme          # limpa a propriedade (o arquivo em si fica)
+```
+
+```json
+"companies": [
+  { "id": "acme", ...,
+    "tests": { "enabled": true, "file": "tests/acme.tests.json" } }
+]
+```
+
+- `file`: absoluto, relativo à pasta do arquivo de configuração ou começando com `~`. O arquivo é um JSON com listas - `environments`, `projects`, `accounts`, `data`, `recipes`, `rules` - e `defaults`; o exemplo com todos os campos é o [setups/tests.example.json](../../setups/tests.example.json).
+- **Projetos.** Uma entrada por repositório: `up` / `down` (como sobe e como para), `ready` (a URL que diz que subiu), `base_url` / `api_url`, `kinds` (`api`, `ui`), `auth`, `seed` e `depends_on` - os outros projetos que sobem junto. A etapa se aplica ao repositório que tem entrada.
+- **Ambientes.** `target: local` roda na máquina; `env_file` é o arquivo de ambiente com que cada projeto sobe - use um `.env.test` dedicado (o `.env` padrão gera aviso; o Jarvis nunca lê o conteúdo). `protected: true` bloqueia a etapa naquele ambiente.
+- **Segredos.** O arquivo leva só o nome de uma variável (`user_env`, `password_env`, `key_env`). O valor vem do ambiente, com o prefixo da empresa: `QA_PASSWORD` no arquivo da `acme` é lido de `JARVIS_TEST_ACME_QA_PASSWORD`. Segredo literal no arquivo reprova a validação. No runner do `jarvis-sdlc` eles vêm do secret `JARVIS_TEST_SECRETS` ([sdlc-setup.md](sdlc-setup.md)).
+- **Dados pessoais.** `personal_data.env_has_real: false` (ou `tracker_allows: true`) libera anexar a evidência ao card; senão só o texto do resumo é publicado.
+
+| Comando | O que faz |
+| --- | --- |
+| `python scripts/jarvis_company.py resolve acme` | Linha "tests" |
+| `python scripts/jarvis_company.py tests acme` | Valida o arquivo: 0 = ok · 1 = nenhum ou desligado · 3 = arquivo ausente · 4 = inválido |
+| `python scripts/jarvis_company.py tests acme --project <repo> --check` | A entrada do projeto e o que falta nesta máquina (repositórios do `depends_on`, arquivos de ambiente, variáveis dos segredos) |
+
+Procedimento completo: [acceptance.md](../../skills/jarvis-dev/references/acceptance.md).
+
+<p align="right"><a href="#top">↑ topo</a></p>
+
 ## 5. Reiniciar terminal e editor
 
 Variáveis de ambiente só valem para processos abertos **depois** do setup. Feche e abra o terminal, o VS Code e o Claude Code depois dos passos 3 e 4.
@@ -417,7 +453,7 @@ Depois do setup, você não roda estes scripts à mão: a skill os chama como ga
 | Antes de gravar qualquer artefato | `jarvis_paths.py --company ID [--task ID] [--mkdir]` | Resolve e cria as pastas no `artifacts.dir` da empresa (ou no padrão). Sai com 2 sem diretório resolvido ou com empresa inexistente. |
 | Início do Constitution | `validate_constitution.py --plan [--jira CHAVE] [--min-age 4]` | Decide GENERATE (gerar), UPDATE (atualizar: fontes daquele documento - arquivos e a estrutura do código, pelo grafo - mudaram desde o `fontes_hash` gravado e ele tem mais de 4 dias, ou mais de 45 dias) ou KEEP (manter) cada documento; em UPDATE, lista os arquivos que mudaram e as seções a revisar. Migra sozinho o hash do formato antigo quando as fontes não mudaram. |
 | Ao terminar cada documento do Constitution | `validate_constitution.py --stamp <doc>.md` | Grava `atualizado_em` = hoje e o `fontes_hash` do documento no frontmatter, e o hash de cada arquivo-fonte em `Constitution/.sources.json` (Constitutions antigos sem `fontes_hash` precisam de um `--stamp` uma vez). |
-| Início de cada fase | `validate_constitution.py --digest <fase>` | Imprime só as seções do Constitution que a fase usa (economia de contexto); `testes` é o do roteiro de testes manuais. |
+| Início de cada fase | `validate_constitution.py --digest <fase>` | Imprime só as seções do Constitution que a fase usa (economia de contexto); `tests` é o dos testes de aceitação. |
 | Depois do `jira-history` | `validate_jira.py <CHAVE>` | Estrutura de `Constitution/jira/<chave>.md` (nome em minúsculas). |
 | Antes do Specify | `validate_constitution.py [--jira CHAVE]` | Gate do Constitution: cabeçalhos, datas e seções obrigatórias. Na retomada de feature em andamento, `--resuming` congela o Constitution (desatualizado vira aviso). |
 | Fim do Specify | `validate_spec.py <feature> [--checkpoint]` | ACs em EARS, `clarify.md` sem itens em aberto, checkpoint `Aprovado`; com `--checkpoint`, questões em aberto reprovam. |
@@ -439,9 +475,9 @@ Depois do setup, você não roda estes scripts à mão: a skill os chama como ga
 | Gates do Specify e do Tasks | `validate_spec.py ... --jev`, `validate_tasks.py ... --jev` | Lint semântico dos critérios e granularidade/camada das tarefas como avisos (`--strict-jev` = erros; sombra = INFO). |
 | Digest do Constitution | `validate_constitution.py --digest specify\|resume --for "<resumo>"` | Omite regras BR e termos do glossário irrelevantes para a feature (lista o que saiu). |
 | Retomada | `validate_tasks.py <feature> --commits` | Tabela tarefa ↔ commit pelo `**Hash**` da tarefa, mais commits sem registro com a tarefa provável (pelo `Where`); sai 1 quando há divergência a reconciliar. |
-| Depois da Validation aprovada | `push_feature.py <feature>` | Publica os commits da feature (`git push` para a branch de mesmo nome, sem `--force`); encadeia o `validate_validation`; para em branch protegida (saída 3) ou push rejeitado (saída 4). |
+| Depois da Validation aprovada | `push_feature.py <feature>` | Publica os commits da feature (`git push` para a branch de mesmo nome, sem `--force`); encadeia o `validate_validation` e o `validate_acceptance` (os cenários de aceitação passaram no HEAD, ou a etapa não se aplica); para em branch protegida (saída 3) ou push rejeitado (saída 4). |
 | Cada pergunta respondida | `decisions_log.py add <feature> --stage ... --kind gap\|flow ...` | Registra contexto, pergunta, opções, recomendação e decisão em `Plan/<ID_Task>/questions.jsonl`; `list --md` imprime as tabelas do `decisions.md`. |
-| Fim da Entrega (Resume) | `validate_resume.py <feature> --docs <pr,decisions\|pr\|decisions\|none>` | Encadeia o `validate_validation` e valida só os documentos selecionados, todos sem referência a artefatos do fluxo: `pull-request.md` (intervalo de commits obrigatório, arquivos batendo com o `git diff`), `qa-tests.md` (regras de negócio, endpoints com request/response de exemplo, roteiro, cenários e cobertura) e `decisions.md` (as duas tabelas, com todas as perguntas registradas). |
+| Fim da Entrega (Resume) | `validate_resume.py <feature> --docs <pr,decisions\|pr\|decisions\|none>` | Encadeia o `validate_validation` e valida só os documentos selecionados, todos sem referência a artefatos do fluxo: `pull-request.md` (intervalo de commits obrigatório, arquivos batendo com o `git diff`) e `decisions.md` (as duas tabelas, com todas as perguntas registradas). |
 
 Códigos de saída comuns: 0 aprovado, 1 violação (ou erro da API no `jira.ps1`), 2 erro de uso ou de configuração.
 

@@ -59,6 +59,7 @@ Três "sim": o canal desta execução é o **MCP**, restrito ao site que bateu.
 | Site | Conferido contra o da empresa a cada execução | O `base_url` da empresa |
 | Jira | As ferramentas do MCP | `setups/jira/jira.ps1 -Company <id>` |
 | Páginas do Confluence | As ferramentas do MCP, seguindo o `publish_docs.py confluence-plan` | `publish_docs.py confluence` |
+| Anexos do Jira (o relatório dos testes de aceitação) | Não disponível: o MCP não envia anexos | `jira_client.py attach` (pelo `publish_acceptance.py`) |
 | Anexos do Confluence (diagramas PNG) | A ferramenta de upload do MCP, quando ele tem uma | `publish_docs.py attach` |
 
 Empresa sem token funciona só com o MCP; empresa com token e sem MCP funciona como antes. Ter os dois é a configuração mais robusta: o MCP é usado, e a API cobre o que o MCP não faz (os anexos, quando o MCP não envia arquivo) e as execuções sem MCP.
