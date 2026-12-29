@@ -388,7 +388,7 @@ SKILL_SCRIPTS = set(GATE_SCRIPTS) | {"jarvis_paths"}
 # decides whether it was EXECUTED is `invocations()` - a mention is not a stage signal.
 INTEREST_RE = re.compile(r"(validate_\w+|check_commit|run_gate|jarvis_paths)\.py|\bgit\b[^|&;\n]*\bcommit\b")
 STATS_CMD_RE = re.compile(r"\bstats\.py\b")
-VALUE_OPTS = {"--root", "--project", "--base", "--language", "--idioma", "--jira", "--message", "-m", "--file", "--task", "--group", "--company",
+VALUE_OPTS = {"--root", "--project", "--base", "--language", "--idioma", "--jira", "--card", "--message", "-m", "--file", "--task", "--group", "--company",
               "--level", "--allow-decrease", "--base-ref", "--docs", "--only", "--range"}
 ID_RE = re.compile(r"^[\w.-]{1,80}$")
 SHELL_TOOLS = ("Bash", "PowerShell")
@@ -1327,7 +1327,7 @@ def classify(command):
         args = _join(rest)
         g = {"t": "gate", "script": script, "cp": "--checkpoint" in rest, "planmode": "--plan" in rest}
         if script == "validate_constitution":
-            jira = _opt(args, "--jira")
+            jira = _opt(args, "--jira") or _opt(args, "--card")
             g["target"] = _id_from_token(jira) if jira else None
         elif script in ("validate_spec", "validate_plan", "validate_tasks", "validate_state", "validate_validation", "validate_resume"):
             pos = _positional(args)

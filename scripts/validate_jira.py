@@ -36,7 +36,7 @@ Usage:
   python3 <jarvis-root>/scripts/validate_jira.py [target] [--root DIR] [--project NAME] [--base DIR] [--language pt] [--strict]
 
   Invoke it from the directory of the skill that ships this script (not from the project root).
-  target    Path to a .md, a Jira key (e.g. NN-1234) or a directory with the cards.
+  target    Path to a .md, a card key (Jira NN-1234 or GitHub issue GH-123) or a directory with the cards.
             Omitted -> detects automatically the only file in the project's Constitution/jira/.
   --root    Project repository, used to detect the project name (default: current directory).
   --project Project name (default: $JARVIS_PROJECT or the root folder of the git repository).
@@ -323,7 +323,7 @@ def check(path, today=None, idioma=None):
 
     # 1. File name = Jira key, in lowercase.
     if not KEY_RE.match(key):
-        errors.append(f"file name '{file_stem}.md' is not a valid Jira key (expected, e.g.: nn-1234.md)")
+        errors.append(f"file name '{file_stem}.md' is not a valid card key (expected, e.g.: nn-1234.md, or gh-123.md for a GitHub issue)")
     elif file_stem != file_stem.lower():
         errors.append(f"file name '{file_stem}.md' must be lowercase: rename it to '{jp.jira_filename(key)}'")
 

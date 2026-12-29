@@ -96,7 +96,7 @@ What the gate checks (heuristic inspection of markdown, not a full parser):
              --strict-fidelity
     WARN   - Requisitos não funcionais without performance, availability,
              scalability or observability
-  Jira card (--jira KEY):
+  Card (--card KEY, former name --jira; a Jira card or a GitHub issue, GH-<number>):
     all the checks of validate_jira.py (includes the header with the dates)
 
 Structure in both languages: the section headings, the columns and the header keys may be in
@@ -106,7 +106,7 @@ keeps the keys the document already uses (updated_at / sources_hash in an Englis
 above are the canonical (Portuguese) ones; the messages cite both forms.
 
 Usage:
-  python3 <jarvis-root>/scripts/validate_constitution.py [--plan | --stamp DOC[,DOC] | --digest PHASE] [--jira KEY]
+  python3 <jarvis-root>/scripts/validate_constitution.py [--plan | --stamp DOC[,DOC] | --digest PHASE] [--card KEY]
                                                        [--root DIR] [--project NAME] [--base DIR] [--max-age 45]
                                                        [--min-age 4] [--today YYYY-MM-DD] [--language pt] [--resuming] [--strict]
                                                        [--no-graph] [--strict-fidelity]
@@ -116,7 +116,8 @@ Usage:
              fontes_hash (default: current directory - pass the root of the repository).
   --project  Project name (default: $JARVIS_PROJECT or the root folder of the git repository).
   --base     Base directory of the artifacts (default: $JARVIS_ARTIFACTS_DIR).
-  --jira     Key of the card given in the request (e.g. NN-1234); validates Constitution/jira/<key>.md (e.g. nn-1234.md).
+  --card     Key of the card given in the request (Jira NN-1234, or GH-123 for a GitHub issue); validates
+             Constitution/jira/<key>.md (e.g. nn-1234.md, gh-123.md). --jira is the former name, still accepted.
   --stamp    Document(s) to stamp, separated by commas (guidelines.md, business.md,
              architecture.md); writes atualizado_em and fontes_hash (+ .sources.json) and exits with 0.
   --digest   Phase (specify|plan|tasks|execute|verifier|resume|tests): prints the cut and exits.
@@ -1321,7 +1322,8 @@ def main(argv=None):
     p.add_argument("--all", dest="everything", action="store_true", help="With --digest: nothing is omitted (no --area cut, no rule left to the instruction file the session loads)")
     p.add_argument("--config", default=None, help=argparse.SUPPRESS)
     p.add_argument("--stamp", default=None, metavar="DOC[,DOC]", help="Writes atualizado_em (today) and fontes_hash (current) to the header of the given documents (e.g. guidelines.md,business.md) and exits")
-    p.add_argument("--jira", default=None, help="Key of the Jira card (e.g. NN-1234)")
+    p.add_argument("--card", "--jira", dest="jira", default=None,
+                   help="Key of the card: Jira (e.g. NN-1234) or GitHub issue (GH-123); --jira is the former name")
     p.add_argument("--max-age", type=int, default=MAX_AGE_DAYS, help=f"Maximum age in days of atualizado_em (default {MAX_AGE_DAYS})")
     p.add_argument("--min-age", type=int, default=MIN_AGE_DAYS, help=f"Grace period in days: changed sources only call for an update after that (default {MIN_AGE_DAYS}; 0 turns it off)")
     p.add_argument("--today", default=None, help="Reference date YYYY-MM-DD (default: today)")
@@ -1337,7 +1339,7 @@ def main(argv=None):
         print(f"validate_constitution: invalid --today: {args.today} (use YYYY-MM-DD)", file=sys.stderr)
         return 2
     if args.jira and not vj.KEY_RE.match(args.jira.upper()):
-        print(f"validate_constitution: invalid Jira key: {args.jira}", file=sys.stderr)
+        print(f"validate_constitution: invalid card key: {args.jira} (a Jira key like NN-1234, or GH-123 for a GitHub issue)", file=sys.stderr)
         return 2
     if not os.path.isdir(args.root):
         print(f"validate_constitution: project repository not found: {args.root}", file=sys.stderr)
