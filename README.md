@@ -34,7 +34,7 @@
 
 Jarvis IA helps with software development: a flow that covers the work from the creation of the card, through specification and refinement, to the final delivery.
 
-A team of 59 specialist agents and four skills, compatible with **Claude Code**, **GitHub Copilot** (VS Code, Copilot CLI), **OpenAI Codex** ([documents/codex.md](documents/codex.md)) and **Google Antigravity** ([documents/antigravity.md](documents/antigravity.md)), and with any harness that follows the Agent Skills standard. Skills and agents are written in English; everything Jarvis generates follows the language configured per company (English by default).
+A team of 60 specialist agents and four skills, compatible with **Claude Code**, **GitHub Copilot** (VS Code, Copilot CLI), **OpenAI Codex** ([documents/codex.md](documents/codex.md)) and **Google Antigravity** ([documents/antigravity.md](documents/antigravity.md)), and with any harness that follows the Agent Skills standard. Skills and agents are written in English; everything Jarvis generates follows the language configured per company (English by default).
 
 **What it does and why, in plain language:** the [Wiki](https://github.com/awilliamcs/JarvisAI/wiki) - the rules Jarvis enforces, its features, the stages and states of a card, and how the parts connect.
 
@@ -86,7 +86,7 @@ The configuration lives in a **usage file**, outside the repository: `<install.p
 
 ## jarvis - the router
 
-Name the agent in the prompt ("use the postgres-dba") or let Jarvis pick one or more of the 59 specialists. A request that changes code goes through a triage: a **direct** answer by an agent when no code of the repository changes; the **compact flow** (`/jarvis quick`) for a small change of up to three files - inline spec, tasks, test-first execution with one commit per task, Validation and push, with a single question; or the full **`jarvis-dev`**.
+Name the agent in the prompt ("use the postgres-dba") or let Jarvis pick one or more of the 60 specialists. A request that changes code goes through a triage: a **direct** answer by an agent when no code of the repository changes; the **compact flow** (`/jarvis quick`) for a small change of up to three files - inline spec, tasks, test-first execution with one commit per task, Validation and push, with a single question; or the full **`jarvis-dev`**.
 
 ```
 /jarvis create a FastAPI endpoint for avatar upload       # Jarvis picks the agents
@@ -195,7 +195,7 @@ The guides below exist in English and in Portuguese; the references that the age
 
 | Document | What it covers |
 | --- | --- |
-| [documents/agents.md](documents/agents.md) | Each of the 59 agents: what it does, when to use it, what it delivers and which agents it works with (generated) |
+| [documents/agents.md](documents/agents.md) | Each of the 60 agents: what it does, when to use it, what it delivers and which agents it works with (generated) |
 | [documents/agents-index.md](documents/agents-index.md) | One line per agent; what `jarvis-dev` reads in the Tasks stage (generated) |
 | [documents/examples/custom-agent-example.md](documents/examples/custom-agent-example.md) | A company's custom agent, ready to copy: security review at the end of the Validation |
 | [documents/examples/guardrails-example.md](documents/examples/guardrails-example.md) | A company's guardrails file, ready to copy |
@@ -235,7 +235,7 @@ Where each tool receives the skills, the agents and the hooks: [documents/setup.
 
 ## Agents
 
-Each of the 59 agents - what it does, when to use it, what it delivers and which agents it combines with: [documents/agents.md](documents/agents.md); one line per agent in [documents/agents-index.md](documents/agents-index.md).
+Each of the 60 agents - what it does, when to use it, what it delivers and which agents it combines with: [documents/agents.md](documents/agents.md); one line per agent in [documents/agents-index.md](documents/agents-index.md).
 
 ## Contributing
 

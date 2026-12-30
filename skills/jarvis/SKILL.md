@@ -291,6 +291,7 @@ Summary for routing, **generated from the agents' frontmatter** by `python setup
 | `jira-story` | Document or refine a story in Jira or as a GitHub issue, with technical refinement and test scenarios |
 | `memory-query` | Answer questions about the project from `.claude/memory/`, quoting it literally |
 | `phase-batch-worker` | *Internal to `jarvis-dev` (Execute batches) - not routable* |
+| `pr-feedback-analyst` | *Internal to the review feedback of Jarvis itself (`/jarvis feedback <ID_Task>`, the scheduled sweep of jarvis-sdlc) - not routable* |
 | `project-memory-keeper` | Create/update the project memory, READMEs, CONTEXT.md and ADRs after changes |
 | `pull-request-writer` | *Internal to `jarvis-dev` (Entrega stage) - not routable* |
 | `release-notes` | Release notes in Markdown (PDF optional) from the version, commits and PRs: breaking changes, security, features, fixes, deprecations |

@@ -2,7 +2,7 @@
 
 <p align="center"><a href="../../README.pt-BR.md">← README</a> · <a href="../antigravity.md">English</a> · <b>Português</b></p>
 
-As quatro skills (`jarvis`, `jarvis-dev`, `jarvis-docs`, `jarvis-sdlc`) e os 59 agentes rodam no Google Antigravity (o
+As quatro skills (`jarvis`, `jarvis-dev`, `jarvis-docs`, `jarvis-sdlc`) e os 60 agentes rodam no Google Antigravity (o
 app, a IDE e a CLI `agy`) a partir da mesma fonte que atende o Claude Code, o GitHub Copilot e o OpenAI Codex. O Claude
 Code continua sendo a ferramenta de referência. Esta página trata de:
 

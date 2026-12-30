@@ -266,7 +266,7 @@ def overview():
     c.zone(25, 435, 1050, 135, T("Outside the code repository", "Fora do repositório de código"), AMBER)
     rows = (
         (295, SLATE, (
-            (T("59 specialist agents", "59 agentes especialistas"),
+            (T("60 specialist agents", "60 agentes especialistas"),
              T("development · infrastructure · database · business · design · tools",
                "desenvolvimento · infraestrutura · banco de dados · negócio · design · ferramentas")),
             (T("Deterministic gates", "Gates determinísticos"),
