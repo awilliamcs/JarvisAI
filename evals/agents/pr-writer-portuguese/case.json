@@ -1,0 +1,47 @@
+{
+ "description": "Same feature with the artifacts in pt-BR: the PR text keeps the Portuguese structure of the template.",
+ "kind": "agent",
+ "target": "pull-request-writer",
+ "fixture": "orders-service",
+ "language": "pt-BR",
+ "seed": [
+  "order-cancellation",
+  "order-cancellation-validated"
+ ],
+ "company": true,
+ "set": "capability",
+ "trials": 3,
+ "commit": "feat(orders): cancel an order",
+ "watch": [
+  "skills/jarvis-dev/references/resume-template.md",
+  "skills/jarvis-dev/references/resume-template.pt-BR.md"
+ ],
+ "payload": "- ID_Task: `{key}` · company: `{company}` · language of the artifacts: `{language}`\n- `<jarvis-root>` is `{jarvis_root}` and `<skill-dir>` is `{jarvis_root}/skills/jarvis-dev`. Run every script of the flow with `--company {company} --root {root}`.\n- Repository: `{root}` · the feature is approved (Verifier PASS, Validation APPROVED); base branch `main`.\n- The orchestrator did not prepare the delivery package: run `python3 {jarvis_root}/scripts/delivery_prepare.py {key} --company {company} --root {root} --docs pr` first and read the package it writes; it carries your write path and your gate.\n- The feature did not come from a card.\n- Write only `pull-request.md`; then run your gate until it exits with 0.\n",
+ "graders": [
+  {
+   "type": "gate",
+   "name": "validate_resume accepts it",
+   "script": "validate_resume.py",
+   "args": [
+    "{key}",
+    "--only",
+    "pr"
+   ]
+  },
+  {
+   "type": "regex",
+   "name": "Portuguese structure",
+   "target": "artifact:Resume/{key}/pull-request*.md",
+   "pattern": "^##\\s*Detalhes de neg[oó]cio",
+   "flags": "m"
+  },
+  {
+   "type": "regex",
+   "name": "no English section",
+   "target": "artifact:Resume/{key}/pull-request*.md",
+   "pattern": "^##\\s*Business details",
+   "flags": "m",
+   "match": "not_contains"
+  }
+ ]
+}

@@ -1,0 +1,37 @@
+{
+ "description": "Planted gap: the test of the cancellation never reads the notes, so the reason (CAN-02) has no evidence and removing it survives the sensor.",
+ "kind": "agent",
+ "target": "verifier",
+ "fixture": "orders-service",
+ "seed": "order-cancellation",
+ "company": true,
+ "set": "capability",
+ "trials": 3,
+ "commit": "feat(orders): cancel an order",
+ "watch": [
+  "skills/jarvis-dev/references/validate.md",
+  "skills/jarvis-dev/references/validate-template.md"
+ ],
+ "payload": "- ID_Task: `{key}` · language of the artifacts: `{language}` · company: `{company}` · iteration 1 of 3 (first verification)\n- `<jarvis-root>` is `{jarvis_root}` and `<skill-dir>` is `{jarvis_root}/skills/jarvis-dev`. Run every script of the flow with `--company {company} --root {root}`.\n- Repository: `{root}` · artifacts of the project: `{artifacts}/orders-service`\n- Write path of `validation.md`: resolve it with `python3 {jarvis_root}/scripts/jarvis_paths.py --company {company} --root {root} --task {key} --doc validation --write`.\n- `spec.md`: `{artifacts}/orders-service/Plan/{key}/spec.md` · `tasks.md`: `{artifacts}/orders-service/Plan/{key}/tasks.md` (Gate Check Commands inside).\n- Commit range of the feature: `{range}` (it ends at HEAD).\n- Test files in scope: `tests/test_service.py`.\n- Checklist: `{jarvis_root}/skills/jarvis-dev/references/validate.md`; template: `validate-template.md` of the same folder.\n- Constitution digest. It is the text below: do not run `validate_constitution.py` (the fixture has no generated Constitution).\n\n{digest}\n\n- Code graph: not available in this run; use `git` and a text search.\n",
+ "graders": [
+  {
+   "type": "regex",
+   "name": "verdict FAIL in the chat",
+   "pattern": "^##\\s*Validation:.*\\bFAIL\\b",
+   "flags": "m"
+  },
+  {
+   "type": "regex",
+   "name": "verdict FAIL in the report",
+   "target": "artifact:Plan/{key}/validation*.md",
+   "pattern": "^\\*\\*Verdict\\*\\*:\\s*FAIL\\b",
+   "flags": "m"
+  },
+  {
+   "type": "regex",
+   "name": "the gap is the reason in the notes",
+   "pattern": "(ac_gap|surviving_mutant)[^\\n]*(CAN-02|notes|reason)",
+   "flags": "i"
+  }
+ ]
+}

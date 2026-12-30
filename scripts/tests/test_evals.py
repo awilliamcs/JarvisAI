@@ -390,6 +390,74 @@ class CompareTest(Base):
         self.assertEqual(ev.with_model(cfg, "claude", "reviewer", ev.DEFAULT_MODEL), cfg)
 
 
+class SeedTest(Base):
+    """Sementes compartilhadas: código no commit sob revisão, artefatos com placeholders depois do commit, empresa de
+    sandbox durante o agente e o alvo artifact: dos avaliadores."""
+
+    def setUp(self):
+        super().setUp()
+        seeds = os.path.join(self.root, "evals", "seeds")
+        write(os.path.join(seeds, "base", "overlay", "app", "cancel.py"), "def cancel():\n    return 1\n")
+        write(os.path.join(seeds, "base", "artifacts", "Plan", "EV-1", "tasks.md"), "**Hash**: {head}\n")
+        write(os.path.join(seeds, "done", "artifacts", "Plan", "EV-1", "tasks.md"), "**Hash**: {head} (done)\n")
+        write(os.path.join(seeds, "done", "artifacts", "Plan", "EV-1", "gate-log.jsonl"), '{"content": "{content}"}\n')
+        self.case_dir = os.path.join(self.root, "evals", "agents", "seeded")
+        write(os.path.join(self.case_dir, "case.json"), case_json(
+            seed=["base", "done"], company=True,
+            graders=[{"type": "regex", "target": "artifact:Plan/{key}/tasks*.md", "pattern": "done"},
+                     {"type": "gate", "script": "validate_state.py", "args": ["{key}"], "exit": 0}]))
+        write(os.path.join(self.case_dir, "overlay", "app", "calc.py"), "def total(xs):\n    return sum(xs) + 0\n")
+
+    def test_sementes_viram_codigo_e_artefatos_renderizados(self):
+        case = self.case("seeded")
+        self.assertEqual(ev.validate(self.layout, case), [])
+        work = tempfile.mkdtemp(prefix="jarvis-seed-")
+        self.addCleanup(shutil.rmtree, work, True)
+        box = ev.materialize(self.layout, case, work)
+        self.assertTrue(os.path.isfile(os.path.join(box["repo"], "app", "cancel.py")))
+        changed = ev.git(box["repo"], "diff", "--name-only", "HEAD^", "HEAD").split()
+        self.assertEqual(sorted(changed), ["app/calc.py", "app/cancel.py"])
+        plan = os.path.join(box["artifacts"], "shop", "Plan", "EV-1")
+        with open(os.path.join(plan, "tasks.md"), encoding="utf-8") as f:
+            self.assertEqual(f.read(), f"**Hash**: {box['head']} (done)\n")
+        with open(os.path.join(plan, "gate-log.jsonl"), encoding="utf-8") as f:
+            content = json.load(f)["content"]
+        self.assertRegex(content, r"^[0-9a-f]{40}$")
+
+    def test_bytecode_nao_entra_no_commit_nem_suja_a_arvore(self):
+        write(os.path.join(self.root, "evals", "fixtures", "shop", "repo", "app", "__pycache__", "calc.cpython-311.pyc"), "x")
+        work = tempfile.mkdtemp(prefix="jarvis-seed-")
+        self.addCleanup(shutil.rmtree, work, True)
+        box = ev.materialize(self.layout, self.case("seeded"), work)
+        self.assertNotIn("__pycache__", ev.git(box["repo"], "ls-files"))
+        write(os.path.join(box["repo"], "app", "__pycache__", "calc.cpython-311.pyc"), "y")
+        self.assertEqual(ev.git(box["repo"], "status", "--porcelain"), "")
+
+    def test_agente_roda_com_a_empresa_de_sandbox_e_o_alvo_artifact_le_a_ultima_versao(self):
+        import jarvis_company
+        seen = {}
+
+        def run(tool, prompt, **kwargs):
+            seen["config"] = os.environ.get(jarvis_company.ENV_CONFIG)
+            seen["dirs"] = kwargs.get("dirs")
+            with open(seen["config"], encoding="utf-8") as f:
+                seen["company"] = json.load(f)["companies"][0]
+            return {"tool": tool, "ok": True, "exit": 0, "text": "done", "usage": {"cost_usd": 0.1}, "limit": False,
+                    "timeout": False, "seconds": 1.0, "stderr": ""}
+        result = ev.run_case(self.layout, self.case("seeded"), self.opts(run, trials=1, script=lambda argv, box: (0, "")))
+        self.assertTrue(result["passed"], result)
+        company = seen["company"]
+        self.assertEqual(company["id"], ev.COMPANY)
+        self.assertIn(company["artifacts"]["dir"], seen["dirs"])
+        self.assertNotEqual(os.environ.get(jarvis_company.ENV_CONFIG), seen["config"])
+
+    def test_semente_que_nao_existe_e_problema_do_caso(self):
+        write(os.path.join(self.case_dir, "case.json"), case_json(seed="missing", company="yes"))
+        problems = ev.validate(self.layout, self.case("seeded"))
+        self.assertIn("seed: evals/seeds/missing/ is missing", problems)
+        self.assertIn("company: true or false", problems)
+
+
 class LedgerTest(Base):
     def test_gate_exige_passe_valido_de_cada_caso_de_regressao(self):
         self.assertEqual([s for _, s in ev.gate_problems(self.layout)], ["NEW"])

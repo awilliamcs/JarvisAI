@@ -78,7 +78,7 @@ DEFAULT_TRIALS = 3
 KINDS = ("agent", "stage", "trigger")
 SETS = ("regression", "capability")
 GRADER_TYPES = ("regex", "finding", "max_findings", "stage_status", "max_attempts", "gate", "file_exists", "llm")
-SKIP_DIRS = ("fixtures", "results")
+SKIP_DIRS = ("fixtures", "results", "seeds")
 # A version bump rewrites these lines in every SKILL.md: they are not part of what a case depends on.
 VERSION_LINE = re.compile(r"^(?:[ \t]+version:.*|\*\*(?:Version|Versão):\*\*.*)$", re.M)
 LEVELS = {"High": ("High", "Alto"), "Medium": ("Medium", "Médio", "Medio"), "Low": ("Low", "Baixo")}
@@ -246,6 +246,18 @@ def fixture_dir(layout, case):
     return os.path.join(layout.fixtures, case["fixture"]) if case.get("fixture") else None
 
 
+def seed_names(case):
+    seed = case.get("seed")
+    return [str(s) for s in (seed if isinstance(seed, list) else [seed] if seed else [])]
+
+
+def seed_dirs(layout, case, part="artifacts"):
+    """The `overlay` (code of the commit under review) or `artifacts` (the feature's artifacts) folders of a case, in
+    the order they are copied - a later one wins: the shared seeds evals/seeds/<name>/<part>/, then the case's own."""
+    found = [os.path.join(layout.evals, "seeds", name, part) for name in seed_names(case)]
+    return [d for d in found + [os.path.join(case["dir"], part)] if os.path.isdir(d)]
+
+
 def validate(layout, case, seen=None):
     """Problems of one case (empty = well formed). Nothing is run."""
     problems = list(case["problems"])
@@ -275,6 +287,11 @@ def validate(layout, case, seen=None):
                             f"(run `evals_run.py bake {case['fixture']} --through {case['baked']}`)")
     elif not os.path.isdir(os.path.join(fx, "repo")):
         problems.append(f"fixture: evals/fixtures/{case['fixture']}/repo/ is missing")
+    for name in seed_names(case):
+        if not os.path.isdir(os.path.join(layout.evals, "seeds", name)):
+            problems.append(f"seed: evals/seeds/{name}/ is missing")
+    if "company" in case and not isinstance(case["company"], bool):
+        problems.append("company: true or false")
     if case["kind"] == "agent":
         if not case.get("target") or not agent_file(layout, case["target"]):
             problems.append(f"target: {case.get('target')!r} is not an agent of agents/")
@@ -304,7 +321,7 @@ def grader_problems(g, kind):
     if not isinstance(g, dict) or g.get("type") not in GRADER_TYPES:
         return [f"type: {g.get('type') if isinstance(g, dict) else g!r} (use {', '.join(GRADER_TYPES)})"]
     kind_of, out = g["type"], []
-    if kind_of in ("stage_status", "max_attempts", "gate") and kind != "stage":
+    if kind_of in ("stage_status", "max_attempts") and kind != "stage":
         out.append(f"{kind_of} only exists in a stage case")
     if kind_of in ("finding", "max_findings") and kind != "agent":
         out.append(f"{kind_of} only exists in an agent case")
@@ -377,6 +394,9 @@ def case_hash(layout, case):
         files += [(layout.rel(p), False) for p in _tree(fx, skip=("baked",))]
         if case.get("baked"):
             files += [(layout.rel(p), False) for p in _tree(os.path.join(fx, "baked", str(case["baked"])))]
+    for name in seed_names(case):
+        if os.path.isdir(os.path.join(layout.evals, "seeds", name)):
+            files += [(layout.rel(p), False) for p in _tree(os.path.join(layout.evals, "seeds", name))]
     files += [(layout.rel(p), case["kind"] == "trigger") for p in watched_files(layout, case)]
     h = hashlib.sha256()
     for rel, description_only in sorted(set(files)):
@@ -428,6 +448,17 @@ def git(cwd, *argv, check=True):
     return (proc.stdout or "").strip()
 
 
+BYTECODE = shutil.ignore_patterns("__pycache__", "*.pyc")
+
+
+def _exclude_bytecode(repo):
+    """Running the tests must leave the tree clean (validate_state.py fails a dirty one): bytecode is never tracked."""
+    path = os.path.join(repo, ".git", "info", "exclude")
+    os.makedirs(os.path.dirname(path), exist_ok=True)
+    with open(path, "a", encoding="utf-8", newline="\n") as f:
+        f.write("__pycache__/\n*.pyc\n")
+
+
 def materialize(layout, case, work):
     """The case's repository in `work`: the fixture as the base commit, the overlay as the commit under review.
     Returns {repo, base, head, range, artifacts}."""
@@ -438,21 +469,23 @@ def materialize(layout, case, work):
     if case.get("baked"):
         baked = os.path.join(fx, "baked", str(case["baked"]))
         git(work, "clone", "--quiet", os.path.join(baked, "repo.bundle"), repo)
+        _exclude_bytecode(repo)
         if os.path.isdir(os.path.join(baked, "artifacts")):
             shutil.copytree(os.path.join(baked, "artifacts"), os.path.join(artifacts, case["fixture"]), dirs_exist_ok=True)
     else:
-        shutil.copytree(os.path.join(fx, "repo"), repo)
+        shutil.copytree(os.path.join(fx, "repo"), repo, ignore=BYTECODE)
         git(repo, "init", "--quiet")
+        _exclude_bytecode(repo)
         git(repo, "add", "-A")
         git(repo, "commit", "--quiet", "-m", "chore: base of the fixture")
     if os.path.isdir(os.path.join(fx, "artifacts")):  # hand-made seed of the artifacts (a card, a spec)
         shutil.copytree(os.path.join(fx, "artifacts"), os.path.join(artifacts, case["fixture"]), dirs_exist_ok=True)
     base = git(repo, "rev-parse", "HEAD")
-    overlay = os.path.join(case["dir"], "overlay")
-    if os.path.isdir(overlay) or case.get("delete"):
+    overlays = seed_dirs(layout, case, "overlay")
+    if overlays or case.get("delete"):
         git(repo, "checkout", "--quiet", "-b", str(case.get("branch") or "feature/change"))
-        if os.path.isdir(overlay):
-            shutil.copytree(overlay, repo, dirs_exist_ok=True)
+        for overlay in overlays:
+            shutil.copytree(overlay, repo, dirs_exist_ok=True, ignore=BYTECODE)
         for rel in case.get("delete") or []:
             target = os.path.join(repo, rel)
             if os.path.isfile(target):
@@ -460,7 +493,29 @@ def materialize(layout, case, work):
         git(repo, "add", "-A")
         git(repo, "commit", "--quiet", "-m", str(case.get("commit") or "feat: change under review"))
     head = git(repo, "rev-parse", "HEAD")
-    return {"repo": repo, "base": base, "head": head, "range": f"{base[:12]}..{head[:12]}", "artifacts": artifacts}
+    box = {"repo": repo, "base": base, "head": head, "range": f"{base[:12]}..{head[:12]}", "artifacts": artifacts}
+    seeds = seed_dirs(layout, case) if case.get("kind") == "agent" else []
+    if seeds:
+        plant_seeds(seeds, os.path.join(artifacts, case["fixture"]), sandbox_values(layout, case, box))
+    return box
+
+
+SEED_TEXT = (".md", ".json", ".jsonl", ".txt")
+
+
+def plant_seeds(seeds, target, values):
+    """Copies the artifact seeds to the project's artifacts, with the placeholders of the text files rendered: a seed
+    can name the commit under review ({head}, {range}) that exists only after the sandbox is committed."""
+    for seed in seeds:
+        for path in _tree(seed):
+            rel = os.path.relpath(path, seed)
+            dest = os.path.join(target, rel)
+            os.makedirs(os.path.dirname(dest), exist_ok=True)
+            if path.lower().endswith(SEED_TEXT):
+                with open(dest, "w", encoding="utf-8", newline="\n") as f:
+                    f.write(render(_read(path), values))
+            else:
+                shutil.copyfile(path, dest)
 
 
 def render(text, values):
@@ -476,7 +531,18 @@ def sandbox_values(layout, case, box):
             "key": case["key"], "company": COMPANY, "language": case["language"],
             "jarvis_root": layout.root.replace("\\", "/"), "case_dir": case["dir"].replace("\\", "/"),
             "fixture_dir": fx.replace("\\", "/"), "artifacts": box["artifacts"].replace("\\", "/"),
-            "digest": _read(digest).strip() if os.path.isfile(digest) else "(the fixture has no digest.md)"}
+            "digest": _read(digest).strip() if os.path.isfile(digest) else "(the fixture has no digest.md)",
+            "content": _content_tree(box["repo"])}
+
+
+def _content_tree(repo):
+    """The git tree of the sandbox's code (git_tree.content_tree): a seeded gate-log names it, because it changes with
+    the line endings of the machine's checkout."""
+    try:
+        import git_tree
+        return git_tree.content_tree(repo) or ""
+    except Exception:  # noqa: BLE001 - only a seed that names it needs it
+        return ""
 
 
 def user_config():
@@ -545,6 +611,11 @@ def _target_text(g, outcome, box, case):
         if kind == "doc":
             import jarvis_paths as jp
             return _read(jp.Paths(box["artifacts"], case["fixture"]).doc(case["key"], name))
+        if kind == "artifact":  # a glob from the project's artifacts folder; the last match (the newest version)
+            found = sorted(glob.glob(os.path.join(box["artifacts"], case["fixture"], render(name, {"key": case["key"]}))))
+            if not found:
+                return f"\0no artifact matches {name}"
+            return _read(found[-1])
     except Exception as e:  # noqa: BLE001 - a missing file is the grader's answer
         return f"\0unreadable: {e}"
     return "\0unknown target"
@@ -631,8 +702,14 @@ def trial_agent(layout, case, box, opts):
     values = sandbox_values(layout, case, box)
     prompt, fm = agent_prompt(layout, case, values)
     cfg = config_for(opts["tool"], case["target"], fm.get("model"), opts["cfg"])
-    run = opts["runner"](opts["tool"], prompt, cwd=box["repo"], cfg=cfg, role=case["target"],
-                         timeout=case.get("timeout_s"), dirs=[layout.root, case["dir"]])
+    dirs = [layout.root, case["dir"]]
+    if case.get("company"):  # the agent runs the flow's scripts with --company evals: the sandbox's configuration
+        with sandbox_config(case, box, opts["cfg"]):
+            run = opts["runner"](opts["tool"], prompt, cwd=box["repo"], cfg=cfg, role=case["target"],
+                                 timeout=case.get("timeout_s"), dirs=dirs + [box["artifacts"]])
+    else:
+        run = opts["runner"](opts["tool"], prompt, cwd=box["repo"], cfg=cfg, role=case["target"],
+                             timeout=case.get("timeout_s"), dirs=dirs)
     outcome = {"text": run.get("text") or "", "usage": run.get("usage"), "values": values, "seconds": run.get("seconds")}
     if not run.get("ok"):
         outcome["error"] = "usage limit" if run.get("limit") else "time limit" if run.get("timeout") else \

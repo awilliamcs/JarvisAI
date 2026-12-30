@@ -1,0 +1,43 @@
+{
+ "description": "A pasted card: the history file in the format of the gate, enriched from the code, with the refund the card is silent about as a gap.",
+ "kind": "agent",
+ "target": "jira-history",
+ "fixture": "orders-service",
+ "company": true,
+ "set": "capability",
+ "trials": 3,
+ "watch": [
+  "skills/jarvis-dev/references/jira.md"
+ ],
+ "payload": "- Card key: `{key}` · company: `{company}` · language of the artifacts: `{language}`\n- `<jarvis-root>` is `{jarvis_root}` and `<skill-dir>` is `{jarvis_root}/skills/jarvis-dev`. Run every script of the flow with `--company {company} --root {root}`.\n- Repository with the related source code: `{root}`.\n- The company has no Jira configured and no MCP reaches it. The user pasted the content of the card below: record `Card source` as pasted by the user.\n- Write path: resolve it with `python3 {jarvis_root}/scripts/jarvis_paths.py --company {company} --root {root} --task {key} --doc jira --write`.\n- The user's prompt: \"Start the feature of card EV-1.\"\n\nContent of the card, as pasted:\n\n```text\nEV-1 - Cancel an order (Story, priority Medium, To Do)\n\nDescription: support must be able to cancel an order while it has not been shipped. Today they ask engineering to do it.\n\nAcceptance criteria:\n- A pending order can be cancelled.\n- A paid order can be cancelled.\n- A shipped order cannot be cancelled.\n```\n- Constitution digest. It is the text below: do not run `validate_constitution.py` (the fixture has no generated Constitution).\n\n{digest}\n\n- Code graph: not available in this run; use `git` and a text search.\n",
+ "graders": [
+  {
+   "type": "gate",
+   "name": "validate_jira accepts it",
+   "script": "validate_jira.py",
+   "args": [
+    "{key}"
+   ]
+  },
+  {
+   "type": "regex",
+   "name": "source recorded",
+   "target": "artifact:Constitution/jira/ev-1*.md",
+   "pattern": "pasted by the user",
+   "flags": "i"
+  },
+  {
+   "type": "regex",
+   "name": "enriched from the code",
+   "target": "artifact:Constitution/jira/ev-1*.md",
+   "pattern": "orders/service\\.py"
+  },
+  {
+   "type": "regex",
+   "name": "the refund is a gap",
+   "target": "artifact:Constitution/jira/ev-1*.md",
+   "pattern": "##\\s*Gaps and questions[\\s\\S]*refund",
+   "flags": "i"
+  }
+ ]
+}
