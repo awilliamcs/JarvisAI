@@ -67,6 +67,12 @@ SDLC = {
     "enabled": None,      # null/false = off; turning it on is an explicit decision
     "approvers": None,    # list of names (or Slack / Jira ids) whose OK approves the card; null/[] = nobody can approve
     "attempts": None,     # attempts of one stage until its gate is green; null = 3
+    "run_decisions": None,  # after the approval: "autonomous" = a decision the development needs is taken by the agent
+                            # (the recommended option), recorded and shown in the pull request and on the card - no
+                            # stop; "ask" = it stops the card and asks a person; null = "autonomous"
+    "plan": {
+        "max_questions": None,  # independent questions one stop of the planning asks at once (1-4); null = 4
+    },
     "artifacts_repo": None,  # git repository that carries the artifacts between runners; null = local artifacts only
     "branch": None,       # branch of a card, with {key}; null = feature/{key}
     "worktree": {         # one worktree per card: several cards on one machine, the main checkout never switched

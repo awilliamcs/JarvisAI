@@ -684,7 +684,7 @@ class OrchestratorTest(unittest.TestCase):
                     self.calls.append(argv)
                     return 5, "  ERROR the branch conflicts with origin/main\nresult=CONFLICT base=origin/main files=1"
                 return super().__call__(argv, ctx)
-        orch = self.planned_and_approved(gates=ConflictGates())
+        orch = self.planned_and_approved(gates=ConflictGates(), cfg=config(run_decisions="ask"))
         self.assertEqual(orch.run(CARD), 10)
         result = sr.load(self.dir)
         self.assertEqual((result["status"], result["stage"], result["stop"]), (sr.NEEDS_INPUT, "push", "base-conflict"))

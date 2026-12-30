@@ -6,7 +6,9 @@
 
 O `jarvis-sdlc` roda o mesmo fluxo do `jarvis-dev` (Constitution → Specify → Plan → Tasks → Execute → Validation → testes de
 aceitação → push → Entrega) sem uma pessoa no teclado. As pessoas ficam onde importam: respondem às perguntas do
-planejamento, um aprovador nomeado dá o OK e uma pessoa revisa o pull request no final. A conversa acontece numa thread
+planejamento - todas, antes de o desenvolvimento começar -, um aprovador nomeado dá o OK e uma pessoa revisa o pull
+request no final. Depois do OK o desenvolvimento não para por uma decisão: segue a recomendada e diz isso no pull
+request e no card. A conversa acontece numa thread
 do Slack ou, para a empresa sem Slack, nos comentários do próprio card.
 
 O `jarvis-dev` e o `jarvis-docs` não mudam. O `jarvis-sdlc` é uma skill separada e um conjunto de scripts; sem
@@ -41,12 +43,25 @@ guarda o estado em arquivos. É isso que o torna independente da ferramenta.
 | --- | --- | --- |
 | `plan` | constitution, specify, plan (opcional) | `NEEDS_INPUT` (pergunta para as pessoas) ou `AWAITING_APPROVAL` |
 | `run` | approve (grava a aprovação nos checkpoints), tasks, execute, validation, tests, push, delivery, pr, ci | `DONE` com o pull request aberto e o CI dele verde |
-| `review` | rodadas de revisão por agentes, cada uma com sua correção e push | `DONE`, ou `NEEDS_INPUT` (`review-rounds`) quando sobram achados bloqueantes depois da última rodada |
+| `review` | rodadas de revisão por agentes, cada uma com sua correção e push | `DONE` (achados bloqueantes que sobram depois da última rodada são aceitos como decisão autônoma), ou `NEEDS_INPUT` (`review-rounds`) com `run_decisions: ask` |
 
 Regras que não cedem:
 
 - **Só o OK de uma pessoa nomeada inicia o desenvolvimento.** O aprovador precisa estar em `sdlc.approvers`. A aprovação
   fica nos checkpoints como `sdlc (OK by <aprovador>, <referência>)`, e a referência é o link da mensagem do OK.
+- **As perguntas vêm antes do OK; depois dele, o desenvolvimento decide.** O planejamento pergunta toda decisão de que
+  o desenvolvimento pode precisar - as Decisões de Desenvolvimento do Clarify: limites do escopo, dependência nova,
+  testes existentes em conflito, mudança de contrato ou de dados, como testar -, várias de uma vez (até
+  `sdlc.plan.max_questions`, 4, numa mensagem, respondidas por número; "aceito as recomendações" fica com a opção
+  recomendada de cada uma). As tomadas como premissa vão junto com o pedido de OK, para o aprovador ver o que o
+  desenvolvimento vai aplicar. Depois do OK, com `sdlc.run_decisions: autonomous` (o padrão), nenhuma decisão para o
+  card: a etapa fica com a Decisão de Desenvolvimento, senão com uma resposta anterior de uma pessoa, senão com a opção
+  mais razoável, e a registra como decisão autônoma. Uma pergunta que a etapa escreve mesmo assim é respondida com a
+  recomendação dela (a etapa que continua perguntando depois de 3 respostas falha o card), e cada parada do
+  orquestrador abaixo tem um padrão. Toda decisão autônoma vai para uma seção da descrição do pull request, para um
+  comentário no card (atualizado, não repetido), para a mensagem final do Slack e para o painel central; o que uma
+  delas deixa em aberto - testes de aceitação ou CI não verdes, conflito com a base, achado de guardrail - mantém o pull
+  request como rascunho. `run_decisions: ask` mantém cada uma dessas paradas como pergunta para uma pessoa.
 - **Gate vermelho nunca é pulado.** A etapa roda de novo com a saída do gate, até `sdlc.attempts` (padrão 3); depois o
   card para em `FAILED`.
 - **O desenvolvimento começa pelo teste.** No `execute`, os testes de cada tarefa são escritos e vistos falhando
@@ -65,8 +80,10 @@ Regras que não cedem:
 - **Os testes de aceitação rodam antes do push.** Para a empresa com arquivo de testes (`companies[].tests`) e o card
   cujo `tasks.md` tem cenários de aceitação, a etapa `tests` sobe o projeto e os projetos de que ele depende, roda os
   cenários numa sessão nova, para o que subiu e publica o resultado com o relatório no card. Cenário que falha ganha
-  uma correção e uma nova rodada, no máximo 3; depois disso o card para com uma pergunta (`acceptance-rounds`), e só a
-  resposta de uma pessoa deixa seguir sem os testes - registrada com o nome da pessoa e citada no pull request.
+  uma correção e uma nova rodada, no máximo 3; depois disso o card é publicado sem eles, com os cenários que falharam
+  na decisão autônoma e o pull request como rascunho (o mesmo quando os testes não podem ser preparados no runner). Com
+  `run_decisions: ask` ele para com uma pergunta (`acceptance-rounds`), e só a resposta de uma pessoa deixa seguir sem
+  os testes - registrada com o nome da pessoa e citada no pull request.
   Projeto cuja autenticação exige uma pessoa para fazer login pula a etapa neste fluxo. Sem arquivo de testes a
   etapa fica `skipped`.
   Cada rodada de revisão que muda código roda os cenários de novo antes do push.
@@ -76,14 +93,17 @@ Regras que não cedem:
   partir dele. O gate de `tasks` exige o `## Pre-PR Coverage` do `tasks.md`: cada passo do CI do pull request (Lint,
   Typecheck, Build, Tests) aponta para a parte do comando de Build que o roda, ou `n/a` com um motivo.
 - **A branch faz merge com a base antes de ser publicada.** O push para quando a branch conflita com a base do pull
-  request (`base-conflict`: uma pessoa traz a base, ou responde "prosseguir" (ou "proceed") para publicar como está).
+  request: ela é publicada como está, como decisão autônoma, e o pull request fica como rascunho para uma pessoa trazer
+  a base. Com `run_decisions: ask` o push para (`base-conflict`): uma pessoa traz a base, ou responde "prosseguir" (ou
+  "proceed") para publicar como está.
 - **Um push recusado nunca é destravado por uma resposta.** O fluxo não força um push e não publica em branch
   protegida. A parada diz o que uma pessoa precisa corrigir - `push-protected` (a branch do card é protegida),
   `push-rejected` (o remoto recusou: rejeitado, credenciais, rede), `push-moved` (a branch no remoto tem commits que a
   do card não tem) ou `push-blocked` (o repositório não está em condição de ser publicado) - e qualquer resposta roda o
   mesmo push de novo.
-- **As rodadas de revisão terminam por escolha de uma pessoa.** Quando a última rodada (`review.max_rounds`) ainda tem
-  achado bloqueante o card para (`review-rounds`): uma resposta que começa com "prosseguir" (ou "proceed", "aceitar")
+- **As rodadas de revisão têm fim.** Quando a última rodada (`review.max_rounds`) ainda tem achado bloqueante, a
+  revisão termina com os achados em aberto, como decisão autônoma listada no pull request e no card. Com
+  `run_decisions: ask` o card para (`review-rounds`): uma resposta que começa com "prosseguir" (ou "proceed", "aceitar")
   encerra a revisão com os achados em aberto - eles são listados num comentário no pull request e no card, com quem
   aceitou - e qualquer outra resposta dá mais uma rodada.
   Com `companies[].ci.merged_build: true` e uma base que andou, o Build também roda no merge, numa worktree
@@ -94,7 +114,8 @@ Regras que não cedem:
   vai para uma correção com os checks que falharam, um push e uma nova leitura, até `ci.max_rounds`, e depois para
   (`ci-red`). Ainda rodando depois de `ci.timeout_s` para como `ci-pending`; sem CI com `ci.required` para como
   `ci-none`. Resposta começando com "prosseguir" (ou "proceed") entrega o pull request como está; qualquer outra
-  resposta dá mais uma rodada.
+  resposta dá mais uma rodada. Com `run_decisions: autonomous`, CI ainda vermelho depois das rodadas, ou ainda
+  rodando, é entregue como rascunho - só o `ci-none` para.
 - **Ninguém faz merge, nada entra em main/master.** O fluxo abre ou atualiza o pull request e comenta nele; o merge é
   de uma pessoa. Acima de todo agente e de toda configuração, nenhuma etapa faz merge, aprova ou liga o auto-merge, e
   nada recebe commit, merge ou push em `main`/`master` (o `push_feature.py` responde `FORBIDDEN`, `push-forbidden`). As
@@ -123,7 +144,9 @@ Regras que não cedem:
   plan, tasks, execute, validation, delivery e cada rodada de correção) uma sessão separada, somente leitura, confere o
   resultado contra elas. `PASS` e `WARN` ficam registrados e o card segue; `FAIL` para o card em `NEEDS_INPUT`
   (`guardrail-fail`) com os achados na thread - resposta começando com "prosseguir" (ou "proceed") aceita o resultado
-  como está, qualquer outra resposta é a instrução da correção, e a checagem roda de novo. Checagem que não consegue
+  como está, qualquer outra resposta é a instrução da correção, e a checagem roda de novo. Depois do OK, com
+  `run_decisions: autonomous`, um `FAIL` vai duas vezes para uma correção com os achados e depois é aceito, como
+  decisão autônoma (o pull request como rascunho). Checagem que não consegue
   rodar (arquivo ausente, resposta inválida) fica registrada e nunca bloqueia.
 - **Uma empresa, um conjunto de credenciais.** As credenciais de Jira, Slack, GitHub e LLM são lidas do bloco ou das
   variáveis da própria empresa e nunca são compartilhadas entre empresas.
@@ -342,6 +365,8 @@ Por empresa:
   "enabled": true,
   "approvers": ["Maria Silva"],
   "attempts": 3,
+  "run_decisions": null,
+  "plan": { "max_questions": null },
   "artifacts_repo": "https://github.com/acme-org/acme-artifacts.git",
   "branch": "feature/{key}",
   "worktree": { "enabled": null, "dir": null },
@@ -365,6 +390,10 @@ Por empresa:
 o `sdlc.pr`, e o agente de pull request da empresa vence os dois. `draft: true` quer dizer sempre rascunho: o pull
 request nunca é marcado como pronto para revisão, nem com o CI verde. O token é só o da empresa (`pr.token`, o
 `github.token` da empresa, `JARVIS_GITHUB_TOKEN_<ID>` ou o `GITHUB_TOKEN` do runner).
+
+`run_decisions`: `null` ou `autonomous` = depois do OK o desenvolvimento toma as decisões sozinho e as registra (pull
+request, card, Slack, painel); `ask` = toda decisão do desenvolvimento para o card para uma pessoa.
+`plan.max_questions`: quantas perguntas independentes uma parada do planejamento leva (`null` = 4, no máximo 4).
 
 `slack.enabled`: `null` ou `true` = o Slack é usado quando há um canal e um token (ou um webhook) configurados; `false`
 = desligado, mesmo configurado. Desligado ou não configurado, as paradas de um card vão para comentários nele.

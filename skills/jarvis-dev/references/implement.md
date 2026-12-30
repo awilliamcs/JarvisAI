@@ -14,6 +14,8 @@ This is where the code gets written. Every task follows the same cycle, which is
 
 **Read the Constitution digest** - `python3 <jarvis-root>/scripts/validate_constitution.py --digest execute --company <id>` (code standards, errors and logs, tests, security, Definition of Done, AI rules, allowed and forbidden dependencies; see [constitution.md](constitution.md)). The rules there take precedence over the general preferences in [coding-principles.md](coding-principles.md). Need a dependency outside the allowed list? Stop and ask. Run it once per execution of the stage. A worker runs the same command itself, once, at the start of its batch - the payload carries the command, never the text (the Verifier runs `--digest verifier`).
 
+**Development decisions - read them before the first task.** The implementation decisions were taken in the Specify, so that the Execute does not stop for them: the `## Development Decisions` section of `clarify.md` (`## Decisões de Desenvolvimento` in a Portuguese one) or, with an inline spec, the `**Decisions**` line of the `tasks.md` header (`**Decisões**`). When a doubt comes up during a task - an existing test that asserts the old behavior, a dependency, the scope boundary, a contract, existing data, how to test - look there first: a doubt the decisions settle is **applied, not asked**, and you say in the task's report which decision you applied. Only what they do not settle is asked, as the stop points below say. The decisions never override the Constitution: a dependency outside its allowed list is still an amendment.
+
 **Read [coding-principles.md](coding-principles.md) and state:**
 
 1. **Assumptions** - What am I assuming? Is there any uncertainty?
@@ -78,7 +80,7 @@ If the task includes tests (per the Tests field and the **Test Coverage Matrix**
 - Do NOT delete or skip test cases
 - Do NOT use the test framework's skip/disable/pending mechanism to get around failing tests
 
-If a test is genuinely wrong (it tests the wrong behavior according to the spec), STOP and ask the user <!-- stop:test-wrong -->
+If a test is genuinely wrong (it tests the wrong behavior according to the spec), first check the development decisions: when they already settle it (e.g. "the new rule wins; that test is updated"), apply them and name the test and the decision in the task's report. Otherwise STOP and ask the user <!-- stop:test-wrong -->
 before modifying it. Never change a test silently.
 
 If the task does NOT include tests (e.g. entities only, configuration only), skip to Step 4b.
@@ -107,7 +109,7 @@ Write the minimal implementation needed to satisfy the task's success criteria: 
 **HARD CONSTRAINTS:**
 
 - The test integrity rules from step 4 still apply: do NOT weaken, delete or skip/disable tests. The tests are the spec - the implementation adapts to them, not the other way around.
-- Modify a test only to fix a genuinely wrong assertion, and ask the user first.
+- Modify a test only to fix a genuinely wrong assertion, and ask the user first - unless the development decisions already settle it (step 4).
 - Minimal code to pass - the cleanup comes after the green (step 6, Refactor); a larger restructuring is a refactoring task
 
 Follow [coding-principles.md](coding-principles.md):

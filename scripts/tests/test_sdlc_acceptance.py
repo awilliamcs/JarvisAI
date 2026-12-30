@@ -56,8 +56,11 @@ class TestsStageTest(unittest.TestCase):
         self.addCleanup(self.tmp.cleanup)
         self.dir = os.path.join(self.tmp.name, "Plan", "NN-1", "sdlc")
 
+    decisions = None   # sdlc.run_decisions of the company (None = the default, autonomous)
+
     def make(self, scripts=None, tool=None, applies=True, offline=False):
-        ctx = sdlc_run.Context("NN-1", "acme", self.tmp.name, self.dir, cfg=config(), tool="claude", offline=offline)
+        cfg = config(**({"run_decisions": self.decisions} if self.decisions else {}))
+        ctx = sdlc_run.Context("NN-1", "acme", self.tmp.name, self.dir, cfg=cfg, tool="claude", offline=offline)
         self.tool = tool or self.__dict__.get("tool") or FakeTool()
         self.scripts = scripts or self.__dict__.get("scripts") or Scripts()
         orch = sdlc_run.Orchestrator(ctx, agent=self.tool, gate=self.scripts, acceptance=lambda c: applies,
@@ -130,6 +133,7 @@ class TestsStageTest(unittest.TestCase):
         self.assertEqual([r["result"] for r in entry["rounds"]], ["FAIL", "PASS"])
 
     def test_after_three_rounds_a_person_decides(self):
+        self.decisions = "ask"
         orch = self.approved(scripts=Scripts(verdicts=("FAIL",)))
         self.assertEqual(orch.run(CARD), 10)
         result = sr.load(self.dir)
@@ -147,6 +151,7 @@ class TestsStageTest(unittest.TestCase):
         self.assertIn("push_feature.py", self.scripts.names())
 
     def test_proceed_records_the_decision_of_the_person_and_publishes(self):
+        self.decisions = "ask"
         orch = self.approved(scripts=Scripts(verdicts=("FAIL",)))
         self.assertEqual(orch.run(CARD), 10)
         orch.answer("Proceed: the QA environment is down until Monday", by="Ana")
@@ -160,6 +165,7 @@ class TestsStageTest(unittest.TestCase):
         self.assertIn("push_feature.py", self.scripts.names())
 
     def test_something_missing_on_the_runner_is_a_question(self):
+        self.decisions = "ask"
         orch = self.approved(scripts=Scripts(prepare="INVALID"))
         self.assertEqual(orch.run(CARD), 10)
         result = sr.load(self.dir)

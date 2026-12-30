@@ -152,6 +152,12 @@ CLARIFY_PT = """# Clarify de Login
 
 N/A porque o login não chama dependência externa.
 
+## Decisões de Desenvolvimento
+
+| ID     | Pergunta / cenário | Resposta | Registrado na spec | Status |
+| ------ | ------------------ | -------- | ------------------ | ------ |
+| CLR-03 | migrar as sessões antigas? | não: as sessões antigas expiram sozinhas | Fora do Escopo | Resolvido |
+
 ---
 
 ## Dimensões Implícitas
@@ -203,6 +209,12 @@ CLARIFY_EN = """# Clarify of Login
 ## Error Handling
 
 N/A because the login calls no external dependency.
+
+## Development Decisions
+
+| ID     | Question / scenario | Answer | Recorded in the spec | Status |
+| ------ | ------------------- | ------ | -------------------- | ------ |
+| CLR-03 | migrate the old sessions? | no: the old sessions expire by themselves | Out of Scope | Resolved |
 
 ---
 
@@ -420,6 +432,38 @@ class TestClarify(unittest.TestCase):
                               ("## Developer Checkpoint", "Checkpoint do Desenvolvedor")):
             errors, _ = clarify_check(CLARIFY_EN.replace(heading, "## Something Else"))
             self.assertTrue(any(f"missing required section: ## {heading[3:]} / {name}" in e for e in errors), (heading, errors))
+
+    def test_decisoes_de_desenvolvimento(self):
+        section = ("## Development Decisions\n\n| ID     | Question / scenario | Answer | Recorded in the spec | Status |\n"
+                   "| ------ | ------------------- | ------ | -------------------- | ------ |\n"
+                   "| CLR-03 | migrate the old sessions? | no: the old sessions expire by themselves | Out of Scope | Resolved |\n\n")
+        self.assertIn(section, CLARIFY_EN)
+        without = CLARIFY_EN.replace(section, "")
+        # approved before the section existed: a warning, never an error (a feature in progress resumes as it is)
+        errors, warnings = clarify_check(without)
+        self.assertEqual(errors, [])
+        self.assertTrue(any("no '## Development Decisions / Decisões de Desenvolvimento' section" in w for w in warnings), warnings)
+        # a new feature (checkpoint still pending) needs it
+        pending = without.replace("- **Status:** Approved", "- **Status:** Pending")
+        errors, _ = clarify_check(pending, checkpoint=False)
+        self.assertTrue(any("missing required section: ## Development Decisions / Decisões de Desenvolvimento" in e
+                            for e in errors), errors)
+        # N/A with the reason is enough
+        na = CLARIFY_EN.replace(section, "## Development Decisions\n\nN/A because the change touches one validator only.\n\n")
+        self.assertEqual(clarify_check(na), ([], []))
+        errors, _ = clarify_check(CLARIFY_EN.replace(section, "## Development Decisions\n\nNothing.\n\n"))
+        self.assertTrue(any("'Development Decisions / Decisões de Desenvolvimento' has no item" in e for e in errors), errors)
+        # Resolved: a Requirement ID, the spec's Out of Scope or its CLR-NN in the Assumptions; nothing else
+        self.assertEqual(clarify_check(CLARIFY_EN.replace("| Out of Scope | Resolved |", "| AUTH-01 | Resolved |")), ([], []))
+        self.assertEqual(clarify_check(CLARIFY_EN.replace("| Out of Scope | Resolved |", "| Fora do Escopo | Resolved |")), ([], []))
+        errors, _ = clarify_check(CLARIFY_EN.replace("| Out of Scope | Resolved |", "| the team | Resolved |"))
+        self.assertTrue(any("CLR-03: Resolved / Resolvido without a Requirement ID, 'Out of Scope'" in e for e in errors), errors)
+        confirmed = SPEC_EN.replace("## Assumptions & Open Questions", "## Assumptions & Open Questions\n\nOld sessions expire (CLR-03).", 1)
+        self.assertEqual(clarify_check(CLARIFY_EN.replace("| Out of Scope | Resolved |", "| Assumptions | Resolved |"),
+                                       confirmed), ([], []))
+        # in the other categories, Out of Scope does not replace the Requirement ID
+        errors, _ = clarify_check(CLARIFY_EN.replace("| AUTH-02 | Resolved |", "| Out of Scope | Resolved |"))
+        self.assertTrue(any("CLR-01: Resolved / Resolvido without a Requirement ID in" in e for e in errors), errors)
 
     def test_escopo_ausente_ou_invalido_reprova(self):
         errors, _ = clarify_check(CLARIFY_EN.replace("**Scope:** Large\n", ""))

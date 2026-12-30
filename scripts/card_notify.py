@@ -38,6 +38,7 @@ TEXTS = {
         "LIMIT": "{key} stopped at {stage}: usage limit reached on every subscription and API key. It resumes by itself.",
         "question": "Question", "options": "Options", "reason": "Reason", "not_ready": "The card is not ready for development",
         "dashboard": "Dashboard",
+        "dev_defaults": "Development decisions taken as assumptions in the planning - the OK approves them and the development follows them",
         "how_answer": "To answer: comment on this card starting with `{prefix}` followed by the answer.",
         "how_choice": "`{prefix} proceed` accepts the result as it is; any other text after `{prefix}` is the instruction of the fix.",
         "how_approve_comment": "To approve: an approver comments `{prefix} ok` on this card.",
@@ -56,6 +57,7 @@ TEXTS = {
         "LIMIT": "{key} parou em {stage}: limite de uso atingido em todas as assinaturas e API keys. Ele retoma sozinho.",
         "question": "Pergunta", "options": "Opções", "reason": "Motivo", "not_ready": "O card não está pronto para o desenvolvimento",
         "dashboard": "Painel",
+        "dev_defaults": "Decisões de desenvolvimento tomadas como premissa no planejamento - o OK as aprova e o desenvolvimento as segue",
         "how_answer": "Para responder: comente neste card começando com `{prefix}` seguido da resposta.",
         "how_choice": "`{prefix} prosseguir` aceita o resultado como está; qualquer outro texto depois de `{prefix}` é a instrução da correção.",
         "how_approve_comment": "Para aprovar: um aprovador comenta `{prefix} ok` neste card.",
@@ -110,6 +112,9 @@ def text(result, language="en", company="", replies=None, dashboard_url=None):
     elif status == "AWAITING_APPROVAL":
         if result.get("stop") == "card-not-ready" and result.get("error"):
             lines.append(f"{t['not_ready']}: {result['error']}")
+        elif result.get("dev_defaults"):
+            lines.append(f"{t['dev_defaults']}:")
+            lines += [f"- {d.get('id')}: {d.get('question')} → {d.get('answer')}" for d in result["dev_defaults"]]
         if not replies:
             lines.append(t["how_manual_approve"].format(**values))
         elif replies.get("approval") == "column" and values["status"]:

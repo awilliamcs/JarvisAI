@@ -13,6 +13,9 @@ open_pr.py - the branch and the pull request of one card in jarvis-sdlc, and the
                  CI check on (`companies[].ci.enabled`, the default), it is opened as a draft: ci_status.py marks it
                  ready for review when the checks of that commit are green. The pull requests go to
                  <artifacts>/Plan/<KEY>/pull-requests.json (base, url, number, draft), read by the dashboard.
+                 --draft opens it as a draft whatever the configuration (jarvis-sdlc, when the run left something open).
+                 The decisions the unattended development took by itself (`decisions_log.py --by autonomous`) go at the
+                 end of the description, in a section of their own (autonomous_decisions.py), rewritten on every open.
   check <KEY>    whether the flow opens the pull request: `result=ON bases=<targets> [agent=<name>]`, or `result=OFF
                  reason=...` (pr.enabled = false, no remote, a forge other than GitHub). A broken pull request agent
                  exits with AGENT_INVALID. jarvis-dev asks it before the Entrega: ON makes pull-request.md mandatory.
@@ -574,6 +577,8 @@ def main(argv=None):
     p.add_argument("key")
     jp.add_arguments(p)
     p.add_argument("--config", default=None, help=argparse.SUPPRESS)
+    p.add_argument("--draft", action="store_true",
+                   help="open: the pull request is opened as a draft whatever the configuration (something was left open)")
     args = p.parse_args(argv)
     if not args.company:
         print("open_pr: --company is required", file=sys.stderr)
@@ -619,13 +624,19 @@ def main(argv=None):
                 text = f.read()
         import push_feature
         paths = jp.from_args(args, "open_pr")
+        # the decisions the unattended development took by itself go at the end of the description, built from the
+        # question log, never by an LLM (jarvis-sdlc, run decisions autonomous); none -> the text is as it was written
+        import autonomous_decisions
+        found_decisions = autonomous_decisions.entries(paths.task(args.key))
+        if found_decisions or autonomous_decisions.START in text:
+            text = autonomous_decisions.with_section(text, found_decisions, jp.resolve_language(args.company, None))
         pushed = push_feature.read_push(paths.task(args.key))
         # with the CI check on, the pull request is born a draft: its checks run, and it is marked ready for review only
         # when they are green (ci_status.py ready) - a person never gets a pull request whose CI is red
         import ci_status
         ci_on = ci_status.settings(card_ready.company_block(cfg, company["id"], "ci"))["enabled"]
         found = open_all(root, block, company["id"], args.key, text, pushed=pushed,
-                         draft=True if ci_on and ci_status.github_remote(root) else None)
+                         draft=True if args.draft or (ci_on and ci_status.github_remote(root)) else None)
         if not found:
             print("result=DISABLED")
             return 0

@@ -277,7 +277,7 @@ class CiStageTest(unittest.TestCase):
                         len(scripts) - 1 - scripts[::-1].index("push_feature.py"))  # a correção passa no gate e é publicada
 
     def test_vermelho_depois_das_rodadas_chama_uma_pessoa_e_proceed_entrega(self):
-        cfg = config()
+        cfg = config(run_decisions="ask")
         cfg["companies"][0]["ci"] = {"max_rounds": 1}
         orch = self.make(["RED", "RED"], cfg=cfg)
         self.assertEqual(self.developed(orch), 10)
@@ -293,7 +293,7 @@ class CiStageTest(unittest.TestCase):
         self.assertEqual(self.ci_calls()[-1], "ready")
 
     def test_resposta_comum_compra_mais_uma_rodada(self):
-        cfg = config()
+        cfg = config(run_decisions="ask")
         cfg["companies"][0]["ci"] = {"max_rounds": 1}
         orch = self.make(["RED", "RED", "GREEN"], cfg=cfg)
         self.assertEqual(self.developed(orch), 10)
@@ -316,7 +316,7 @@ class CiStageTest(unittest.TestCase):
         self.assertEqual(sr.load(self.dir)["stop"], "ci-none")
 
     def test_ainda_rodando_pergunta_e_a_resposta_espera_de_novo(self):
-        orch = self.make(["PENDING", "GREEN"])
+        orch = self.make(["PENDING", "GREEN"], cfg=config(run_decisions="ask"))
         self.assertEqual(self.developed(orch), 10)
         self.assertEqual(sr.load(self.dir)["stop"], "ci-pending")
         orch.answer("wait", by="Ana")

@@ -109,7 +109,7 @@ class ReviewLoopTest(unittest.TestCase):
         self.assertIn("No findings", self.comments[1])
 
     def test_limite_de_rodadas_chama_uma_pessoa_e_a_resposta_da_mais_uma(self):
-        cfg = config(review={"max_rounds": 2, "blocking": None})
+        cfg = config(review={"max_rounds": 2, "blocking": None}, run_decisions="ask")
         orch = self.developed({"review": [review(HIGH), review(HIGH), review()]}, cfg=cfg)
         self.assertEqual(orch.review(), 10)
         result = sr.load(self.dir)
@@ -122,7 +122,7 @@ class ReviewLoopTest(unittest.TestCase):
         self.assertEqual(self.tool.calls[self.before:], ["review", "fix", "review", "fix", "review"])
 
     def test_aceitar_encerra_a_revisao_com_os_achados_em_aberto(self):
-        cfg = config(review={"max_rounds": 1, "blocking": None})
+        cfg = config(review={"max_rounds": 1, "blocking": None}, run_decisions="ask")
         orch = self.developed({"review": [review(HIGH), review(HIGH), review(HIGH)]}, cfg=cfg)
         self.assertEqual(orch.review(), 10)
         orch.answer("mais uma", by="João Lima")                 # outra resposta: mais uma rodada, que ainda bloqueia
@@ -140,7 +140,7 @@ class ReviewLoopTest(unittest.TestCase):
         self.assertIn("review_accepted", [e["event"] for e in sr.read_jsonl(self.dir, sr.EVENTS_FILE)])
 
     def test_aceite_antigo_nao_vale_para_uma_pergunta_nova(self):
-        cfg = config(review={"max_rounds": 1, "blocking": None})
+        cfg = config(review={"max_rounds": 1, "blocking": None}, run_decisions="ask")
         orch = self.developed({"review": [review(HIGH), review(HIGH)]}, cfg=cfg)
         self.assertEqual(orch.review(), 10)
         orch.answer("proceed", by="Maria Souza")
@@ -171,7 +171,7 @@ class ReviewLoopTest(unittest.TestCase):
 
     def test_pergunta_na_correcao(self):
         ask = {"status": "needs_input", "summary": "x", "question": {"text": "O achado exige mudar a regra. Mudar?", "stop": "finding-discard"}}
-        orch = self.developed({"review": [review(HIGH)], "fix": [ask]})
+        orch = self.developed({"review": [review(HIGH)], "fix": [ask]}, cfg=config(run_decisions="ask"))
         self.assertEqual(orch.review(), 10)
         self.assertEqual(sr.load(self.dir)["stop"], "finding-discard")
 

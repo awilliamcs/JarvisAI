@@ -120,7 +120,7 @@ def sdlc_card_flow():
     )
     for x, w, title, sub, color in heads:
         c.card(x - w / 2, 78, w, 56, title, sub, color)
-        c.ax.plot([x, x], [134, 850], color=EDGE, lw=1, linestyle=(0, (3, 3)), zorder=1)
+        c.ax.plot([x, x], [134, 836], color=EDGE, lw=1, linestyle=(0, (3, 3)), zorder=1)
 
     def note(y, h, value):
         c.ax.add_patch(FancyBboxPatch((runner - 150, y), 300, h, boxstyle="round,pad=0,rounding_size=6",
@@ -130,7 +130,8 @@ def sdlc_card_flow():
     c.arrow(people, 172, runner, 172, "@jarvis plan ABC-123")
     c.arrow(runner, 207, jira, 207, T("reads the card", "lê o card"))
     note(225, 34, "plan:  constitution → specify → plan")
-    c.arrow(runner, 295, people, 295, T("question (NEEDS_INPUT)", "pergunta (NEEDS_INPUT)"), dashed=True)
+    c.arrow(runner, 295, people, 295, T("questions, several at once (NEEDS_INPUT)",
+                                        "perguntas, várias de uma vez (NEEDS_INPUT)"), dashed=True)
     c.arrow(people, 330, runner, 330, T("@jarvis <answer>", "@jarvis <resposta>"))
     c.arrow(runner, 365, people, 365, T("planning ready (AWAITING_APPROVAL)",
                                         "planejamento pronto (AWAITING_APPROVAL)"), dashed=True)
@@ -138,7 +139,8 @@ def sdlc_card_flow():
     c.arrow(runner, 435, jira, 435, T("approved → in progress", "aprovado → em andamento"))
     note(455, 48, T("run:  tasks → execute → validation\n→ tests → push → delivery",
                     "run:  tasks → execute → validation\n→ testes → push → entrega"))
-    c.arrow(runner, 540, github, 540, T("opens the pull request", "abre o pull request"), at=0.3)
+    c.arrow(runner, 540, github, 540, T("opens the pull request + autonomous decisions",
+                                        "abre o pull request + decisões autônomas"), at=0.3)
     c.arrow(runner, 575, jira, 575, T("in review", "em revisão"))
     note(595, 48, T("review:  agent review → fix → tests → push\n(rounds)",
                     "review:  revisão por agentes → correção → testes → push\n(rodadas)"))
@@ -148,7 +150,10 @@ def sdlc_card_flow():
     c.arrow(github, 750, runner, 750, T("after the merge: close", "depois do merge: close"), dashed=True, at=0.22)
     c.arrow(runner, 785, jira, 785, T("done", "concluído"))
     c.arrow(runner, 820, people, 820, T("card closed", "card fechado"), dashed=True)
-    c.text(30, 876, T("Every run posts a start and an end message in the thread. The flow never merges.",
+    c.text(30, 856, T("After the OK the development decides by itself and lists its decisions on the pull request and on the card.",
+                      "Depois do OK o desenvolvimento decide sozinho e lista as decisões no pull request e no card."),
+           size=9, color=MUTED)
+    c.text(30, 880, T("Every run posts a start and an end message in the thread. The flow never merges.",
                       "Toda execução publica uma mensagem de início e de fim na thread. O fluxo nunca faz merge."),
            size=9, color=MUTED)
     return c
@@ -206,7 +211,8 @@ def sdlc_card_states():
          T("AWAITING_APPROVAL · exit 11 · until @jarvis ok", "AWAITING_APPROVAL · código 11 · até o @jarvis ok"), AMBER),
         (T("Running", "Executando"), T("run: tasks … pull request", "run: tasks … pull request"), GREEN),
         (T("Reviewing", "Revisando"), T("review: agent review, fix, push", "review: revisão, correção, push"), PURPLE),
-        (T("Done", "Concluído"), T("DONE · exit 0 · pull request open", "DONE · código 0 · pull request aberto"), TEAL),
+        (T("Done", "Concluído"), T("DONE · exit 0 · pull request open (a draft if left open)",
+                                   "DONE · código 0 · PR aberto (rascunho se algo ficou aberto)"), TEAL),
         (T("Closed", "Fechado"), T("close, after the merge: card done or issue closed",
                                     "close, depois do merge: card concluído ou issue fechada"), SLATE),
     )
@@ -215,9 +221,11 @@ def sdlc_card_states():
         c.card(x, 200, 158, 86, title, sub, color, title_size=9.5, sub_size=8)
         if i:
             c.arrow(x - 18, 243, x, 243, scale=8)
-    c.card(130, 76, 560, 72, T("Needs input", "Precisa de resposta"),
-           T("NEEDS_INPUT · exit 10 · a question in the Slack thread; a person's answer resumes the card",
-             "NEEDS_INPUT · código 10 · uma pergunta na thread do Slack; a resposta de uma pessoa retoma o card"), AMBER)
+    c.card(130, 76, 900, 72, T("Needs input", "Precisa de resposta"),
+           T("NEEDS_INPUT · exit 10 · the planning's questions, several at once; after the OK only a refused push or a "
+             "missing required CI - the development decides the rest (run_decisions: ask stops at each decision)",
+             "NEEDS_INPUT · código 10 · as perguntas do planejamento, várias de uma vez; depois do OK só um push recusado "
+             "ou o CI exigido ausente - o resto o desenvolvimento decide (run_decisions: ask para em cada decisão)"), AMBER)
     for x in (160, 467, 643):
         c.arrow(x, 200, x, 148, both=True, color=AMBER)
     c.card(350, 340, 350, 92, T("Usage limit", "Limite de uso"),

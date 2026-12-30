@@ -35,12 +35,13 @@ The **last thing** you do is write this file, as UTF-8 JSON:
 | `status` | When | Extra fields |
 | -------- | ---- | ------------ |
 | `done` | The stage is finished and its exit gate passes when you run it | `"skipped": true` only when the stage's section allows skipping it |
-| `needs_input` | The policy says a person must decide | `"question": {"text": "<the question, self-contained>", "options": ["<option>", "..."], "stop": "<marker of the policy>"}` |
+| `needs_input` | The policy says a person must decide (in the run segment, only when the run decisions of this card are `ask` - see the policy) | `"question": {"text": "<the question, self-contained>", "options": ["<option>", "..."], "recommended": "<the option you recommend>", "stop": "<marker of the policy>"}` - or, for several independent decisions, `"questions": [{"text": "...", "options": ["..."], "recommended": "...", "stop": "..."}, ...]` (at most {{max_questions}}) |
 | `failed` | The stage cannot go on and no answer from a person would fix it | `"error": "<what stopped it>"`, `"stop": "<marker of the policy>"` |
 
 Rules of the result file:
 
 - Run the stage's exit gate yourself before writing `done`. The orchestrator runs it again; a red gate sends this stage back to you with the gate's output.
-- A question is **one decision**, written so that someone who did not follow the work can answer it: what is being decided, why it came up, the options and your recommendation first. At most two independent questions in the same `text`.
+- A question is **one decision**, written so that someone who did not follow the work can answer it: what is being decided, why it came up, the options and your recommendation (`recommended`, which is also the first option).
+- **Ask everything at once.** Every stop costs a new session and the wait for a person, so a stage that needs several independent decisions puts them all in `questions` - up to {{max_questions}} in one stop - instead of one per stop. A decision that depends on the answer of another waits for the next stop. The orchestrator joins them into one numbered message; the person answers by number, or with "accept the recommendations", which takes the `recommended` of each one.
 - Before writing `needs_input`, leave the artifacts consistent (save what is done) so that the next session of this stage continues from the files.
 - Without this file, or with it invalid, the stage counts as not finished.

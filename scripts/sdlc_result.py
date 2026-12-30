@@ -17,7 +17,11 @@ Two files, both in <artefatos>/Plan/<ID_Task>/sdlc/:
                  {"status": "done" | "needs_input" | "failed",
                   "summary": "<one paragraph>",
                   "skipped": false,                              # optional stage that does not apply
-                  "question": {"text": "...", "options": ["..."], "stop": "<marker>"},   # needs_input only
+                  "question": {"text": "...", "options": ["..."], "recommended": "...", "stop": "<marker>"},
+                                                                 # needs_input: one question, or
+                  "questions": [{"text": "...", "options": ["..."], "recommended": "..."}, ...],
+                                                                 # needs_input: up to MAX_QUESTIONS independent ones,
+                                                                 # joined into one numbered `question` by read_stage
                   "error": "..."}                                # failed only
 
 Exit code of `show` (and of sdlc_run.py): 0 DONE · 10 NEEDS_INPUT · 11 AWAITING_APPROVAL · 12 LIMIT (every subscription
@@ -46,6 +50,7 @@ STATUSES = (RUNNING, NEEDS_INPUT, AWAITING_APPROVAL, FAILED, DONE)
 EXIT_CODES = {DONE: 0, NEEDS_INPUT: 10, AWAITING_APPROVAL: 11, FAILED: 1, RUNNING: 1}
 EXIT_LIMIT = 12
 STAGE_STATUSES = ("done", "needs_input", "failed")
+MAX_QUESTIONS = 4   # independent questions in one stop: the limit of an AskUserQuestion call, the same in every flow
 
 
 def now():
@@ -125,7 +130,18 @@ def read_jsonl(sdlc_dir, name):
     return out
 
 
-def check_stage(data):
+def _question_problems(q, where):
+    if not isinstance(q, dict) or not str(q.get("text") or "").strip():
+        return [f"'{where}.text' is missing: needs_input must carry the question for the person"]
+    problems = []
+    if "options" in q and not (isinstance(q["options"], list) and all(isinstance(o, str) for o in q["options"])):
+        problems.append(f"'{where}.options' must be a list of strings")
+    if q.get("recommended") is not None and not isinstance(q.get("recommended"), str):
+        problems.append(f"'{where}.recommended' must be a string: the recommended option")
+    return problems
+
+
+def check_stage(data, max_questions=MAX_QUESTIONS):
     """Problems of a stage.json already parsed; empty list = valid."""
     problems = []
     if not isinstance(data, dict):
@@ -136,11 +152,18 @@ def check_stage(data):
     if not str(data.get("summary") or "").strip():
         problems.append("'summary' is missing: one paragraph of what the stage did")
     if status == "needs_input":
-        q = data.get("question")
-        if not isinstance(q, dict) or not str(q.get("text") or "").strip():
-            problems.append("'question.text' is missing: needs_input must carry the question for the person")
-        elif "options" in q and not (isinstance(q["options"], list) and all(isinstance(o, str) for o in q["options"])):
-            problems.append("'question.options' must be a list of strings")
+        items = data.get("questions")
+        if items is not None:
+            if not isinstance(items, list) or not items:
+                problems.append("'questions' must be a non-empty list of questions")
+            elif len(items) > max_questions:
+                problems.append(f"'questions' has {len(items)} questions: at most {max_questions} in one stop - keep the "
+                                "most important ones, the others come after their answers")
+            else:
+                for i, q in enumerate(items, 1):
+                    problems += _question_problems(q, f"questions[{i}]")
+        else:
+            problems += _question_problems(data.get("question"), "question")
     if status == "failed" and not str(data.get("error") or "").strip():
         problems.append("'error' is missing: failed must say what stopped the stage")
     if "skipped" in data and not isinstance(data["skipped"], bool):
@@ -197,16 +220,44 @@ def check_guardrail(data):
     return problems
 
 
-def read_stage(path):
-    """(data, problems) of the stage.json the tool wrote. Missing or invalid file -> (None, [reason])."""
+def join_questions(data):
+    """The one `question` a stop carries: `questions` (several independent ones) joined into a numbered text, each item
+    with its options and its recommendation, so that every channel (Slack, a comment on the card, `status`) shows them
+    as one message and one answer can settle all of them. The items stay in `question.items`."""
+    items = data.get("questions")
+    if not items:
+        return data.get("question")
+    if len(items) == 1:
+        return dict(items[0], stop=items[0].get("stop") or data.get("stop") or (data.get("question") or {}).get("stop"))
+    lines = []
+    for i, q in enumerate(items, 1):
+        line = f"{i}. {str(q.get('text')).strip()}"
+        if q.get("options"):
+            line += " Options: " + " | ".join(q["options"]) + "."
+        if q.get("recommended"):
+            line += f" Recommended: {q['recommended']}."
+        lines.append(line)
+    lines.append("Answer by number (\"1: ...; 2: ...\"), or \"accept the recommendations\" for all of them.")
+    stop = next((q.get("stop") for q in items if q.get("stop")), None) or (data.get("question") or {}).get("stop")
+    return {"text": "\n".join(lines), "options": [], "stop": stop or "clarify-question",
+            "items": [{k: q.get(k) for k in ("text", "options", "recommended") if q.get(k) is not None} for q in items]}
+
+
+def read_stage(path, max_questions=MAX_QUESTIONS):
+    """(data, problems) of the stage.json the tool wrote. Missing or invalid file -> (None, [reason]). Several
+    `questions` come back joined into the one `question` of the stop (join_questions)."""
     if not os.path.isfile(path):
         return None, [f"the stage did not write {os.path.basename(path)}"]
     try:
         data = _read_json(path)
     except (OSError, json.JSONDecodeError) as e:
         return None, [f"{os.path.basename(path)} is not valid JSON: {e}"]
-    problems = check_stage(data)
-    return (None, problems) if problems else (data, [])
+    problems = check_stage(data, max_questions)
+    if problems:
+        return None, problems
+    if data.get("status") == "needs_input" and data.get("questions"):
+        data["question"] = join_questions(data)
+    return data, []
 
 
 def exit_code(result):

@@ -32,11 +32,13 @@ spec.md
 clarify.md (required whenever there is a spec.md)
   ERROR  - the file does not exist
   ERROR  - header **Spec:** or **Escopo:** missing / invalid scope
-  ERROR  - one of the sections Casos de Borda, Estados Vazios, Tratamento de Erros or
-           Dimensões Implícitas is missing
+  ERROR  - one of the sections Casos de Borda, Estados Vazios, Tratamento de Erros, Decisões de Desenvolvimento or
+           Dimensões Implícitas is missing (a missing Decisões de Desenvolvimento is only a WARN when the
+           developer checkpoint is already Aprovado: a feature approved before the section existed resumes as it is)
   ERROR  - a category has no item and no "N/A porque ..."
   ERROR  - malformed or duplicate CLR-NN ID; empty answer; status invalid or Aberto
-  ERROR  - a Resolvido item does not cite a Requirement ID that exists in the spec
+  ERROR  - a Resolvido item does not cite a Requirement ID that exists in the spec (in Decisões de Desenvolvimento
+           a Resolvido item may instead cite the spec's Fora do Escopo, or have its CLR-NN in the spec's Assumptions)
   ERROR  - a Premissa item whose CLR-NN does not appear in the spec's Assumptions
   ERROR  - an N/A item without justification ("N/A porque ...")
   ERROR  - incomplete dimension sweep for the declared scope
@@ -96,6 +98,11 @@ REQUIRED_SECTIONS = [
 ]
 
 CLARIFY_CATEGORIES = ["Casos de Borda", "Estados Vazios", "Tratamento de Erros"]
+# Fourth category: the implementation decisions the development would otherwise stop to ask (scope boundary, new
+# dependency, existing tests in conflict, contract change, data migration, how to test). Asked in the Specify, so
+# the Execute applies them instead of stopping (references/specify.md › Development decisions).
+CLARIFY_DECISIONS_SECTION = "Decisões de Desenvolvimento"
+OUT_OF_SCOPE_RE = re.compile(r"fora do escopo|out of scope", re.IGNORECASE)
 CLARIFY_DIMENSIONS_SECTION = "Dimensões Implícitas"
 CLARIFY_CHECKPOINT_SECTION = "Checkpoint do Desenvolvedor"
 CLARIFY_STATUS = {"resolvido", "premissa", "n/a"}
@@ -506,10 +513,16 @@ def check_clarify(lines, spec_info, require_checkpoint):
 
     # Required categories.
     seen_ids = set()
-    for cat in CLARIFY_CATEGORIES:
+    approved = checkpoint_approved(lines)
+    for cat in CLARIFY_CATEGORIES + [CLARIFY_DECISIONS_SECTION]:
+        decisions = cat == CLARIFY_DECISIONS_SECTION
         b = section_bounds(lines, cat)
         if b is None:
-            errors.append(f"clarify: missing required section: ## {both(cat)}")
+            if decisions and approved:
+                warnings.append(f"clarify: no '## {both(cat)}' section - the checkpoint was approved before it existed; "
+                                "a new feature records the development decisions there")
+            else:
+                errors.append(f"clarify: missing required section: ## {both(cat)}")
             continue
         rows = table_rows(lines, b)
         real = 0
@@ -544,7 +557,14 @@ def check_clarify(lines, spec_info, require_checkpoint):
             elif st == "resolvido":
                 refs = set(REQ_ID_TOKEN_RE.findall(recorded)) - {cid}
                 refs = {x for x in refs if not x.startswith("CLR-")}
-                if not refs:
+                if not refs and decisions:
+                    # a decision of a person that is no requirement: the spec's Out of Scope, or its Assumptions
+                    # table (Confirmed? = y) carrying the CLR-NN
+                    in_assumptions = cid and re.search(r"\b" + re.escape(cid) + r"\b", spec_info["assumptions_text"])
+                    if not (OUT_OF_SCOPE_RE.search(recorded) or in_assumptions):
+                        errors.append(f"clarify {label}: {both('Resolvido')} without a Requirement ID, 'Out of Scope' / "
+                                      f"'Fora do Escopo' or its {cid or 'CLR-NN'} in the spec's Assumptions")
+                elif not refs:
                     errors.append(f"clarify {label}: {both('Resolvido')} without a Requirement ID in '{both('Registrado na spec')}'")
                 else:
                     missing = sorted(refs - spec_info["req_ids"])
@@ -634,6 +654,12 @@ def check_clarify(lines, spec_info, require_checkpoint):
     return errors, warnings
 
 
+def checkpoint_approved(lines):
+    """True when the developer checkpoint of the clarify.md says Aprovado / Approved (any verifier, any date)."""
+    b = section_bounds(lines, CLARIFY_CHECKPOINT_SECTION)
+    return bool(b) and normalize(header_value(lines[b[0]:b[1]], "Status") or "") == "aprovado"
+
+
 # --------------------------------------------------------------------------- #
 # context.md
 # --------------------------------------------------------------------------- #
@@ -663,6 +689,26 @@ def read_lines(path, kind=None):
     The spec is read without converting values: none of its checks depends on a fixed value, and the criteria and
     the cells appear in the messages as they were written."""
     return al.read(path, kind, values=kind != "spec").splitlines()
+
+
+def development_decisions(clarify_path):
+    """The rows of the Development Decisions of a clarify.md, for whoever has to show them (the approver's notice of
+    jarvis-sdlc): [{id, question, answer, recorded, status}], status normalized to resolvido | premissa | n/a. [] when
+    the file or the section is missing, or the section is only `N/A because ...`."""
+    if not clarify_path or not os.path.isfile(clarify_path):
+        return []
+    lines = read_lines(clarify_path, "clarify")
+    b = section_bounds(lines, CLARIFY_DECISIONS_SECTION)
+    out = []
+    for _, r in table_rows(lines, b) if b else []:
+        cells = split_row(r)
+        if len(cells) < 5 or not CLR_ID_RE.match(cells[0]):
+            continue
+        cid, question, answer, recorded, status = cells[:5]
+        if all(not c or PLACEHOLDER_RE.match(c) for c in (question, answer)):
+            continue
+        out.append({"id": cid, "question": question, "answer": answer, "recorded": recorded, "status": normalize(status)})
+    return out
 
 
 def main(argv=None):

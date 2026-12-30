@@ -70,9 +70,9 @@ Rules common to all paces:
 
 1. Classify the next decisions as **independent** or **dependent**.
 2. Low risk / safe to assume a default → state the assumption and invite correction (no blocking question).
-3. Independent product decisions → ask **at most 2** in the same turn, each with options + a recommended default.
+3. Independent product decisions → ask **up to 4** in the same turn (in Claude Code, one `AskUserQuestion` call - 4 is its limit), each with options + a recommended default first; "accept the recommendations" answers all of them.
 4. Dependent decisions → ask **exactly one**, wait and then continue (the previous answer must prune the following questions).
-5. Never dump 3+ questions in one turn. Never ask what the code already answers.
+5. Never dump 5+ questions in one turn. Never ask what the code already answers.
 6. Close the area as soon as enough has been decided.
 
 **Detailed:** Go through the selected gray areas as a strict decision tree - one concrete question per turn, in dependency order, waiting for each answer before the next. Use it when the user wants maximum control or the feature is highly ambiguous.
@@ -99,7 +99,7 @@ The `context.md` template is in [discuss-template.md](discuss-template.md) (Engl
 ## Tips
 
 - **The pace is the user's choice; Guided is the default** - Quick for speed, Guided for balance, Detailed for Socratic depth; honor mid-discussion switches
-- **Guided ≠ interrogation and ≠ form dump** - Assume first when it is safe, ≤2 independent questions per turn, one at a time only when the answers depend on each other
+- **Guided ≠ interrogation and ≠ form dump** - Assume first when it is safe, ≤4 independent questions per turn, one at a time only when the answers depend on each other
 - **Research, don't ask** - Resolve by yourself everything that can be discovered from the code; ask only genuine product decisions
 - **Decisions, not vision** - "Card-based layout with subtle shadows" is a decision. "It should look modern" is not.
 - **Scope is sacred** - Deferred Ideas captures the scope creep without losing ideas

@@ -6,7 +6,9 @@
 
 `jarvis-sdlc` runs the same flow as `jarvis-dev` (Constitution → Specify → Plan → Tasks → Execute → Validation → acceptance
 tests → push → Delivery) without a person at the keyboard. People stay where they matter: they answer the questions of
-the planning, a named approver gives the OK, and a person reviews the pull request at the end. The conversation happens
+the planning - all of them, before the development starts -, a named approver gives the OK, and a person reviews the
+pull request at the end. After the OK the development does not stop for a decision: it takes the recommended one and
+says so in the pull request and on the card. The conversation happens
 in a Slack thread or, for a company without Slack, in the comments of the card itself.
 
 `jarvis-dev` and `jarvis-docs` do not change. `jarvis-sdlc` is a separate skill and a set of scripts; with nothing
@@ -41,12 +43,24 @@ keeps the state in files. That is what makes it independent of the tool.
 | --- | --- | --- |
 | `plan` | constitution, specify, plan (optional) | `NEEDS_INPUT` (a question for people) or `AWAITING_APPROVAL` |
 | `run` | approve (writes the approval in the checkpoints), tasks, execute, validation, tests, push, delivery, pr, ci | `DONE` with the pull request open and its CI green |
-| `review` | rounds of agent review, each with its fix and push | `DONE`, or `NEEDS_INPUT` (`review-rounds`) when blocking findings remain after the last round |
+| `review` | rounds of agent review, each with its fix and push | `DONE` (blocking findings left after the last round are accepted as an autonomous decision), or `NEEDS_INPUT` (`review-rounds`) with `run_decisions: ask` |
 
 Rules that do not bend:
 
 - **Only a named person's OK starts the development.** The approver must be in `sdlc.approvers`. The approval is written
   in the checkpoints as `sdlc (OK by <approver>, <reference>)`, where the reference is the link of the OK message.
+- **The questions come before the OK; after it, the development decides.** The planning asks every decision the
+  development could need - the Development Decisions of the Clarify: scope boundaries, a new dependency, existing tests
+  in conflict, a contract or data change, how to test -, several at once (up to `sdlc.plan.max_questions`, 4, in one
+  message, answered by number; "accept the recommendations" takes the recommended option of each). The ones taken as
+  assumptions go with the request for the OK, so the approver sees what the development will apply. After the OK, with
+  `sdlc.run_decisions: autonomous` (the default), no decision stops the card: the stage takes the Development Decision,
+  else a person's earlier answer, else the most reasonable option, and records it as an autonomous decision. A question
+  a stage writes anyway is answered with its recommendation (a stage that keeps asking after 3 answers fails the card),
+  and each stop of the orchestrator below has a default. Every autonomous decision goes to a section of the pull
+  request's description, to one comment on the card (updated, not repeated), to the Slack end message and to the
+  central dashboard; what one leaves open - acceptance tests or CI not green, a conflict with the base, a guardrail
+  finding - keeps the pull request a draft. `run_decisions: ask` keeps each of those stops as a question for a person.
 - **A red gate is never skipped.** The stage runs again with the gate's output, up to `sdlc.attempts` (default 3); then
   the card stops as `FAILED`.
 - **Development is test first.** In `execute`, the tests of each task are written and seen failing
@@ -65,9 +79,10 @@ Rules that do not bend:
 - **The acceptance tests run before the push.** For a company with a tests file (`companies[].tests`) and a card whose
   `tasks.md` has acceptance scenarios, the stage `tests` starts the project and the projects it depends on, runs the
   scenarios in a fresh session, stops what it started and publishes the result with the report to the card. A scenario
-  that fails gets a fix and a new round, at most 3; after that the card stops with a question (`acceptance-rounds`),
-  and only a person's answer lets it go on without the tests - recorded with the person's name and cited in the pull
-  request. A project whose authentication needs a person to sign in skips the stage in this flow. Without a tests
+  that fails gets a fix and a new round, at most 3; after that the card is published without them, the failed scenarios
+  in the autonomous decision and the pull request a draft (the same when the tests cannot be prepared on the runner).
+  With `run_decisions: ask` it stops with a question (`acceptance-rounds`) instead, and only a person's answer lets it
+  go on without the tests - recorded with the person's name and cited in the pull request. A project whose authentication needs a person to sign in skips the stage in this flow. Without a tests
   file the stage is `skipped`. Each review round that changes code runs the scenarios again before its push.
 - **What is reviewed is what was built and published.** The last Build that passed must have run on the code of the
   commit that is published (`validate_state.py` compares the tree of the Build with the tree of HEAD), the push
@@ -76,14 +91,17 @@ Rules that do not bend:
   pull request's CI (Lint, Typecheck, Build, Tests) maps to the part of the Build command that runs it, or `n/a` with
   a reason.
 - **The branch merges with the base before it is published.** The push stops when the branch conflicts with the base
-  of the pull request (`base-conflict`: a person brings the base in, or answers "proceed" to publish it as it is).
+  of the pull request: it is published as it is, as an autonomous decision, and the pull request stays a draft for a
+  person to bring the base in. With `run_decisions: ask` it stops (`base-conflict`): a person brings the base in, or
+  answers "proceed" to publish it as it is.
 - **A refused push is never unlocked by an answer.** The flow does not force a push and does not publish to a
   protected branch. The stop says what a person has to fix - `push-protected` (the card's branch is a protected one),
   `push-rejected` (the remote refused it: rejected, credentials, network), `push-moved` (the branch on the remote has
   commits the card's branch does not have) or `push-blocked` (the repository is not in a state to be published) - and
   any answer runs the same push again.
-- **The review rounds end by a person's choice.** When the last round (`review.max_rounds`) still has a blocking
-  finding the card stops (`review-rounds`): an answer starting with "proceed" or "accept" ends the review with the
+- **The review rounds have an end.** When the last round (`review.max_rounds`) still has a blocking finding, the review
+  ends with the findings open, as an autonomous decision listed on the pull request and on the card. With
+  `run_decisions: ask` the card stops (`review-rounds`) instead: an answer starting with "proceed" or "accept" ends the review with the
   findings open - they are listed in a comment on the pull request and on the card, with who accepted - and any other
   answer gives one more round.
   With `companies[].ci.merged_build: true` and a base that moved, the Build also runs on the merge, in a throwaway
@@ -93,7 +111,8 @@ Rules that do not bend:
   commit until they finish: green (or no CI, unless `ci.required`) marks the pull request ready for review; red goes to
   a fix with the failed checks, a push and a new read, up to `ci.max_rounds`, and then stops (`ci-red`). Still running
   after `ci.timeout_s` stops as `ci-pending`; no CI with `ci.required` stops as `ci-none`. An answer starting with
-  "proceed" hands the pull request over as it is; any other answer gives one more round.
+  "proceed" hands the pull request over as it is; any other answer gives one more round. With `run_decisions:
+  autonomous` a CI still red after the rounds, or still running, is handed over as a draft - only `ci-none` stops.
 - **Nobody merges, nothing goes into main/master.** The flow opens or updates the pull request and comments on it;
   the merge is a person's. Above every agent and every configuration, no stage merges, approves or turns on auto-merge,
   and nothing is committed, merged or pushed into `main`/`master` (`push_feature.py` answers `FORBIDDEN`, `push-forbidden`).
@@ -122,7 +141,8 @@ Rules that do not bend:
   plan, tasks, execute, validation, delivery and each fix round) a separate read-only session checks the result against
   them. `PASS` and `WARN` are recorded and the card goes on; `FAIL` stops the card as `NEEDS_INPUT` (`guardrail-fail`)
   with the findings in the thread - an answer starting with "proceed" accepts the result as it is, any other answer is
-  the instruction for the fix, and the check runs again. A check that cannot run (file missing, no valid answer) is
+  the instruction for the fix, and the check runs again. After the OK, with `run_decisions: autonomous`, a `FAIL` goes
+  to a fix with its findings twice and is then accepted, as an autonomous decision (the pull request a draft). A check that cannot run (file missing, no valid answer) is
   recorded and never blocks.
 - **One company, one set of credentials.** Jira, Slack, GitHub and LLM credentials are read from the company's own
   block or variables and are never shared between companies.
@@ -336,6 +356,8 @@ Per company:
   "enabled": true,
   "approvers": ["Maria Silva"],
   "attempts": 3,
+  "run_decisions": null,
+  "plan": { "max_questions": null },
   "artifacts_repo": "https://github.com/acme-org/acme-artifacts.git",
   "branch": "feature/{key}",
   "worktree": { "enabled": null, "dir": null },
@@ -359,6 +381,10 @@ Per company:
 over `sdlc.pr`, and the company's pull request agent wins over both. `draft: true` means always a draft: the pull
 request is never marked ready for review, not even with a green CI. The token is only the company's (`pr.token`, the
 company's `github.token`, `JARVIS_GITHUB_TOKEN_<ID>`, or the runner's `GITHUB_TOKEN`).
+
+`run_decisions`: `null` or `autonomous` = after the OK the development takes its decisions by itself and records them
+(pull request, card, Slack, dashboard); `ask` = every decision of the development stops the card for a person.
+`plan.max_questions`: how many independent questions one stop of the planning carries (`null` = 4, at most 4).
 
 `slack.enabled`: `null` or `true` = Slack is used when a channel and a token (or a webhook) are configured; `false` =
 off, even when configured. Off or not configured, the stops of a card go to comments on it.

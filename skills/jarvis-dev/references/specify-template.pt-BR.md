@@ -158,6 +158,15 @@ Passada estruturada para remover ambiguidade. Cada resposta está registrada na 
 | ------ | ------------------------------- | ---------------------------------- | ------------------ | --------- |
 | CLR-03 | [e.g.: gateway down]            | [e.g.: 503 + retry in 30s]         | [e.g.: PAY-05]     | Resolvido |
 
+## Decisões de Desenvolvimento
+
+As decisões de implementação que o desenvolvimento pararia para perguntar: fronteira de escopo, dependência nova, testes existentes em conflito com o novo comportamento, mudança de contrato / API, migração de dados, como testar. O Execute aplica o que está aqui em vez de perguntar.
+
+| ID     | Pergunta / cenário                                          | Resposta                                          | Registrado na spec  | Status    |
+| ------ | ----------------------------------------------------------- | ------------------------------------------------- | ------------------- | --------- |
+| CLR-04 | [ex.: a exportação precisa gerar CSV: biblioteca nova?]     | [ex.: biblioteca padrão, sem dependência nova]    | [ex.: Assumptions]  | Premissa  |
+| CLR-05 | [ex.: `test_total_rounds` espera o arredondamento antigo]   | [ex.: vale a regra nova; esse teste é atualizado] | [ex.: ORD-03]       | Resolvido |
+
 <!-- Category with no items: replace the table with "N/A porque [reason]". -->
 
 ---

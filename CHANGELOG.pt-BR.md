@@ -6,6 +6,46 @@ Versões do Jarvis IA. A fonte única da versão é o arquivo [`VERSION`](VERSIO
 `python setups/bump_version.py <nova>` (grava `VERSION`, `.claude-plugin/plugin.json`, as SKILL.md e os READMEs e abre a
 seção aqui e no [CHANGELOG.md](CHANGELOG.md)) e reinstale com `python setups/setup.py --non-interactive`. `/jarvis version` mostra a versão instalada.
 
+## [2.20] - 2026-12-30
+
+**Toda pergunta antes do desenvolvimento; depois do OK, o desenvolvimento decide.** As perguntas de que uma feature
+precisa são feitas no início, várias de uma vez, e no `jarvis-sdlc` o desenvolvimento não para mais por uma decisão:
+segue a recomendada e a informa no pull request e no card. Guia: [sdlc.md › Como funciona](documents/pt-BR/sdlc.md#como-funciona).
+
+- **Decisões de Desenvolvimento no Clarify (jarvis-dev e jarvis-sdlc).** Uma quarta categoria do Clarify da Specify
+  pergunta agora o que o Execute e a Validation parariam para perguntar: o limite do escopo, uma dependência nova (a
+  emenda ao Constitution é perguntada aqui), testes existentes que contradizem o comportamento novo, mudança de
+  contrato ou de dados, como testar. Cada linha é resolvida (um ID de requisito, `Fora do Escopo`) ou tomada como
+  premissa, e o checkpoint as lista. A spec inline pequena - e o fluxo compacto - as leva na nova linha `**Decisões**` do
+  `tasks.md`. O Execute, os workers de lote e o Tasks as leem antes de decidir qualquer coisa. `validate_spec.py` e
+  `validate_tasks.py` as exigem (aviso para a spec aprovada antes desta versão).
+- **Até quatro perguntas por vez.** Toda rodada de perguntas dos fluxos interativos - Specify, discuss, a aprovação única
+  do fluxo compacto - faz até quatro perguntas independentes numa chamada, com "aceitar as recomendações", nunca uma de
+  cada vez. No `jarvis-sdlc` uma parada do planejamento leva várias perguntas (`questions`, até
+  `sdlc.plan.max_questions`, 4), juntadas numa mensagem numerada; "aceito as recomendações" é escrito por extenso como a
+  opção recomendada de cada uma, para toda etapa seguinte ler a própria decisão. O pedido de OK lista as Decisões de
+  Desenvolvimento tomadas como premissa (Slack e o aviso no card).
+- **O desenvolvimento decide (jarvis-sdlc).** Com o novo `sdlc.run_decisions: autonomous` (o padrão), depois do OK
+  nenhuma decisão para o card: a etapa fica com a Decisão de Desenvolvimento, senão com uma resposta anterior de uma
+  pessoa, senão com a opção mais razoável, e a registra com o novo `decisions_log.py --by autonomous` (alias `autonomo`;
+  `list --by` filtra). Uma pergunta que a etapa escreve mesmo assim é respondida com o `recommended` dela e a etapa roda
+  de novo; a que continua perguntando depois de 3 respostas falha o card (`autonomy-loop`). As paradas do orquestrador
+  têm padrão: um FAIL de guardrail ganha duas rodadas de correção e depois é aceito; testes de aceitação que ainda falham
+  depois da última rodada, ou que não puderam ser preparados, são dispensados com os cenários que falharam na decisão;
+  CI ainda vermelho depois das rodadas, ou ainda rodando, é entregue; conflito com a base é publicado como está; as
+  rodadas de revisão terminam com os achados em aberto. Só o push recusado e o CI exigido ausente (`ci-none`) ainda
+  param. `run_decisions: ask` mantém cada parada como pergunta.
+- **Informado onde as pessoas olham.** As decisões autônomas vão, montadas a partir do registro de perguntas e nunca por
+  um LLM (`autonomous_decisions.py`), para uma seção "Decisões autônomas" no fim da descrição do pull request (reescrita
+  quando uma rodada posterior de CI ou de revisão acrescenta uma; o texto do agente da empresa não é tocado), para um
+  comentário no card (`[jarvis-sdlc] Decisões autônomas`, atualizado em vez de repetido), para a mensagem final do Slack
+  e para o painel central. O que uma decisão deixa em aberto mantém o pull request como rascunho (`open_pr.py --draft`;
+  o CI não o marca mais como pronto).
+- **Achado Alto autônomo nunca é aprovação fingida.** `validate_validation.py --autonomous` (passado pelo `jarvis-sdlc`
+  com `run_decisions: autonomous`) aceita um achado Alto `Descartado - risco aceito (autônomo): ...` e uma linha
+  `**Decisão do usuário**: autônomo - ...`; sem a flag, os dois são erro.
+- Diagramas `sdlc-card-flow` e `sdlc-card-states` redesenhados.
+
 ## [2.19.1] - 2026-12-30
 
 **Correções dos guardrails da 2.19: o push prova a conta, aprovar continua sendo de uma pessoa, e uma forja ilegível para

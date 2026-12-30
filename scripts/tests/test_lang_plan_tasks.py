@@ -495,6 +495,33 @@ class TestValidateTasksLanguages(unittest.TestCase):
             write(path, content)
             return validate_tasks.check(path)
 
+    def test_decisoes_da_spec_inline(self):
+        draft = TASKS_EN.replace("**Status**: Approved", "**Status**: Draft")
+        # an inline spec has no clarify.md: its development decisions live in the header
+        errors, _ = self.run_check(draft)
+        self.assertTrue(any("header `**Decisions**:` missing" in e for e in errors), errors)
+        decided = draft.replace("**Execution**: inline", "**Decisions**: new dependency: none, the standard csv module\n**Execution**: inline")
+        errors, warnings = self.run_check(decided)
+        self.assertFalse(any("Decisions" in m for m in errors + warnings), errors + warnings)
+        pt = draft.replace("**Execution**: inline", "**Decisões**: nenhuma - a mudança não tem decisão de implementação\n**Execution**: inline")
+        errors, warnings = self.run_check(pt)
+        self.assertFalse(any("Decisions" in m for m in errors + warnings), errors + warnings)
+        errors, _ = self.run_check(draft.replace("**Execution**: inline", "**Decisions**: <topic: decision>\n**Execution**: inline"))
+        self.assertTrue(any("`Decisions` = '<topic: decision>' is a placeholder" in e for e in errors), errors)
+        # approved before the field existed: a warning
+        errors, warnings = self.run_check(TASKS_EN)
+        self.assertFalse(any("Decisions" in e for e in errors), errors)
+        self.assertTrue(any("header `**Decisions**:` missing" in w for w in warnings), warnings)
+        # with a spec.md the decisions are in its clarify.md: the header is not asked for
+        spec = "# Spec\n\n## Requirement Traceability\n\n| ID | Requirement |\n| -- | ----------- |\n| FEAT-01 | y |\n"
+        with tempfile.TemporaryDirectory() as tmp:
+            path = os.path.join(tmp, "NN-1", "tasks.md")
+            write(path, draft.replace("**Spec**: inline - export orders as CSV", "**Spec**: spec.md")
+                  .replace("**Requirement**: inline", "**Requirement**: FEAT-01"))
+            write(os.path.join(tmp, "NN-1", "spec.md"), spec)
+            errors, warnings = validate_tasks.check(path)
+        self.assertFalse(any("Decisions" in m for m in errors + warnings), errors + warnings)
+
     def run_main(self, content, *extra):
         with tempfile.TemporaryDirectory() as tmp:
             path = os.path.join(tmp, "NN-1", "tasks.md")

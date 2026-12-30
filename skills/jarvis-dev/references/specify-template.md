@@ -158,6 +158,15 @@ Structured pass to remove ambiguity. Every answer is recorded in the spec.
 | ------ | ------------------------------- | ---------------------------------- | -------------------- | -------- |
 | CLR-03 | [e.g.: gateway down]            | [e.g.: 503 + retry in 30s]         | [e.g.: PAY-05]       | Resolved |
 
+## Development Decisions
+
+The implementation decisions the development would otherwise stop to ask: scope boundary, new dependency, existing tests in conflict with the new behavior, contract / API change, data migration, how to test. The Execute applies what is here instead of asking.
+
+| ID     | Question / scenario                                        | Answer                                         | Recorded in the spec      | Status     |
+| ------ | ---------------------------------------------------------- | ---------------------------------------------- | ------------------------- | ---------- |
+| CLR-04 | [e.g.: the export needs a CSV writer: new library?]        | [e.g.: standard library, no new dependency]    | [e.g.: Assumptions]       | Assumption |
+| CLR-05 | [e.g.: `test_total_rounds` expects the old rounding]       | [e.g.: the new rule wins; that test is updated] | [e.g.: ORD-03]           | Resolved   |
+
 <!-- Category with no items: replace the table with "N/A because [reason]". -->
 
 ---

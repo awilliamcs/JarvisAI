@@ -18,14 +18,15 @@ Kinds (`--kind`; the Portuguese values lacuna | fluxo are accepted as aliases):
           branch, selection of the Entrega documents.
 
 Who decided (`--by`): user (default) | assumption (assumed without asking) | automatic (automatic advance
-requested by the user); the Portuguese values usuario | premissa | automatico are accepted as aliases.
+requested by the user) | autonomous (taken by the agent during an unattended run, by the recommended answer);
+the Portuguese values usuario | premissa | automatico | autonomo are accepted as aliases.
 New entries are written with the English values; entries written with the Portuguese ones are still read.
 
 Usage:
   python3 <jarvis-root>/scripts/decisions_log.py add <ID_Task> --stage <stage> --kind gap|flow
         --context "<why the question came up>" --question "<the question>"
         --options "<option A> | <option B> | <option C>" --recommended "<the recommended one>"
-        --decision "<what was decided>" [--by user|assumption|automatic]
+        --decision "<what was decided>" [--by user|assumption|automatic|autonomous]
         [--company ID] [--root DIR] [--project NAME] [--base DIR]
   python3 <jarvis-root>/scripts/decisions_log.py list <ID_Task> [--md | --json] [--language en] [...]
   python3 <jarvis-root>/scripts/decisions_log.py count <ID_Task> [...]
@@ -60,14 +61,15 @@ for _stream in (sys.stdout, sys.stderr):
 
 LOG_FILE = "questions.jsonl"  # the former perguntas.jsonl is still read and kept (jarvis_paths.LEGACY_NAMES)
 KINDS = ("gap", "flow")
-BY = ("user", "assumption", "automatic")
+BY = ("user", "assumption", "automatic", "autonomous")
 # Portuguese values of --kind / --by (and of entries written before the English values): accepted, read as English.
 KIND_ALIASES = {"lacuna": "gap", "fluxo": "flow"}
 BY_ALIASES = {"usuario": "user", "usuário": "user", "premissa": "assumption", "automatico": "automatic",
-              "automático": "automatic"}
+              "automático": "automatic", "autonomo": "autonomous", "autônomo": "autonomous"}
 # Canonical names (Portuguese); render_md swaps them for the ones of the artifact language (labels/decisions.json).
 KIND = "decisions"
-BY_NOTE = {"user": "", "assumption": "premissa assumida, sem pergunta", "automatic": "avanço automático"}
+BY_NOTE = {"user": "", "assumption": "premissa assumida, sem pergunta", "automatic": "avanço automático",
+           "autonomous": "decisão autônoma, sem pergunta"}
 BY_LABEL = {k: (f" *({v})*" if v else "") for k, v in BY_NOTE.items()}
 COLUMNS = ["#", "Etapa", "Contexto", "Pergunta", "Opções", "Recomendação", "Decisão tomada"]
 SECTIONS = (("gap", "Decisões por falta de informação na história"), ("flow", "Perguntas do fluxo"))
@@ -195,20 +197,18 @@ def _plan_dir(args):
         raise SystemExit(2)
 
 
-def cmd_add(args):
-    for field in ("context", "question", "decision"):
-        if not (getattr(args, field) or "").strip():
-            print(f"decisions_log: --{field} is required", file=sys.stderr)
-            return 2
-    plan_dir = _plan_dir(args)
+def record(plan_dir, stage, kind, context, question, decision, options="", recommended="", by="user"):
+    """Records one entry in the questions.jsonl of plan_dir (the same question of the same stage is updated) and returns
+    (entry, verb). Used by `add` and by the unattended orchestrator for the decisions it takes by itself."""
     os.makedirs(plan_dir, exist_ok=True)
     entries = read_log(plan_dir, normalize=False)  # entries written before keep their stored values
     rec = {
         "ts": datetime.datetime.now().isoformat(timespec="seconds"),
-        "stage": args.stage.strip(), "kind": normalize_kind(args.kind), "by": normalize_by(args.by),
-        "context": args.context.strip(), "question": args.question.strip(),
-        "options": split_options(args.options), "recommended": (args.recommended or "").strip(),
-        "decision": args.decision.strip(),
+        "stage": str(stage).strip(), "kind": normalize_kind(kind), "by": normalize_by(by),
+        "context": str(context).strip(), "question": str(question).strip(),
+        "options": split_options(options) if isinstance(options, str) else [str(o).strip() for o in options or [] if str(o).strip()],
+        "recommended": str(recommended or "").strip(),
+        "decision": str(decision).strip(),
     }
     same = next((e for e in entries if _norm(e.get("question")) == _norm(rec["question"])
                  and _norm(e.get("stage")) == _norm(rec["stage"])), None)
@@ -224,12 +224,25 @@ def cmd_add(args):
     with open(path, "w", encoding="utf-8", newline="\n") as f:
         for e in entries:
             f.write(json.dumps(e, ensure_ascii=False) + "\n")
-    print(f"decisions_log: {rec['id']} {verb} ({rec['kind']}, {rec['stage']}) in {path}")
+    return rec, verb
+
+
+def cmd_add(args):
+    for field in ("context", "question", "decision"):
+        if not (getattr(args, field) or "").strip():
+            print(f"decisions_log: --{field} is required", file=sys.stderr)
+            return 2
+    plan_dir = _plan_dir(args)
+    rec, verb = record(plan_dir, args.stage, args.kind, args.context, args.question, args.decision,
+                       args.options, args.recommended, args.by)
+    print(f"decisions_log: {rec['id']} {verb} ({rec['kind']}, {rec['stage']}) in {log_path(plan_dir)}")
     return 0
 
 
 def cmd_list(args):
     entries = read_log(_plan_dir(args))
+    if getattr(args, "by", None):
+        entries = [e for e in entries if normalize_by(e.get("by", "user")) == args.by]
     if args.json:
         print(json.dumps(entries, ensure_ascii=False, indent=2))
     elif args.md:
@@ -262,7 +275,7 @@ def main(argv=None):
     a.add_argument("--recommended", default="", help="The recommended option and the reason in a few words")
     a.add_argument("--decision", required=True, help="What was decided")
     a.add_argument("--by", default="user", type=normalize_by, choices=BY,
-                   help="Who decided (default: user; aliases: usuario, premissa, automatico)")
+                   help="Who decided (default: user; aliases: usuario, premissa, automatico, autonomo)")
     jp.add_arguments(a)
     a.set_defaults(fn=cmd_add)
 
@@ -272,6 +285,8 @@ def main(argv=None):
         if name == "list":
             s.add_argument("--md", action="store_true", help="The two tables in the decisions.md format")
             s.add_argument("--json", action="store_true", help="JSON output")
+            s.add_argument("--by", default=None, type=normalize_by, choices=BY,
+                           help="Only the entries decided by this author (e.g. autonomous)")
             s.add_argument("--language", "--idioma", dest="language", default=None,
                            help="Artifact language for --md (default: the `language` of the company of --company, else the one at the root of the configuration file, else English; --idioma is a Portuguese alias)")
         jp.add_arguments(s)

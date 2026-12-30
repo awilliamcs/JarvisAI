@@ -28,6 +28,7 @@ Implemente estas tarefas com a skill `jarvis-dev`: **ative-a pelo nome e siga o 
 **Perfil**: completo | compacto (compacto = fluxo compacto run by the `jarvis` skill, `references/quick.md`: no Verifier, no Entrega; the gates read it)
 **Ciclo**: tdd (test first: the tests of each task are written and seen failing - `run_gate.py --level red` - before the implementation; the gates read it and require the red run of every task with tests)
 **Segurança**: nenhuma | <superfícies: auth, secrets, pii, upload, payments> (the sensitive surface decided in the Specify - `jev_decide.py spec` or your sweep - and confirmed in the Plan; with any surface, the `security-specialist` is consulted)
+**Decisões**: <só com spec inline - escopo Small ou fluxo compacto: as decisões de desenvolvimento tomadas no Specify, `tópico: decisão · tópico: decisão` (fronteira de escopo, dependência nova, testes existentes em conflito, mudança de contrato, migração de dados, como testar), ou `nenhuma - <motivo>`; com clarify.md, remova esta linha - as Decisões de Desenvolvimento dele as guardam>
 **Execução**: inline | lotes (N workers, ~7 tarefas cada) - decided at approval
 
 ---

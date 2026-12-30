@@ -84,6 +84,7 @@ if HERE not in sys.path:
 import agent_driver  # noqa: E402
 import agent_pool  # noqa: E402
 import artifacts_sync  # noqa: E402
+import autonomous_decisions  # noqa: E402
 import card_notify  # noqa: E402
 import card_ready  # noqa: E402
 import dashboard_client  # noqa: E402
@@ -139,6 +140,18 @@ UNREAD_MERGED = ("stage {stage}: the pull requests of the card's branch could no
                  "go on without knowing: a person checks the pull request and retries the card.")
 MAIN_MOVED_STOP = "main-moved"   # an agent stage put the card's work into main/master (git_guard.py): never retried
 ANSWER_MAX = 4000   # characters of one answer: it is repeated in the prompt of every stage that follows
+RUN_DECISIONS = ("autonomous", "ask")   # sdlc.run_decisions: who decides what the development needs after the OK
+AUTONOMOUS_BY = "jarvis (autonomous)"   # who answered, in answers.jsonl, a decision the run took by itself
+# stages that keep people in the loop whatever the run decisions: the planning and the record of its OK
+PEOPLE_KINDS = ("constitution", "specify", "plan", "approve")
+AUTONOMY_LOOP = 3                # questions one stage may still ask in an autonomous run; one more fails the card
+AUTONOMOUS_GUARDRAIL_FIXES = 2   # fix rounds of a guardrail FAIL before an autonomous run accepts the result
+# stage of the question log (decisions_log.py) of a stage of the run
+DECISION_STAGES = {"tasks": "Tasks", "execute": "Execute", "validation": "Validation", "tests": "Acceptance tests",
+                   "push": "Push", "delivery": "Entrega", "pr": "Push", "ci": "CI", "review": "Review", "fix": "Review"}
+# an answer that takes the recommended option of every question of the stop
+ACCEPT_RECOMMENDATIONS = re.compile(r"^\W*(accept(ed)?( all)?( the)? recommendations?|recommended|aceit\w*( todas)?( as| a)? "
+                                    r"recomenda\w*|recomendad\w*|ok,? (as|a|the) recomenda\w*)\W*$", re.I)
 # the last `result=` word of push_feature.py -> (stop, what a person has to fix). None of them is unlocked by an answer.
 PUSH_STOPS = {
     "FORBIDDEN": ("push-forbidden", "The card's branch is main or master. Jarvis never commits, merges nor pushes straight "
@@ -231,6 +244,50 @@ class Context:
 # Gates: the same scripts of jarvis-dev
 # --------------------------------------------------------------------------- #
 
+def run_decisions(block):
+    """sdlc.run_decisions of the company: "autonomous" (the default) or "ask"."""
+    value = str((block or {}).get("run_decisions") or "autonomous").strip().lower()
+    return value if value in RUN_DECISIONS else "autonomous"
+
+
+def recommended_answer(question):
+    """The answer an autonomous run gives to a question a stage asked anyway: its `recommended`; with several
+    questions, the recommended (else the first) option of each, numbered; else the first option. None: nothing to pick."""
+    q = question or {}
+    if str(q.get("recommended") or "").strip():
+        return str(q["recommended"]).strip()
+    items = q.get("items") or []
+    if items:
+        picked = []
+        for i, item in enumerate(items, 1):
+            choice = str(item.get("recommended") or "").strip() or next((str(o) for o in item.get("options") or []), "")
+            if not choice:
+                return None
+            picked.append(f"{i}: {choice}")
+        return "; ".join(picked)
+    options = [str(o).strip() for o in q.get("options") or [] if str(o).strip()]
+    return options[0] if options else None
+
+
+def decision_stage(stage):
+    """Stage of the question log for one stage (or one round of it) of the run: tests-c1 -> Acceptance tests."""
+    name = str(stage or "")
+    for prefix, label in (("tests", "Acceptance tests"), ("ci", "CI"), ("review", "Review"), ("fix", "Review"),
+                          ("push", "Push")):
+        if name.startswith(prefix):
+            return label
+    return DECISION_STAGES.get(name, name.capitalize() or "Execute")
+
+
+def max_questions(block):
+    """sdlc.plan.max_questions: independent questions one stop asks at once, 1 to sr.MAX_QUESTIONS (the default)."""
+    plan = (block or {}).get("plan") if isinstance((block or {}).get("plan"), dict) else {}
+    try:
+        return min(sr.MAX_QUESTIONS, max(1, int(plan.get("max_questions") or sr.MAX_QUESTIONS)))
+    except (TypeError, ValueError):
+        return sr.MAX_QUESTIONS
+
+
 def acceptance_applies(ctx):
     """True when the company has a tests file, turned on, with an entry for the card's repository."""
     import validate_tasks
@@ -261,6 +318,8 @@ def gate_commands(stage, ctx, result, scenarios=False):
     common = ["--company", ctx.company, "--root", ctx.root]
     key = ctx.key
     plan_ran = any(s["name"] == "plan" and s["status"] == "done" for s in result["stages"])
+    # after the OK, with the run decisions autonomous, a High finding the agent could not fix is its own decision
+    autonomous = ["--autonomous"] if run_decisions(ctx.block) == "autonomous" else []
     table = {
         "constitution": [["validate_constitution.py", "--jira", key]],
         "specify": [["validate_spec.py", key]],
@@ -274,13 +333,14 @@ def gate_commands(stage, ctx, result, scenarios=False):
         "tasks": [["validate_tasks.py", key, "--checkpoint", "--require-cycle", "--require-ci-parity"]
                   + (["--require-scenarios"] if scenarios else [])],
         "execute": [["validate_state.py", key]],
-        "validation": [["validate_validation.py", key]],
+        "validation": [["validate_validation.py", key] + autonomous],
         "tests": [],    # its checks are the scripts of the acceptance tests, run by Orchestrator.run_tests
         "push": [["push_feature.py", key, "--unattended"]],
         "delivery": [["validate_resume.py", key, "--docs", DELIVERY_DOCS]],
-        "pr": [["open_pr.py", "open", key]],
+        # a decision of the run that left something open keeps the pull request a draft
+        "pr": [["open_pr.py", "open", key] + (["--draft"] if result.get("open_items") else [])],
         "review": [],   # read-only: its result is checked by sdlc_result.check_findings
-        "fix": [["validate_validation.py", key]],
+        "fix": [["validate_validation.py", key] + autonomous],
     }
     return [cmd + common for cmd in table[stage]]
 
@@ -378,6 +438,9 @@ def build_prompt(stage, ctx, attempt=1, feedback=None, references=REFERENCES, co
         "approval_mark": f"sdlc (OK by {approval.get('approver')}, {approval.get('reference')})" if approval else "",
         "approved_at": (approval.get("at") or "")[:10],
         "delivery_docs": DELIVERY_DOCS,
+        "max_questions": max_questions(ctx.block),
+        "run_decisions": run_decisions(ctx.block),
+        "autonomy_loop": AUTONOMY_LOOP,
     }
     parts = [_read(os.path.join(references, "contract.md")), _read(os.path.join(references, "policy.md")),
              _read(os.path.join(references, "stages", stage + ".md"))]
@@ -541,7 +604,7 @@ REPORTED_EVENTS = ("stage_start", "stage_end", "approved")   # what moves the ca
 class Orchestrator:
     def __init__(self, ctx, agent=run_agent, gate=run_gate, jira=jira_move, out=print, notify=None, branch=None, comment=None,
                  report=None, acceptance=acceptance_applies, memory_search=None, memory_write=None, cleanup=None,
-                 memory_up=None, ci=ci_applies, notice=None, merged=None):
+                 memory_up=None, ci=ci_applies, notice=None, merged=None, decisions_comment=None):
         if memory_search is None or memory_write is None:
             import memory_bridge
             memory_search = memory_search or memory_bridge.query
@@ -563,6 +626,8 @@ class Orchestrator:
         self.branch = branch or (lambda: None)
         self.cleanup = cleanup or (lambda: None)      # after `close`: removes the card's worktree; returns its outcome
         self.merged = merged or (lambda: [])          # merged pull requests of the card's branch (git_guard R1); None = unreadable
+        # one comment on the card with the decisions the run took by itself, kept up to date (upsert); never raises
+        self.decisions_comment = decisions_comment or (lambda text: None)
 
     def _session(self, segment, fn):
         """One execution of a segment: the start message, the work, the end message - whatever the outcome."""
@@ -593,6 +658,75 @@ class Orchestrator:
 
     def _load(self):
         return sr.load(self.ctx.sdlc_dir) or sr.new(self.ctx.key, self.ctx.company, self.ctx.tool)
+
+    def _autonomous(self, kind):
+        """After the OK, with sdlc.run_decisions = autonomous (the default), a decision the development needs is taken
+        by the run itself; the planning, and the record of its OK, always ask people."""
+        return run_decisions(getattr(self.ctx, "block", None)) == "autonomous" and kind not in PEOPLE_KINDS
+
+    def _decide(self, result, stage, stop, question, decision, kind="flow", options=None, recommended=None,
+                open_item=None):
+        """Records a decision the run took by itself, without asking: in the answers (repeated to every stage that
+        follows), in the card's question log (decisions_log.py, by autonomous), in result.json (autonomous_decisions,
+        read by the pull request, the card's comment, Slack and the dashboard) and as an event.
+        open_item: what the decision left open - the pull request then stays a draft."""
+        ctx = self.ctx
+        text = str(decision or "").strip()
+        sr.append_jsonl(ctx.sdlc_dir, sr.ANSWERS_FILE, {"stage": stage, "question": question, "stop": stop, "text": text,
+                                                        "by": AUTONOMOUS_BY})
+        logged = None
+        task_dir = getattr(ctx, "task_dir", None)
+        if task_dir:
+            try:
+                import decisions_log
+                rec, _ = decisions_log.record(
+                    task_dir, decision_stage(stage), kind,
+                    "It came up during the unattended development, after the planning was approved; nobody was asked: "
+                    "the run decided by itself, with the recommended answer.",
+                    question or stop, text, options or [], recommended or text, "autonomous")
+                logged = rec.get("id")
+            except Exception as e:  # noqa: BLE001 - the decision stands in result.json; the log is the record for people
+                self._event(event="decision_log_error", stage=stage, error=f"{type(e).__name__}: {e}"[:200])
+        record = {"id": logged, "stage": stage, "stop": stop, "question": str(question or "")[:1000],
+                  "decision": text[:1000], "at": sr.now()}
+        if open_item:
+            record["open"] = open_item
+            result.setdefault("open_items", []).append(open_item)
+        result.setdefault("autonomous_decisions", []).append(record)
+        sr.save(ctx.sdlc_dir, result)
+        self._event(event="autonomous_decision", stage=stage, stop=stop, open=bool(open_item))
+        return record
+
+    def _decisions_signature(self):
+        try:
+            return autonomous_decisions.signature(autonomous_decisions.entries(getattr(self.ctx, "task_dir", None)))
+        except Exception:  # noqa: BLE001 - an unreadable log only means the description is refreshed once more
+            return None
+
+    def _publish_decisions(self, result):
+        """The decisions the run took by itself (by autonomous in the question log, recorded by a stage or by the
+        orchestrator), told where people look: the pull request's description is rewritten when one came after it was
+        opened (a CI or a review round), and one comment on the card lists them all - updated, never repeated. Never
+        stops the card: a refused publication is an event."""
+        ctx = self.ctx
+        try:
+            found = autonomous_decisions.entries(getattr(ctx, "task_dir", None))
+        except Exception as e:  # noqa: BLE001
+            self._event(event="autonomous_decisions_error", error=f"{type(e).__name__}: {e}"[:200])
+            return
+        if not found:
+            return
+        sig = autonomous_decisions.signature(found)
+        if result.get("pr_url") and result.get("pr_decisions") != sig:
+            code, _ = self.gate(gate_commands("pr", ctx, result)[0], ctx)
+            self._event(event="pr_refresh", reason="autonomous decisions", exit=code)
+            if code == 0:
+                result["pr_decisions"] = sig
+        if result.get("decisions_comment") != sig:
+            urls = result.get("pr_urls") or ([result["pr_url"]] if result.get("pr_url") else [])
+            if self.decisions_comment(autonomous_decisions.card_text(found, getattr(ctx, "language", "en"), urls)) is not False:
+                result["decisions_comment"] = sig
+        sr.save(ctx.sdlc_dir, result)
 
     def _finish(self, result, status, **fields):
         result.update(status=status, **fields)
@@ -697,6 +831,17 @@ class Orchestrator:
         found = re.search(r"^result=READY\b.*?\brun_dir=(.+)$", output, re.M)
         if found:
             entry["run_dir"] = found.group(1).strip()
+        if word != "READY" and self._autonomous("tests"):
+            detail = " ".join(output.strip().splitlines()[-3:])[:400]
+            self._decide(result, stage, "acceptance-invalid", "The acceptance tests of the card cannot be prepared on the "
+                         "runner: fix what is missing and run again, or publish without them?",
+                         f"proceed: published without the acceptance tests, which could not be prepared ({detail})",
+                         options=["Fixed: run again", "Proceed without the acceptance tests"],
+                         open_item="the acceptance tests did not run: they could not be prepared on the runner")
+            self._acceptance("validate_acceptance.py", ctx.key, "--unattended", "--waive",
+                             f"decided by the unattended run (run decisions autonomous): could not be prepared - {detail}"[:500])
+            close("done", summary="acceptance tests waived by the run: they could not be prepared", waived_by=AUTONOMOUS_BY)
+            return None
         if word != "READY":
             return ask("acceptance-invalid",
                        "The acceptance tests of the card cannot be prepared on the runner:\n" + output.strip()[-1500:] +
@@ -706,6 +851,21 @@ class Orchestrator:
         while True:
             if rounds and rounds[-1].get("result") != "PASS":
                 last = len(rounds)
+                if last >= limit and self._autonomous("tests"):
+                    detail = str(rounds[-1].get("detail") or "")
+                    failed = " ".join(detail.split())[-600:]
+                    self._decide(result, stage, "acceptance-rounds", f"After {last} round(s) the acceptance tests of the "
+                                 "card still do not pass: fix once more, or publish without them?",
+                                 f"proceed: published with the acceptance tests failing after {last} round(s); failed "
+                                 f"scenarios: {failed or 'see the last round on the card'}",
+                                 options=["Fix and run once more", "Proceed without the acceptance tests"],
+                                 open_item=f"the acceptance tests still fail after {last} round(s)")
+                    self._acceptance("validate_acceptance.py", ctx.key, "--unattended", "--waive",
+                                     f"decided by the unattended run (run decisions autonomous): still failing after "
+                                     f"{last} round(s)"[:500])
+                    close("done", summary=f"acceptance tests still failing after {last} round(s): published as they are",
+                          waived_by=AUTONOMOUS_BY)
+                    return None
                 if last >= limit:
                     return ask("acceptance-rounds",
                                f"After {last} round(s) the acceptance tests of the card still do not pass:\n"
@@ -812,6 +972,9 @@ class Orchestrator:
             return self._finish(result, sr.NEEDS_INPUT, stage=stage, stop=stop, question={"text": text, "options": options, "stop": stop})
 
         def hand_over(summary, **extra):
+            if result.get("open_items"):   # a decision of the run left something open: a person sees a draft
+                close("done", summary=f"{summary}; pull request kept as a draft: " + "; ".join(result["open_items"])[:400], **extra)
+                return None
             word = self._ci("ready")[2]
             close("done", summary=f"{summary}; pull request: {word or 'not marked'}", **extra)
             return None
@@ -834,6 +997,14 @@ class Orchestrator:
         while True:
             if rounds and rounds[-1].get("result") == "RED":
                 reds = sum(1 for r in rounds if r.get("result") == "RED")
+                if reds > limit and self._autonomous("ci"):
+                    self._decide(result, stage, "ci-red", f"After {reds - 1} fix round(s) the CI of the pull request is "
+                                 "still red: fix once more, or hand the pull request over with the CI red?",
+                                 f"proceed: handed over with the CI red after {reds - 1} fix round(s): "
+                                 + " ".join(str(rounds[-1].get("detail") or "").split())[-400:],
+                                 options=["Fix once more", "Proceed with the CI red"],
+                                 open_item=f"the CI is still red after {reds - 1} fix round(s)")
+                    return hand_over(f"CI red after {reds - 1} fix round(s), handed over by the run", accepted_by=AUTONOMOUS_BY)
                 if reds > limit:
                     return ask("ci-red",
                                f"After {reds - 1} fix round(s) the CI of the pull request is still red:\n"
@@ -862,6 +1033,13 @@ class Orchestrator:
                 return ask("ci-none", "No CI check ran on the published commit and the company requires one (ci.required). "
                                       "Check the repository's workflows and answer to read again, or answer starting with "
                                       "\"proceed\" to hand the pull request over without CI.", ["Read again", "Proceed without CI"])
+            if word == "PENDING" and self._autonomous("ci"):
+                self._decide(result, stage, "ci-pending", f"The CI of the pull request is still running after "
+                             f"{cfg['timeout_s']}s: wait again, or hand the pull request over now?",
+                             "proceed: handed over with the CI still running; the pull request stays a draft",
+                             options=["Wait again", "Proceed now"],
+                             open_item=f"the CI was still running after {cfg['timeout_s']}s")
+                return hand_over("CI still running, handed over by the run", accepted_by=AUTONOMOUS_BY)
             if word == "PENDING":
                 return ask("ci-pending", f"The CI of the pull request is still running after {cfg['timeout_s']}s:\n"
                                          + output.strip()[-800:] + "\nAnswer to wait again, or answer starting with "
@@ -1019,6 +1197,7 @@ class Orchestrator:
         kind = kind or stage
         self.last_data = None
         entry = sr.stage_entry(result, stage)
+        base_context = context   # a new run of the stage (an autonomous answer, a guardrail fix) starts from it again
         pending = self._guardrail_answer(stage, entry) if uses_agent else None
         if pending == "accept":  # a person accepted the guardrail FAIL: the stage stands as it passed its gate
             entry["status"] = "done"
@@ -1045,9 +1224,20 @@ class Orchestrator:
         if not uses_agent:  # deterministic stage: the gate script is the stage itself
             entry["attempts"] += 1
             ok, output, gate = self._run_gates(kind, result, self._base_conflict_flags(stage, entry) if kind == "push" else None)
+            if not ok and kind == "push" and re.search(r"^result=CONFLICT\b", output or "", re.M) and self._autonomous(kind):
+                # autonomous: published as it is; bringing the base in stays for a person, on a draft pull request
+                self._decide(result, stage, BASE_CONFLICT_STOP, "The branch of the feature conflicts with the base of the "
+                             "pull request: bring the base in (merge or rebase), or publish it as it is?",
+                             "proceed: published as it is; bringing the base into the branch is left for a person",
+                             options=["proceed", "base brought in"],
+                             open_item="the branch conflicts with the base of the pull request")
+                entry["conflict_accepted_by"] = AUTONOMOUS_BY
+                ok, output, gate = self._run_gates(kind, result, ["--allow-conflict"])
             close("done" if ok else "failed", gate=gate)
             if ok:
                 url = re.search(r"\burl=(\S+)", output or "")
+                if kind == "pr":   # the description carries the autonomous decisions recorded up to now
+                    result["pr_decisions"] = self._decisions_signature()
                 if kind == "pr" and url:
                     result["pr_url"] = url.group(1)
                     urls = re.search(r"\burls=(\S+)", output or "")   # one pull request per target of the company
@@ -1124,7 +1314,7 @@ class Orchestrator:
                 close("failed")
                 why = "every subscription and every API key of the providers reached its usage limit"
                 return self._finish(result, sr.FAILED, limit=True, stop="limit", error=f"stage {stage}: {why}")
-            data, problems = sr.read_stage(ctx.stage_file)
+            data, problems = sr.read_stage(ctx.stage_file, max_questions(ctx.block))
             if data is None:
                 feedback = "The stage ended without a valid stage.json:\n- " + "\n- ".join(problems)
                 if not run.get("ok"):
@@ -1136,6 +1326,27 @@ class Orchestrator:
                 continue
             entry["summary"] = data.get("summary")
             entry["model"] = run.get("model") or entry.get("model")
+            if data["status"] == "needs_input" and self._autonomous(kind):
+                # the stage asked anyway: the run takes the recommended answer, records it, and runs the stage again
+                question = data["question"] or {}
+                picked = recommended_answer(question)
+                if not picked:
+                    feedback = ("The run decisions of this card are autonomous: decide by the policy, record the decision and "
+                                "go on. A question is only accepted with its `recommended` answer.")
+                    diary_note(ctx, kind, "retry", run, data.get("summary"), feedback=feedback)
+                    continue
+                count = int(entry.get("autonomous_answers") or 0) + 1
+                entry["autonomous_answers"] = count
+                if count > AUTONOMY_LOOP:
+                    close("failed")
+                    return self._finish(result, sr.FAILED, stop="autonomy-loop", error=(
+                        f"stage {stage}: it kept asking after {AUTONOMY_LOOP} answer(s) taken by the run; last question: "
+                        + str(question.get("text") or "")[:1500]))
+                self._decide(result, stage, question.get("stop") or "clarify-question", question.get("text"), picked,
+                             kind="gap", options=question.get("options"), recommended=picked)
+                diary_note(ctx, kind, "note", run, data.get("summary"), feedback=f"autonomous answer: {picked}"[:300])
+                entry["seconds"] = round(entry.get("seconds", 0) + time.time() - started, 1)
+                return self.run_stage(stage, uses_agent, optional, result, kind=kind, context=base_context)
             if data["status"] == "needs_input":
                 diary_note(ctx, kind, "needs_input", run, data.get("summary"), feedback=(data.get("question") or {}).get("text"))
                 close("needs_input")
@@ -1162,6 +1373,23 @@ class Orchestrator:
             entry["gate"] = gate
             if ok:
                 refused = self._guardrail(stage, kind, entry)
+                if refused and self._autonomous(kind):
+                    question = _guardrail_question(stage, refused)
+                    fixes = int(entry.get("guardrail_fixes") or 0)
+                    if fixes < AUTONOMOUS_GUARDRAIL_FIXES:   # first the findings are fixed, as a person would ask
+                        entry["guardrail_fixes"] = fixes + 1
+                        self._decide(result, stage, GUARDRAIL_STOP, question["text"],
+                                     f"fix: the stage runs again with the findings of the check (fix round {fixes + 1})",
+                                     options=question["options"])
+                        diary_note(ctx, kind, "retry", run, data.get("summary"), feedback="the company's guardrails check failed: fix")
+                        entry["seconds"] = round(entry.get("seconds", 0) + time.time() - started, 1)
+                        return self.run_stage(stage, uses_agent, optional, result, kind=kind, context=base_context)
+                    refused.update(accepted_by=AUTONOMOUS_BY, accepted_at=sr.now())
+                    self._decide(result, stage, GUARDRAIL_STOP, question["text"],
+                                 f"proceed: accepted as it is after {fixes} fix round(s); the findings stay for a person's review",
+                                 options=question["options"],
+                                 open_item=f"the company's guardrails check ({refused.get('name')}) still fails in the stage {stage}")
+                    refused = None
                 if refused:
                     diary_note(ctx, kind, "needs_input", run, data.get("summary"), feedback="the company's guardrails check failed")
                     close("needs_input")
@@ -1210,7 +1438,10 @@ class Orchestrator:
                     self.jira(self.ctx, "blocked", None if getattr(self.ctx, "card_notices", False) else _blocked_comment(result))
                 return code
         if segment == "plan":
-            return self._finish(result, sr.AWAITING_APPROVAL, stage=None)
+            # the development decisions the planning took as assumptions go with the request for the OK: they are what
+            # the development applies without asking
+            return self._finish(result, sr.AWAITING_APPROVAL, stage=None, dev_defaults=dev_defaults(self.ctx))
+        self._publish_decisions(result)
         urls = result.get("pr_urls") or ([result["pr_url"]] if result.get("pr_url") else [])
         self.jira(self.ctx, "in_review", (f"Development finished. Pull request: {urls[0]}" if len(urls) == 1 else
                                           "Development finished. Pull requests: " + ", ".join(urls)) if urls else None)
@@ -1390,6 +1621,7 @@ class Orchestrator:
                 current["closed"] = True
                 self.jira(ctx, None, f"Agent review finished after {n} round(s): no {' / '.join(levels)} finding left. "
                                      f"The pull request is waiting for a person's review.")
+                self._publish_decisions(result)
                 return self._finish(result, sr.DONE, stage=None)
             listing = "; ".join(f"{f.get('file')}:{f.get('line') or '?'} {f.get('title')}" for f in blocking)[:900]
             if accepted:
@@ -1401,7 +1633,16 @@ class Orchestrator:
                         f"open, accepted by {by}: {listing}. The pull request is waiting for a person's review.")
                 self.comment(note)
                 self.jira(ctx, None, note)
+                self._publish_decisions(result)
                 return self._finish(result, sr.DONE, stage=None)
+            if n >= max_rounds and self._autonomous("review"):
+                self._decide(result, f"review-{n}", "review-rounds", f"After {n} review round(s) the pull request still "
+                             f"has {len(blocking)} blocking finding(s): accept it as it is, or fix and review once more?",
+                             f"proceed: the review ends with the findings open, for a person's review: {listing}",
+                             options=["proceed", "fix and review once more"],
+                             open_item=f"{len(blocking)} blocking review finding(s) left open")
+                accepted = {"by": AUTONOMOUS_BY}
+                continue
             if n >= max_rounds:
                 result["review"]["asked_at"] = sr.now()
                 return self._finish(result, sr.NEEDS_INPUT, stop="review-rounds", question={
@@ -1453,7 +1694,9 @@ class Orchestrator:
             raise UsageError("the answer is empty")
         question = result.get("question") or {}
         sr.append_jsonl(self.ctx.sdlc_dir, sr.ANSWERS_FILE, {"stage": result.get("stage"), "question": question.get("text"),
-                                                             "stop": question.get("stop"), "text": clean_answer(text), "by": by})
+                                                             "stop": question.get("stop"),
+                                                             "text": expand_recommendations(clean_answer(text), question),
+                                                             "by": by})
         result.update(status=sr.RUNNING, question=None, stop=None, error=None)
         sr.save(self.ctx.sdlc_dir, result)
         return result
@@ -1476,6 +1719,30 @@ class Orchestrator:
         self.jira(ctx, "approved", f"Approved for development by {record['approver']} ({record['reference']}).")
         self.out(f"result=APPROVED approver={record['approver']}")
         return 0
+
+
+def expand_recommendations(text, question):
+    """An answer that only accepts the recommendations ("accept the recommendations", "aceito as recomendações") becomes
+    the recommended option of each question of the stop, written out, so that every stage that follows reads the
+    decision itself and not a reference to a message it never saw. Any other answer is kept as it was written."""
+    if not ACCEPT_RECOMMENDATIONS.match(str(text or "")):
+        return text
+    items = (question or {}).get("items") or ([question] if (question or {}).get("recommended") else [])
+    picked = [f"{i}: {q['recommended']}" for i, q in enumerate(items, 1) if q.get("recommended")]
+    return f"{text} -> " + "; ".join(picked) if picked else text
+
+
+def dev_defaults(ctx, limit=15, chars=240):
+    """The Development Decisions of the card's clarify.md taken as assumptions (status Premissa / Assumption):
+    [{id, question, answer}], cut for a message. [] when there is no clarify.md or no such row."""
+    try:
+        import jarvis_paths as jp
+        import validate_spec
+        rows = validate_spec.development_decisions(jp.latest(ctx.task_dir, "clarify.md"))
+    except Exception:  # noqa: BLE001 - the notice goes without the list, never without the stop
+        return []
+    return [{"id": r["id"], "question": r["question"][:chars], "answer": r["answer"][:chars]}
+            for r in rows if r["status"] == "premissa"][:limit]
 
 
 def clean_answer(text):
@@ -1512,7 +1779,8 @@ def _tests_fix_context(n, detail):
                       "what its requirement says, with the fix procedure of this stage (the source of each fix in the "
                       "`## Fixes` table is `Acceptance CT-NN`). Never change a scenario, its expected result or the "
                       "company's tests file. A scenario that is itself wrong, or a failure caused by the environment or "
-                      "by the test data, is a decision of a person: stop with `needs_input` (`acceptance-rounds`). Do not "
+                      "by the test data, follows the `acceptance-rounds` row of the policy (decided by you or asked, by the "
+                      "run decisions of this card). Do not "
                       "start a project and do not run the scenarios: the orchestrator runs them again after this stage.",
                       "", "```text", str(detail or "").strip(), "```"])
 
@@ -1525,7 +1793,8 @@ def _ci_fix_context(n, detail):
                       "of each fix in the `## Fixes` table is `CI <check name>`), and add the missing step to the Build when "
                       "the CI ran something the Build does not. Never change the CI configuration, a test's expected result "
                       "or a lint rule to make a check pass. A failure caused by the CI environment itself (a missing secret, "
-                      "the runner, an outage of a service) is a decision of a person: stop with `needs_input` (`ci-red`). "
+                      "the runner, an outage of a service) follows the `ci-red` row of the policy (decided by you or asked, "
+                      "by the run decisions of this card). "
                       "Do not push: the orchestrator pushes after this stage and reads the CI again.",
                       "", "```text", str(detail or "").strip(), "```"])
 
@@ -1773,6 +2042,29 @@ def make_comment(ctx):
     return comment
 
 
+def make_decisions_comment(ctx, client_factory=None):
+    """The one comment on the card with the decisions the development took by itself (autonomous_decisions.py): its
+    first line is the marker, so a later publication rewrites it instead of adding another. Returns False when nothing
+    was written (offline, a refused comment - recorded as an event); never raises."""
+    def comment(text):
+        if ctx.offline:
+            return False
+        tracker = getattr(ctx, "tracker", "jira") or "jira"
+        try:
+            import card_source
+            if client_factory:
+                client = client_factory(ctx.company)
+            else:
+                _, client = card_source.client_for(ctx.company, root=ctx.root, ref=ctx.key, block=ctx.block, tracker=tracker)
+            comment_id, outcome = client.upsert_comment(ctx.key, text, text.splitlines()[0])
+            sr.append_jsonl(ctx.sdlc_dir, sr.EVENTS_FILE, {"event": "card_decisions", "outcome": outcome, "comment": comment_id})
+            return comment_id
+        except Exception as e:  # noqa: BLE001 - a side effect: the run goes on
+            sr.append_jsonl(ctx.sdlc_dir, sr.EVENTS_FILE, {"event": "card_decisions_error", "error": str(e)[:300]})
+            return False
+    return comment
+
+
 def make_merged(ctx):
     """Merged pull requests of the card's branch (git_guard R1): [] offline; None when the forge cannot be read (read
     twice) - the orchestrator then cannot confirm the pull request was not merged, and stops the card."""
@@ -1902,7 +2194,8 @@ def main(argv=None):
             ctx.dashboard_url = dashboard_client.card_url(central, ctx.company, ctx.key)
         report = make_report(ctx)
         orch = Orchestrator(ctx, notify=make_notify(ctx), branch=make_branch(ctx), cleanup=make_cleanup(ctx),
-                            comment=make_comment(ctx), report=report, notice=make_notice(ctx), merged=make_merged(ctx))
+                            comment=make_comment(ctx), report=report, notice=make_notice(ctx), merged=make_merged(ctx),
+                            decisions_comment=make_decisions_comment(ctx))
         try:
             with CardLock(ctx.sdlc_dir):
                 record_thread(ctx)

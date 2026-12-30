@@ -1,6 +1,6 @@
 # Compact flow (`/jarvis quick`)
 
-**Goal**: implement a small code change with the protections of the `jarvis-dev` - Constitution digest, acceptance criteria, tests derived from them, scripted gate, one Conventional Commit per task, independent Validation (business + code review) and push - without the ceremony that a one-to-three-file change does not pay for: no Constitution regeneration, no `spec.md`/`clarify.md`/`plan.md`, no Verifier with discrimination sensor, no Entrega stage - only the pull request text, when the flow opens the pull request. Four stages, one question.
+**Goal**: implement a small code change with the protections of the `jarvis-dev` - Constitution digest, acceptance criteria, tests derived from them, scripted gate, one Conventional Commit per task, independent Validation (business + code review) and push - without the ceremony that a one-to-three-file change does not pay for: no Constitution regeneration, no `spec.md`/`clarify.md`/`plan.md`, no Verifier with discrimination sensor, no Entrega stage - only the pull request text, when the flow opens the pull request. Four stages, one moment of questions: the approval, with the development decisions that need a person asked in the same turn.
 
 ```
 ┌─────────┐  ┌─────────┐  ┌───────┐  ┌─────────┐  ┌────────────┐
@@ -46,11 +46,12 @@ Write the inline spec, which exists only in the chat and in the header of `tasks
 - **Problem** - one sentence (cite the card key when there is one);
 - **Acceptance criteria** - 1 to 3 lines in EARS ([specify.md › step 3](specify.md#3-write-the-acceptance-criteria-ears-notation)): observable results, one pattern per line, numbered `AC-1..AC-3`;
 - **Out of scope** - one line, what the change deliberately does not touch;
-- **Assumptions** - what you decided instead of asking (each one in `decisions_log.py add ... --kind gap --by assumption`).
+- **Assumptions** - what you decided instead of asking (each one in `decisions_log.py add ... --kind gap --by assumption`);
+- **Development decisions** - the implementation decisions the Execute would otherwise stop to ask, swept as in the full flow ([specify.md › step 4](specify.md#4-clarify-remove-ambiguity--clarifymd), the topics of the `Development Decisions` category) at the depth of a small change: scope boundary, new dependency, existing tests that assert the behavior you change, contract / API change, existing data, how to test. Read the code of the `Where` before listing them; a topic that does not arise is left out, and when none arises the line is `none - <reason>`. What the code and the card settle you decide (an assumption, recorded as above); what is a decision of the user becomes a question of stage 2. The result goes into the `**Decisions**` line of the `tasks.md` header, where the Execute reads it instead of asking.
 
 **Sensitive surface by the JEV** (company with the JEV enabled; [SKILL.md › JEV-assisted decisions](../SKILL.md#jev-assisted-decisions)): with the inline spec written, run once `python3 <jarvis-root>/scripts/jev_decide.py sensitive --company <id> --text "<problema + critérios + fora de escopo>"`. `security_specialist: true` with `act` = the escalation criterion of "When it applies" is broken: go to the escalation check below (offer of the full flow); `hint` = reread only the flagged surfaces (`detail.review`) and decide; `defer`, `shadow` or unavailable = your own sweep, as today. The answer goes into the `**Security**` header of `tasks.md` (`none` when nothing is flagged and the run goes on).
 
-Clarification that changes the result and that the code and the card do not answer: one question, with the recommendation first, inside the single question of stage 2 (never a question of its own).
+Clarification that changes the result and that the code and the card do not answer, and the development decisions that belong to the user: questions asked in the same turn as the approval of stage 2, never in a turn of their own - **up to 4 questions per turn**, each with its options and the recommended one first.
 
 **Escalation check.** If, while locating the change, the criteria of "When it applies" break (a fourth file, a new component or migration, a sensitive surface, more than three tasks), the compact flow does not go on: the single question of stage 2 is replaced by the offer of the full flow (recommended) · continue in the compact flow anyway, with the reason recorded (`--kind flow --by user`) · cancel.
 
@@ -64,12 +65,13 @@ Clarification that changes the result and that the code and the card do not answ
 **Profile**: quick                                  (Portuguese artifact: **Perfil**: compacto)
 **Cycle**: tdd                                      (Portuguese artifact: **Ciclo**: tdd)
 **Security**: none                                  (or the surfaces flagged in stage 1; Portuguese artifact: **Segurança**: nenhuma)
+**Decisions**: <topic: decision> · <topic: decision>  (or `none - <reason>`; Portuguese artifact: **Decisões**; required - validate_tasks.py)
 **Execution**: inline
 ```
 
 1 to 3 tasks, each with `What`, `Where` (the `file:symbol` from the graph, checked against the real code), `Tests` (which criterion each test proves) and `Gate`. Phases: one. `Agent`: the stack's agent when its conventions matter (`agent_conventions.py <nome>` in the Execute), else NONE - with the JEV enabled, one call for all the tasks decides it, `python3 <jarvis-root>/scripts/jev_decide.py agent --company <id> --tasks-file <tasks.md>` (`act` = fill in the `Agent` lines; `hint` = decide only the tasks in `detail.review`; it also brings `atomic_warning` and the `gate_hint` of each task, which the `Gate` field confirms).
 
-**The single question** (in Claude Code, `AskUserQuestion`; the hook shows the dashboard link next to it) presents, compactly: the problem sentence, the criteria, the out-of-scope line, the assumptions, the tasks (title · Where · tests) and the agent. Options, the recommended one first: **Approve and implement** · **Go through the full flow instead** (`jarvis-dev`, from the Constitution) · **Adjust** (the adjustment comes in the answer). **The question ends the turn.** With the approval: `**Status**: Approved`, `**Approved by**`, `**Date**`, `**Advance mode**` in the header, then the gate:
+**The single question** (in Claude Code, `AskUserQuestion`; the hook shows the dashboard link next to it) presents, compactly: the problem sentence, the criteria, the out-of-scope line, the assumptions, the development decisions you took, the tasks (title · Where · tests) and the agent. The decisions that need the user go in the **same `AskUserQuestion` call** as questions of their own, before the approval question - 4 questions per call is the tool's limit, so the approval goes with up to 3 of them; with 4 decision questions, they go in one call and the approval question right after it, already written with their answers. Each answer goes to `decisions_log.py add ... --kind gap --by user` and into the `**Decisions**` line. Options, the recommended one first: **Approve and implement** · **Go through the full flow instead** (`jarvis-dev`, from the Constitution) · **Adjust** (the adjustment comes in the answer). **The question ends the turn.** With the approval: `**Status**: Approved`, `**Approved by**`, `**Date**`, `**Advance mode**` in the header, then the gate:
 
 ```bash
 python3 <jarvis-root>/scripts/validate_tasks.py <ID_Task> --checkpoint --company <id> --root <repositório>

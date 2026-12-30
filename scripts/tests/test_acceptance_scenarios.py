@@ -41,6 +41,7 @@ Use the jarvis-dev skill.
 **Advance mode**: confirmed
 **Language**: en
 **Cycle**: tdd
+**Decisions**: none - one export endpoint, no implementation decision
 
 ## Test Coverage Matrix
 
