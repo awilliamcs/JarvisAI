@@ -1,0 +1,4464 @@
+{
+ "version": 7,
+ "generated": "2026-09-30T23:15:00",
+ "base": "C:/dev/jarvis-artifacts",
+ "tasks": [
+  {
+   "version": 2,
+   "key": "pedidos/NN-1234#v2",
+   "project": "pedidos",
+   "project_dir": "C:/dev/jarvis-artifacts/Acme/pedidos",
+   "task": "NN-1234",
+   "company": "acme",
+   "pending_task": false,
+   "generated": "2026-09-30T19:16:21",
+   "generated_ts": 1790806581.5974195,
+   "status": "in progress",
+   "live": {
+    "state": "waiting",
+    "since": "2026-09-30T19:13:11",
+    "since_ts": 1790806391.5974195,
+    "stage": "execute",
+    "subagents_running": 1
+   },
+   "current_stage": "execute",
+   "current_step": "execute",
+   "scope": "Medium",
+   "scope_source": "declared",
+   "tokens_available": true,
+   "model": "claude-opus-4-1",
+   "models": [
+    {
+     "name": "claude-opus-4-1",
+     "tokens": {
+      "input": 71900,
+      "output": 42800,
+      "cache_read": 1910000,
+      "cache_write": 121000,
+      "total": 2145700,
+      "messages": 171,
+      "cache_write_1h": 0
+     },
+     "owners": [
+      "main",
+      "phase-batch-worker",
+      "code-reviewer"
+     ],
+     "cost": {
+      "input_usd": 1.0785,
+      "output_usd": 3.21,
+      "cache_read_usd": 2.865,
+      "cache_write_usd": 2.26875,
+      "total_usd": 9.42225,
+      "price_key": "claude-opus-4-1"
+     }
+    },
+    {
+     "name": "claude-haiku-4-5",
+     "tokens": {
+      "input": 11800,
+      "output": 6700,
+      "cache_read": 250000,
+      "cache_write": 19500,
+      "total": 288000,
+      "messages": 47,
+      "cache_write_1h": 0
+     },
+     "owners": [
+      "jira-history"
+     ],
+     "cost": {
+      "input_usd": 0.0118,
+      "output_usd": 0.0335,
+      "cache_read_usd": 0.025,
+      "cache_write_usd": 0.024375,
+      "total_usd": 0.094675,
+      "price_key": "claude-haiku-4-5"
+     }
+    }
+   ],
+   "agents_used": [
+    {
+     "name": "code-reviewer",
+     "runs": 3,
+     "tokens": {
+      "input": 9100,
+      "output": 5400,
+      "cache_read": 240000,
+      "cache_write": 8000,
+      "total": 262500,
+      "messages": 21
+     },
+     "stages": [
+      "execute"
+     ]
+    },
+    {
+     "name": "jira-history",
+     "runs": 1,
+     "tokens": {
+      "input": 11800,
+      "output": 6700,
+      "cache_read": 250000,
+      "cache_write": 19500,
+      "total": 288000,
+      "messages": 47
+     },
+     "stages": [
+      "constitution"
+     ]
+    },
+    {
+     "name": "phase-batch-worker",
+     "runs": 1,
+     "tokens": {
+      "input": 14200,
+      "output": 12900,
+      "cache_read": 610000,
+      "cache_write": 30000,
+      "total": 667100,
+      "messages": 44
+     },
+     "stages": [
+      "execute"
+     ]
+    }
+   ],
+   "prompt": {
+    "initial": {
+     "text": "/jarvis-dev NN-1234 implementa a exportação de pedidos em CSV; avança só com a minha confirmação a cada etapa",
+     "recorded": "2026-09-30T18:02:10"
+    },
+    "summary": "Implementar o card NN-1234: exportação de pedidos em CSV pela API de pedidos, com filtro por período e status, processamento assíncrono (fila) e link de download com expiração de 24 h. O usuário pediu avanço confirmado a cada etapa e artefatos em português. Contexto considerado: o card do Jira (critérios de aceite e vínculo com NN-1180), o módulo src/orders (serviço e repositório atuais), o contrato OpenAPI e as regras BR-004/BR-011 do business.md.",
+    "files": [
+     "Constitution/jira/nn-1234.md",
+     "src/orders/service.py",
+     "src/orders/repository.py",
+     "openapi/orders.yaml",
+     "Constitution/business.md"
+    ],
+    "recorded": "2026-09-30T18:04:21"
+   },
+   "artifacts": [
+    {
+     "name": "Guidelines",
+     "file": "Constitution/guidelines.md",
+     "path": "C:/dev/jarvis-artifacts/Acme/pedidos/Constitution/guidelines.md",
+     "group": "Constitution",
+     "updated": "2026-09-30T18:10:21",
+     "size": 4096
+    },
+    {
+     "name": "Business",
+     "file": "Constitution/business.md",
+     "path": "C:/dev/jarvis-artifacts/Acme/pedidos/Constitution/business.md",
+     "group": "Constitution",
+     "updated": "2026-09-30T18:10:21",
+     "size": 4096
+    },
+    {
+     "name": "Architecture",
+     "file": "Constitution/architecture.md",
+     "path": "C:/dev/jarvis-artifacts/Acme/pedidos/Constitution/architecture.md",
+     "group": "Constitution",
+     "updated": "2026-09-30T18:11:21",
+     "size": 4096
+    },
+    {
+     "name": "Card NN-1234 v1",
+     "file": "Constitution/jira/nn-1234_v1.md",
+     "path": "C:/dev/jarvis-artifacts/Acme/pedidos/Constitution/jira/nn-1234_v1.md",
+     "group": "Constitution",
+     "updated": "2026-09-30T18:07:21",
+     "size": 4096,
+     "version": 1
+    },
+    {
+     "name": "Spec v2",
+     "file": "Plan/NN-1234/spec_v2.md",
+     "path": "C:/dev/jarvis-artifacts/Acme/pedidos/Plan/NN-1234/spec_v2.md",
+     "group": "Plan",
+     "updated": "2026-09-30T18:30:21",
+     "size": 4096,
+     "version": 2
+    },
+    {
+     "name": "Clarify v1",
+     "file": "Plan/NN-1234/clarify_v1.md",
+     "path": "C:/dev/jarvis-artifacts/Acme/pedidos/Plan/NN-1234/clarify_v1.md",
+     "group": "Plan",
+     "updated": "2026-09-30T18:31:21",
+     "size": 4096,
+     "version": 1
+    },
+    {
+     "name": "Tasks v2",
+     "file": "Plan/NN-1234/tasks_v2.md",
+     "path": "C:/dev/jarvis-artifacts/Acme/pedidos/Plan/NN-1234/tasks_v2.md",
+     "group": "Plan",
+     "updated": "2026-09-30T19:04:21",
+     "size": 4096,
+     "version": 2
+    },
+    {
+     "name": "Statistics",
+     "file": "Resume/NN-1234/statistics.md",
+     "path": "C:/dev/jarvis-artifacts/Acme/pedidos/Resume/NN-1234/statistics.md",
+     "group": "Resume",
+     "updated": "2026-09-30T19:16:21",
+     "size": 4096
+    },
+    {
+     "name": "State (decisions and handoff)",
+     "file": "state.md",
+     "path": "C:/dev/jarvis-artifacts/Acme/pedidos/state.md",
+     "group": "Memory",
+     "updated": "2026-09-30T18:45:21",
+     "size": 4096
+    }
+   ],
+   "totals": {
+    "started": "2026-09-30T18:02:21",
+    "started_ts": 1790802141.5974195,
+    "ended": "2026-09-30T19:13:11",
+    "ended_ts": 1790806391.5974195,
+    "ended_reason": "idle",
+    "last_activity": "2026-09-30T19:13:11",
+    "active_s": 3470,
+    "waiting_s": 445,
+    "between_stages_s": 300,
+    "wall_s": 4440.0,
+    "tokens": {
+     "input": 83700,
+     "output": 49500,
+     "cache_read": 2160000,
+     "cache_write": 140500,
+     "total": 2433700,
+     "messages": 218,
+     "cache_write_1h": 0
+    }
+   },
+   "stages": [
+    {
+     "key": "constitution",
+     "name": "Constitution",
+     "status": "done",
+     "status_label": "Completed",
+     "start": "2026-09-30T18:02:21",
+     "end": "2026-09-30T18:11:21",
+     "start_ts": 1790802141.5974195,
+     "end_ts": 1790802681.5974195,
+     "segments": 1,
+     "provisional": false,
+     "active_s": 470,
+     "waiting_s": 60,
+     "wall_s": 540,
+     "tokens": {
+      "input": 21400,
+      "output": 6200,
+      "cache_read": 310000,
+      "cache_write": 42000,
+      "total": 379600,
+      "messages": 38,
+      "cache_write_1h": 0
+     },
+     "cost_usd": 1.484417
+    },
+    {
+     "key": "specify",
+     "name": "Specify",
+     "status": "done",
+     "status_label": "Completed",
+     "start": "2026-09-30T18:14:21",
+     "end": "2026-09-30T18:31:21",
+     "start_ts": 1790802861.5974195,
+     "end_ts": 1790803881.5974195,
+     "segments": 1,
+     "provisional": false,
+     "active_s": 850,
+     "waiting_s": 170,
+     "wall_s": 1020,
+     "tokens": {
+      "input": 18900,
+      "output": 11300,
+      "cache_read": 402000,
+      "cache_write": 25500,
+      "total": 457700,
+      "messages": 52,
+      "cache_write_1h": 0
+     },
+     "cost_usd": 1.789825
+    },
+    {
+     "key": "plan",
+     "name": "Plan",
+     "status": "skipped",
+     "status_label": "Skipped",
+     "start": null,
+     "end": null,
+     "start_ts": null,
+     "end_ts": null,
+     "segments": 1,
+     "provisional": false,
+     "active_s": 0,
+     "waiting_s": 0,
+     "wall_s": 0,
+     "tokens": {
+      "input": 0,
+      "output": 0,
+      "cache_read": 0,
+      "cache_write": 0,
+      "total": 0,
+      "messages": 0,
+      "cache_write_1h": 0
+     },
+     "cost_usd": 0.0
+    },
+    {
+     "key": "tasks",
+     "name": "Tasks",
+     "status": "done",
+     "status_label": "Completed",
+     "start": "2026-09-30T18:33:21",
+     "end": "2026-09-30T18:45:21",
+     "start_ts": 1790804001.5974195,
+     "end_ts": 1790804721.5974195,
+     "segments": 1,
+     "provisional": false,
+     "active_s": 610,
+     "waiting_s": 95,
+     "wall_s": 720,
+     "tokens": {
+      "input": 9800,
+      "output": 7900,
+      "cache_read": 268000,
+      "cache_write": 12000,
+      "total": 297700,
+      "messages": 31,
+      "cache_write_1h": 0
+     },
+     "cost_usd": 1.164149
+    },
+    {
+     "key": "execute",
+     "name": "Execute",
+     "status": "running",
+     "verifier": {
+      "status": "pending",
+      "status_label": "Queued",
+      "start": null,
+      "end": null,
+      "start_ts": null,
+      "end_ts": null,
+      "segments": 1,
+      "active_s": 0,
+      "waiting_s": 0,
+      "tokens": {
+       "input": 0,
+       "output": 0,
+       "cache_read": 0,
+       "cache_write": 0,
+       "total": 0,
+       "messages": 0,
+       "cache_write_1h": 0
+      },
+      "cost_usd": 0.0
+     },
+     "status_label": "Running",
+     "start": "2026-09-30T18:48:21",
+     "end": null,
+     "start_ts": 1790804901.5974195,
+     "end_ts": null,
+     "segments": 1,
+     "provisional": false,
+     "active_s": 1540,
+     "waiting_s": 120,
+     "wall_s": -2760,
+     "tokens": {
+      "input": 33600,
+      "output": 24100,
+      "cache_read": 1180000,
+      "cache_write": 61000,
+      "total": 1298700,
+      "messages": 97,
+      "cache_write_1h": 0
+     },
+     "cost_usd": 5.078535
+    },
+    {
+     "key": "resume",
+     "name": "Resume",
+     "status": "pending",
+     "status_label": "Queued",
+     "start": null,
+     "end": null,
+     "start_ts": null,
+     "end_ts": null,
+     "segments": 1,
+     "provisional": false,
+     "active_s": 0,
+     "waiting_s": 0,
+     "wall_s": 0,
+     "tokens": {
+      "input": 0,
+      "output": 0,
+      "cache_read": 0,
+      "cache_write": 0,
+      "total": 0,
+      "messages": 0,
+      "cache_write_1h": 0
+     },
+     "cost_usd": 0.0
+    }
+   ],
+   "execute": {
+    "tasks_total": 7,
+    "done": 3,
+    "commits": 3,
+    "rework_commits": 0,
+    "tasks": [
+     {
+      "id": "T1",
+      "title": "Modelo e repositório da exportação",
+      "phase": "Phase 1 - Fundação",
+      "status": "done",
+      "status_label": "Completed",
+      "spec": "**What**: Modelo e repositório da exportação\n**Where**: `src/orders/export_repo.py`\n**Depends on**: None\n**Requirement**: EXP-01\n\n**Done when**:\n\n- [x] Testes derivados dos critérios de aceite escritos antes do código\n- [x] Modelo e repositório da exportação\n- [x] Gate check passa: `pytest -q tests/export_repo`\n- [x] Contagem de testes: baseline + os novos passam (sem exclusões silenciosas)",
+      "checked": 4,
+      "boxes": 4,
+      "hash": "a1f3c20",
+      "attempts": [
+       {
+        "red": {
+         "status": "done",
+         "note": null
+        },
+        "gate": {
+         "status": "done",
+         "note": "quick"
+        },
+        "check": {
+         "status": "done",
+         "note": null
+        },
+        "commit": {
+         "status": "done",
+         "note": "a1f3c20"
+        },
+        "tokens": 148300
+       }
+      ]
+     },
+     {
+      "id": "T2",
+      "title": "Serviço que monta o CSV de pedidos",
+      "phase": "Phase 1 - Fundação",
+      "status": "done",
+      "status_label": "Completed",
+      "spec": "**What**: Serviço que monta o CSV de pedidos\n**Where**: `src/orders/export_service.py`\n**Depends on**: T1\n**Requirement**: EXP-02\n\n**Done when**:\n\n- [x] Testes derivados dos critérios de aceite escritos antes do código\n- [x] Serviço que monta o CSV de pedidos\n- [x] Gate check passa: `pytest -q tests/export_service`\n- [x] Contagem de testes: baseline + os novos passam (sem exclusões silenciosas)",
+      "checked": 4,
+      "boxes": 4,
+      "hash": "b7c04de",
+      "attempts": [
+       {
+        "red": {
+         "status": "done",
+         "note": null
+        },
+        "gate": {
+         "status": "failed",
+         "note": "quick"
+        },
+        "failed": true,
+        "tokens": 61200
+       },
+       {
+        "red": {
+         "status": "done",
+         "note": null
+        },
+        "gate": {
+         "status": "done",
+         "note": "quick"
+        },
+        "check": {
+         "status": "done",
+         "note": null
+        },
+        "commit": {
+         "status": "done",
+         "note": "b7c04de"
+        },
+        "tokens": 204900
+       }
+      ]
+     },
+     {
+      "id": "T3",
+      "title": "Endpoint GET /pedidos/exportar",
+      "phase": "Phase 2 - Implementação principal",
+      "status": "done",
+      "status_label": "Completed",
+      "spec": "**What**: Endpoint GET /pedidos/exportar\n**Where**: `src/orders/api.py`\n**Depends on**: T2\n**Requirement**: EXP-03\n\n**Done when**:\n\n- [x] Testes derivados dos critérios de aceite escritos antes do código\n- [x] Endpoint GET /pedidos/exportar\n- [x] Gate check passa: `pytest -q tests/api`\n- [x] Contagem de testes: baseline + os novos passam (sem exclusões silenciosas)",
+      "checked": 4,
+      "boxes": 4,
+      "hash": "9be2f71",
+      "attempts": [
+       {
+        "red": {
+         "status": "done",
+         "note": null
+        },
+        "gate": {
+         "status": "done",
+         "note": "quick"
+        },
+        "check": {
+         "status": "done",
+         "note": null
+        },
+        "commit": {
+         "status": "done",
+         "note": "9be2f71"
+        },
+        "tokens": 187400
+       }
+      ]
+     },
+     {
+      "id": "T4",
+      "title": "Exportação assíncrona com fila e aviso por e-mail",
+      "phase": "Phase 2 - Implementação principal",
+      "status": "running",
+      "status_label": "Running",
+      "spec": "**What**: Exportação assíncrona com fila e aviso por e-mail\n**Where**: `src/orders/worker.py`\n**Depends on**: T3\n**Requirement**: EXP-04\n\n**Done when**:\n\n- [ ] Testes derivados dos critérios de aceite escritos antes do código\n- [ ] Exportação assíncrona com fila e aviso por e-mail\n- [ ] Gate check passa: `pytest -q tests/worker`\n- [ ] Contagem de testes: baseline + os novos passam (sem exclusões silenciosas)",
+      "checked": 0,
+      "boxes": 4,
+      "attempts": [
+       {
+        "red": {
+         "status": "done",
+         "note": null
+        },
+        "gate": {
+         "status": "running",
+         "note": null
+        },
+        "tokens": 96800
+       }
+      ]
+     },
+     {
+      "id": "T5",
+      "title": "Limite de linhas e paginação do arquivo",
+      "phase": "Phase 3 - Integração",
+      "status": "pending",
+      "status_label": "Queued",
+      "spec": "**What**: Limite de linhas e paginação do arquivo\n**Where**: `src/orders/export_service.py`\n**Depends on**: T4\n**Requirement**: EXP-05\n\n**Done when**:\n\n- [ ] Testes derivados dos critérios de aceite escritos antes do código\n- [ ] Limite de linhas e paginação do arquivo\n- [ ] Gate check passa: `pytest -q tests/limits`\n- [ ] Contagem de testes: baseline + os novos passam (sem exclusões silenciosas)",
+      "checked": 0,
+      "boxes": 4
+     },
+     {
+      "id": "T6",
+      "title": "Filtro por período na exportação",
+      "phase": "Phase 3 - Integração",
+      "status": "pending",
+      "status_label": "Queued",
+      "spec": "**What**: Filtro por período na exportação\n**Where**: `src/orders/filters.py`\n**Depends on**: T3\n**Requirement**: EXP-06\n\n**Done when**:\n\n- [ ] Testes derivados dos critérios de aceite escritos antes do código\n- [ ] Filtro por período na exportação\n- [ ] Gate check passa",
+      "checked": 0,
+      "boxes": 4
+     },
+     {
+      "id": "T7",
+      "title": "Auditoria de quem exportou",
+      "phase": "Phase 3 - Integração",
+      "status": "pending",
+      "status_label": "Queued",
+      "spec": "**What**: Auditoria de quem exportou\n**Where**: `src/orders/audit.py`\n**Depends on**: T3\n**Requirement**: EXP-07\n\n**Done when**:\n\n- [ ] Testes derivados dos critérios de aceite escritos antes do código\n- [ ] Auditoria de quem exportou\n- [ ] Gate check passa",
+      "checked": 0,
+      "boxes": 4
+     }
+    ],
+    "rework_tokens": 61200
+   },
+   "subagents": [
+    {
+     "id": "a1",
+     "type": "jarvis:tools:jira-history",
+     "description": "Card NN-1234",
+     "stage": "constitution",
+     "start": "2026-09-30T18:03:21",
+     "duration_s": 190,
+     "status": "completed",
+     "tokens": {
+      "input": 11800,
+      "output": 6700,
+      "cache_read": 250000,
+      "cache_write": 19500,
+      "total": 288000,
+      "messages": 47
+     }
+    },
+    {
+     "id": "a2",
+     "type": "jarvis:development:code-reviewer",
+     "description": "Pré-commit T1",
+     "stage": "execute",
+     "start": "2026-09-30T18:54:21",
+     "duration_s": 140,
+     "status": "completed",
+     "tokens": {
+      "input": 3000,
+      "output": 1800,
+      "cache_read": 80000,
+      "cache_write": 2700,
+      "total": 87500,
+      "messages": 7
+     }
+    },
+    {
+     "id": "a3",
+     "type": "jarvis:development:code-reviewer",
+     "description": "Pré-commit T2",
+     "stage": "execute",
+     "start": "2026-09-30T19:02:21",
+     "duration_s": 155,
+     "status": "completed",
+     "tokens": {
+      "input": 3100,
+      "output": 1800,
+      "cache_read": 80000,
+      "cache_write": 2600,
+      "total": 87500,
+      "messages": 7
+     }
+    },
+    {
+     "id": "a4",
+     "type": "jarvis:tools:phase-batch-worker",
+     "description": "Lote 2 (T3-T4)",
+     "stage": "execute",
+     "start": "2026-09-30T19:08:21",
+     "duration_s": 480.0,
+     "status": "in progress",
+     "tokens": {
+      "input": 14200,
+      "output": 12900,
+      "cache_read": 610000,
+      "cache_write": 30000,
+      "total": 667100,
+      "messages": 44
+     }
+    },
+    {
+     "id": "a5",
+     "type": "jarvis:development:code-reviewer",
+     "description": "Pré-commit T3",
+     "stage": "execute",
+     "start": "2026-09-30T19:13:21",
+     "duration_s": 150,
+     "status": "completed",
+     "tokens": {
+      "input": 3000,
+      "output": 1800,
+      "cache_read": 80000,
+      "cache_write": 2700,
+      "total": 87500,
+      "messages": 7
+     }
+    }
+   ],
+   "gates": [
+    {
+     "script": "validate_constitution",
+     "runs": 3,
+     "fails": 1,
+     "last_ok": 1790802681.5974195
+    },
+    {
+     "script": "validate_jira",
+     "runs": 1,
+     "fails": 0,
+     "last_ok": 1790802441.5974195
+    },
+    {
+     "script": "validate_spec",
+     "runs": 3,
+     "fails": 1,
+     "last_ok": 1790803881.5974195
+    },
+    {
+     "script": "validate_tasks",
+     "runs": 2,
+     "fails": 0,
+     "last_ok": 1790804721.5974195
+    },
+    {
+     "script": "check_commit",
+     "runs": 3,
+     "fails": 0,
+     "last_ok": 1790806461.5974195
+    }
+   ],
+   "sessions": [
+    {
+     "sid": "9f3e2a10-1",
+     "start": "2026-09-30T18:02:21",
+     "last": "2026-09-30T19:16:21"
+    }
+   ],
+   "forecast": {
+    "remaining_s": 1920,
+    "eta": "2026-09-30T19:48:21",
+    "eta_ts": 1790808501.5974195,
+    "per_stage": {
+     "execute": 1660,
+     "resume": 260
+    },
+    "per_step": {
+     "execute": 1240,
+     "verifier": 420,
+     "resume": 260
+    },
+    "basis": "history (4 previous run(s))",
+    "samples": 4,
+    "scope_used": "Medium",
+    "overrun": []
+   },
+   "jev": {
+    "events": 19,
+    "api_calls": 23,
+    "cached": 3,
+    "input_tokens": 41200,
+    "output_tokens": 640,
+    "cost_usd": 0.0017304,
+    "latency_ms_avg": 236,
+    "actions": {
+     "act": 15,
+     "hint": 3,
+     "defer": 1
+    },
+    "compared": 0,
+    "agreed": 0,
+    "models": [
+     "jev-1.13.0"
+    ],
+    "by_decision": [
+     {
+      "decision": "agent",
+      "events": 8,
+      "input_tokens": 14600,
+      "act": 6,
+      "hint": 2,
+      "defer": 0,
+      "shadow": 0,
+      "compared": 0,
+      "agree": 0,
+      "last_answer": "python-engineer",
+      "last": "2026-09-30T18:42:10"
+     },
+     {
+      "decision": "spec-criteria",
+      "events": 2,
+      "input_tokens": 9800,
+      "act": 2,
+      "hint": 0,
+      "defer": 0,
+      "shadow": 0,
+      "compared": 0,
+      "agree": 0,
+      "last_answer": "1/9",
+      "last": "2026-09-30T17:05:31"
+     },
+     {
+      "decision": "dimensions",
+      "events": 1,
+      "input_tokens": 4100,
+      "act": 1,
+      "hint": 0,
+      "defer": 0,
+      "shadow": 0,
+      "compared": 0,
+      "agree": 0,
+      "last_answer": "3 dimensão(ões) presente(s); discuss dispensável",
+      "last": "2026-09-30T16:48:02"
+     },
+     {
+      "decision": "lesson-relevance",
+      "events": 2,
+      "input_tokens": 3900,
+      "act": 2,
+      "hint": 0,
+      "defer": 0,
+      "shadow": 0,
+      "compared": 0,
+      "agree": 0,
+      "last_answer": "2 mantidas",
+      "last": "2026-09-30T17:40:12"
+     },
+     {
+      "decision": "filter-items",
+      "events": 1,
+      "input_tokens": 3300,
+      "act": 1,
+      "hint": 0,
+      "defer": 0,
+      "shadow": 0,
+      "compared": 0,
+      "agree": 0,
+      "last_answer": "5 omitidos",
+      "last": "2026-09-30T16:40:55"
+     },
+     {
+      "decision": "sensitive",
+      "events": 2,
+      "input_tokens": 2600,
+      "act": 1,
+      "hint": 0,
+      "defer": 1,
+      "shadow": 0,
+      "compared": 0,
+      "agree": 0,
+      "last_answer": "sensível: auth, pii",
+      "last": "2026-09-30T17:41:03"
+     },
+     {
+      "decision": "task-check",
+      "events": 1,
+      "input_tokens": 1700,
+      "act": 1,
+      "hint": 0,
+      "defer": 0,
+      "shadow": 0,
+      "compared": 0,
+      "agree": 0,
+      "last_answer": "1/8",
+      "last": "2026-09-30T17:52:44"
+     },
+     {
+      "decision": "scope",
+      "events": 1,
+      "input_tokens": 700,
+      "act": 0,
+      "hint": 1,
+      "defer": 0,
+      "shadow": 0,
+      "compared": 0,
+      "agree": 0,
+      "last_answer": "Médio",
+      "last": "2026-09-30T16:35:18"
+     },
+     {
+      "decision": "skip-plan",
+      "events": 1,
+      "input_tokens": 500,
+      "act": 1,
+      "hint": 0,
+      "defer": 0,
+      "shadow": 0,
+      "compared": 0,
+      "agree": 0,
+      "last_answer": "skip",
+      "last": "2026-09-30T17:06:00"
+     }
+    ]
+   },
+   "progress": {
+    "pct": 48,
+    "basis": "initial estimate",
+    "stages": {
+     "constitution": {
+      "weight_s": 300,
+      "progress": 1.0,
+      "status": "done"
+     },
+     "specify": {
+      "weight_s": 480,
+      "progress": 1.0,
+      "status": "done"
+     },
+     "tasks": {
+      "weight_s": 360,
+      "progress": 1.0,
+      "status": "done"
+     },
+     "execute": {
+      "weight_s": 2520,
+      "progress": 0.429,
+      "status": "running"
+     },
+     "verifier": {
+      "weight_s": 480,
+      "progress": 0.0,
+      "status": "pending"
+     },
+     "resume": {
+      "weight_s": 420,
+      "progress": 0.0,
+      "status": "pending"
+     }
+    }
+   },
+   "hooks_seen": true,
+   "sid": "exemplo-01-0000-0000",
+   "task_key": "pedidos/NN-1234",
+   "aggregate": false,
+   "execucao": 2,
+   "ex": "exemplo-01-0000-0000#2",
+   "jarvis_version": "1.5",
+   "rtk": {
+    "state": "ativo",
+    "commands": 48,
+    "input_tokens": 182400,
+    "output_tokens": 41300,
+    "saved_tokens": 141100,
+    "savings_pct": 77.4,
+    "cost_avoided_usd": 0.0,
+    "final": false
+   },
+   "leitura": {
+    "available": true,
+    "code_read": {
+     "calls": 8,
+     "tokens": 10830
+    },
+    "shell": {
+     "calls": 151,
+     "tokens": 84810
+    },
+    "search": {
+     "calls": 14,
+     "tokens": 13886
+    },
+    "diff": {
+     "calls": 7,
+     "tokens": 44113
+    },
+    "graph": {
+     "calls": 14,
+     "tokens": 4480
+    },
+    "navigation": {
+     "calls": 173,
+     "tokens": 109526
+    },
+    "rereads": {
+     "calls": 4,
+     "tokens": 5820
+    },
+    "files": 20,
+    "top_files": [
+     {
+      "file": "src/components/cart/CartSummary.tsx",
+      "reads": 3,
+      "tokens": 5505,
+      "agents": 3
+     },
+     {
+      "file": "src/lib/utils/gradePrecos.ts",
+      "reads": 3,
+      "tokens": 3225,
+      "agents": 2
+     },
+     {
+      "file": "src/components/cart/CartSellerSection.tsx",
+      "reads": 1,
+      "tokens": 1193,
+      "agents": 1
+     },
+     {
+      "file": "src/lib/api/carrinho.ts",
+      "reads": 1,
+      "tokens": 907,
+      "agents": 1
+     }
+    ]
+   },
+   "profile": "full",
+   "custom_agents": [
+    {
+     "stage": "execute",
+     "stage_name": "Execute",
+     "name": "acme-standards",
+     "path": "C:/acme/agents/acme-standards.md",
+     "report": "C:/dev/jarvis-artifacts/Acme/pedidos/Plan/NN-1234/custom/execute-acme-standards_v2.md",
+     "result": "WARN",
+     "status": "completed",
+     "mode": "subagent",
+     "agent_id": "c0ffee01",
+     "sid": null,
+     "start": "2026-09-30T19:05:10",
+     "end": "2026-09-30T19:07:40",
+     "start_ts": 1790806010.0,
+     "end_ts": 1790806160.0,
+     "duration_s": 150.0,
+     "tokens": {
+      "input": 2100,
+      "output": 1300,
+      "cache_read": 41000,
+      "cache_write": 3800,
+      "total": 48200,
+      "messages": 9
+     }
+    }
+   ],
+   "events": [
+    {
+     "at": "2026-09-30T19:13:11",
+     "kind": "ask",
+     "headers": [
+      "Batch 2"
+     ],
+     "status": "waiting"
+    },
+    {
+     "at": "2026-09-30T19:11:40",
+     "kind": "red",
+     "task": "T4",
+     "level": "red",
+     "ok": true
+    },
+    {
+     "at": "2026-09-30T19:07:02",
+     "kind": "sub_start",
+     "name": "phase-batch-worker"
+    },
+    {
+     "at": "2026-09-30T19:05:31",
+     "kind": "commit",
+     "task": "T3",
+     "hash": "9be2f71",
+     "ok": true
+    },
+    {
+     "at": "2026-09-30T19:05:20",
+     "kind": "check",
+     "task": "T3",
+     "ok": true
+    },
+    {
+     "at": "2026-09-30T19:04:55",
+     "kind": "gate",
+     "task": "T3",
+     "level": "quick",
+     "ok": true
+    },
+    {
+     "at": "2026-09-30T18:58:12",
+     "kind": "commit",
+     "task": "T2",
+     "hash": "b7c04de",
+     "ok": true
+    },
+    {
+     "at": "2026-09-30T18:57:30",
+     "kind": "gate",
+     "task": "T2",
+     "level": "quick",
+     "ok": true
+    },
+    {
+     "at": "2026-09-30T18:53:44",
+     "kind": "gate",
+     "task": "T2",
+     "level": "quick",
+     "ok": false,
+     "status": "failed"
+    },
+    {
+     "at": "2026-09-30T18:50:09",
+     "kind": "commit",
+     "task": "T1",
+     "hash": "a1f3c20",
+     "ok": true
+    },
+    {
+     "at": "2026-09-30T18:48:21",
+     "kind": "stage_start",
+     "name": "Execute"
+    },
+    {
+     "at": "2026-09-30T18:45:21",
+     "kind": "stage_end",
+     "name": "Tasks"
+    },
+    {
+     "at": "2026-09-30T18:45:20",
+     "kind": "validator",
+     "script": "validate_tasks",
+     "checkpoint": true,
+     "ok": true
+    }
+   ]
+  },
+  {
+   "version": 2,
+   "key": "pedidos/NN-1234#v1",
+   "project": "pedidos",
+   "project_dir": "C:/dev/jarvis-artifacts/Acme/pedidos",
+   "task": "NN-1234",
+   "company": "acme",
+   "pending_task": false,
+   "generated": "2026-09-30T19:16:21",
+   "generated_ts": 1790806581.5974195,
+   "status": "in progress",
+   "live": {
+    "state": "idle",
+    "since": "2026-09-30T17:50:00",
+    "since_ts": 1790801400.0,
+    "stage": "tasks"
+   },
+   "current_stage": "execute",
+   "current_step": "execute",
+   "scope": "Medium",
+   "scope_source": "declared",
+   "tokens_available": true,
+   "model": "claude-opus-4-1",
+   "models": [
+    {
+     "name": "claude-opus-4-1",
+     "tokens": {
+      "input": 71900,
+      "output": 42800,
+      "cache_read": 1910000,
+      "cache_write": 121000,
+      "total": 2145700,
+      "messages": 171,
+      "cache_write_1h": 0
+     },
+     "owners": [
+      "main",
+      "phase-batch-worker",
+      "code-reviewer"
+     ],
+     "cost": {
+      "input_usd": 1.0785,
+      "output_usd": 3.21,
+      "cache_read_usd": 2.865,
+      "cache_write_usd": 2.26875,
+      "total_usd": 9.42225,
+      "price_key": "claude-opus-4-1"
+     }
+    },
+    {
+     "name": "claude-haiku-4-5",
+     "tokens": {
+      "input": 11800,
+      "output": 6700,
+      "cache_read": 250000,
+      "cache_write": 19500,
+      "total": 288000,
+      "messages": 47,
+      "cache_write_1h": 0
+     },
+     "owners": [
+      "jira-history"
+     ],
+     "cost": {
+      "input_usd": 0.0118,
+      "output_usd": 0.0335,
+      "cache_read_usd": 0.025,
+      "cache_write_usd": 0.024375,
+      "total_usd": 0.094675,
+      "price_key": "claude-haiku-4-5"
+     }
+    }
+   ],
+   "agents_used": [
+    {
+     "name": "code-reviewer",
+     "runs": 3,
+     "tokens": {
+      "input": 9100,
+      "output": 5400,
+      "cache_read": 240000,
+      "cache_write": 8000,
+      "total": 262500,
+      "messages": 21
+     },
+     "stages": [
+      "execute"
+     ]
+    },
+    {
+     "name": "jira-history",
+     "runs": 1,
+     "tokens": {
+      "input": 11800,
+      "output": 6700,
+      "cache_read": 250000,
+      "cache_write": 19500,
+      "total": 288000,
+      "messages": 47
+     },
+     "stages": [
+      "constitution"
+     ]
+    },
+    {
+     "name": "phase-batch-worker",
+     "runs": 1,
+     "tokens": {
+      "input": 14200,
+      "output": 12900,
+      "cache_read": 610000,
+      "cache_write": 30000,
+      "total": 667100,
+      "messages": 44
+     },
+     "stages": [
+      "execute"
+     ]
+    }
+   ],
+   "prompt": {
+    "initial": {
+     "text": "/jarvis-dev NN-1234 implementa a exportação de pedidos em CSV; avança só com a minha confirmação a cada etapa",
+     "recorded": "2026-09-30T18:02:10"
+    },
+    "summary": "Implementar o card NN-1234: exportação de pedidos em CSV pela API de pedidos, com filtro por período e status, processamento assíncrono (fila) e link de download com expiração de 24 h. O usuário pediu avanço confirmado a cada etapa e artefatos em português. Contexto considerado: o card do Jira (critérios de aceite e vínculo com NN-1180), o módulo src/orders (serviço e repositório atuais), o contrato OpenAPI e as regras BR-004/BR-011 do business.md.",
+    "files": [
+     "Constitution/jira/nn-1234.md",
+     "src/orders/service.py",
+     "src/orders/repository.py",
+     "openapi/orders.yaml",
+     "Constitution/business.md"
+    ],
+    "recorded": "2026-09-30T18:04:21"
+   },
+   "artifacts": [
+    {
+     "name": "Guidelines",
+     "file": "Constitution/guidelines.md",
+     "path": "C:/dev/jarvis-artifacts/Acme/pedidos/Constitution/guidelines.md",
+     "group": "Constitution",
+     "updated": "2026-09-30T18:10:21",
+     "size": 4096
+    },
+    {
+     "name": "Business",
+     "file": "Constitution/business.md",
+     "path": "C:/dev/jarvis-artifacts/Acme/pedidos/Constitution/business.md",
+     "group": "Constitution",
+     "updated": "2026-09-30T18:10:21",
+     "size": 4096
+    },
+    {
+     "name": "Architecture",
+     "file": "Constitution/architecture.md",
+     "path": "C:/dev/jarvis-artifacts/Acme/pedidos/Constitution/architecture.md",
+     "group": "Constitution",
+     "updated": "2026-09-30T18:11:21",
+     "size": 4096
+    },
+    {
+     "name": "Card NN-1234 v1",
+     "file": "Constitution/jira/nn-1234_v1.md",
+     "path": "C:/dev/jarvis-artifacts/Acme/pedidos/Constitution/jira/nn-1234_v1.md",
+     "group": "Constitution",
+     "updated": "2026-09-30T18:07:21",
+     "size": 4096,
+     "version": 1
+    },
+    {
+     "name": "Spec v2",
+     "file": "Plan/NN-1234/spec_v2.md",
+     "path": "C:/dev/jarvis-artifacts/Acme/pedidos/Plan/NN-1234/spec_v2.md",
+     "group": "Plan",
+     "updated": "2026-09-30T18:30:21",
+     "size": 4096,
+     "version": 2
+    },
+    {
+     "name": "Clarify v1",
+     "file": "Plan/NN-1234/clarify_v1.md",
+     "path": "C:/dev/jarvis-artifacts/Acme/pedidos/Plan/NN-1234/clarify_v1.md",
+     "group": "Plan",
+     "updated": "2026-09-30T18:31:21",
+     "size": 4096,
+     "version": 1
+    },
+    {
+     "name": "Tasks v2",
+     "file": "Plan/NN-1234/tasks_v2.md",
+     "path": "C:/dev/jarvis-artifacts/Acme/pedidos/Plan/NN-1234/tasks_v2.md",
+     "group": "Plan",
+     "updated": "2026-09-30T19:04:21",
+     "size": 4096,
+     "version": 2
+    },
+    {
+     "name": "Statistics",
+     "file": "Resume/NN-1234/statistics.md",
+     "path": "C:/dev/jarvis-artifacts/Acme/pedidos/Resume/NN-1234/statistics.md",
+     "group": "Resume",
+     "updated": "2026-09-30T19:16:21",
+     "size": 4096
+    },
+    {
+     "name": "State (decisions and handoff)",
+     "file": "state.md",
+     "path": "C:/dev/jarvis-artifacts/Acme/pedidos/state.md",
+     "group": "Memory",
+     "updated": "2026-09-30T18:45:21",
+     "size": 4096
+    }
+   ],
+   "totals": {
+    "started": "2026-09-30T18:02:21",
+    "started_ts": 1790802141.5974195,
+    "ended": "2026-09-30T19:13:11",
+    "ended_ts": 1790806391.5974195,
+    "ended_reason": "idle",
+    "last_activity": "2026-09-30T19:13:11",
+    "active_s": 3470,
+    "waiting_s": 445,
+    "between_stages_s": 300,
+    "wall_s": 4440.0,
+    "tokens": {
+     "input": 83700,
+     "output": 49500,
+     "cache_read": 2160000,
+     "cache_write": 140500,
+     "total": 2433700,
+     "messages": 218,
+     "cache_write_1h": 0
+    }
+   },
+   "stages": [
+    {
+     "key": "constitution",
+     "name": "Constitution",
+     "status": "done",
+     "status_label": "Completed",
+     "start": "2026-09-30T18:02:21",
+     "end": "2026-09-30T18:11:21",
+     "start_ts": 1790802141.5974195,
+     "end_ts": 1790802681.5974195,
+     "segments": 1,
+     "provisional": false,
+     "active_s": 470,
+     "waiting_s": 60,
+     "wall_s": 540,
+     "tokens": {
+      "input": 21400,
+      "output": 6200,
+      "cache_read": 310000,
+      "cache_write": 42000,
+      "total": 379600,
+      "messages": 38,
+      "cache_write_1h": 0
+     },
+     "cost_usd": 1.484417
+    },
+    {
+     "key": "specify",
+     "name": "Specify",
+     "status": "done",
+     "status_label": "Completed",
+     "start": "2026-09-30T18:14:21",
+     "end": "2026-09-30T18:31:21",
+     "start_ts": 1790802861.5974195,
+     "end_ts": 1790803881.5974195,
+     "segments": 1,
+     "provisional": false,
+     "active_s": 850,
+     "waiting_s": 170,
+     "wall_s": 1020,
+     "tokens": {
+      "input": 18900,
+      "output": 11300,
+      "cache_read": 402000,
+      "cache_write": 25500,
+      "total": 457700,
+      "messages": 52,
+      "cache_write_1h": 0
+     },
+     "cost_usd": 1.789825
+    },
+    {
+     "key": "plan",
+     "name": "Plan",
+     "status": "skipped",
+     "status_label": "Skipped",
+     "start": null,
+     "end": null,
+     "start_ts": null,
+     "end_ts": null,
+     "segments": 1,
+     "provisional": false,
+     "active_s": 0,
+     "waiting_s": 0,
+     "wall_s": 0,
+     "tokens": {
+      "input": 0,
+      "output": 0,
+      "cache_read": 0,
+      "cache_write": 0,
+      "total": 0,
+      "messages": 0,
+      "cache_write_1h": 0
+     },
+     "cost_usd": 0.0
+    },
+    {
+     "key": "tasks",
+     "name": "Tasks",
+     "status": "done",
+     "status_label": "Completed",
+     "start": "2026-09-30T18:33:21",
+     "end": "2026-09-30T18:45:21",
+     "start_ts": 1790804001.5974195,
+     "end_ts": 1790804721.5974195,
+     "segments": 1,
+     "provisional": false,
+     "active_s": 610,
+     "waiting_s": 95,
+     "wall_s": 720,
+     "tokens": {
+      "input": 9800,
+      "output": 7900,
+      "cache_read": 268000,
+      "cache_write": 12000,
+      "total": 297700,
+      "messages": 31,
+      "cache_write_1h": 0
+     },
+     "cost_usd": 1.164149
+    },
+    {
+     "key": "execute",
+     "name": "Execute",
+     "status": "running",
+     "verifier": {
+      "status": "pending",
+      "status_label": "Queued",
+      "start": null,
+      "end": null,
+      "start_ts": null,
+      "end_ts": null,
+      "segments": 1,
+      "active_s": 0,
+      "waiting_s": 0,
+      "tokens": {
+       "input": 0,
+       "output": 0,
+       "cache_read": 0,
+       "cache_write": 0,
+       "total": 0,
+       "messages": 0,
+       "cache_write_1h": 0
+      },
+      "cost_usd": 0.0
+     },
+     "status_label": "Running",
+     "start": "2026-09-30T18:48:21",
+     "end": null,
+     "start_ts": 1790804901.5974195,
+     "end_ts": null,
+     "segments": 1,
+     "provisional": false,
+     "active_s": 1540,
+     "waiting_s": 120,
+     "wall_s": -2760,
+     "tokens": {
+      "input": 33600,
+      "output": 24100,
+      "cache_read": 1180000,
+      "cache_write": 61000,
+      "total": 1298700,
+      "messages": 97,
+      "cache_write_1h": 0
+     },
+     "cost_usd": 5.078535
+    },
+    {
+     "key": "resume",
+     "name": "Resume",
+     "status": "pending",
+     "status_label": "Queued",
+     "start": null,
+     "end": null,
+     "start_ts": null,
+     "end_ts": null,
+     "segments": 1,
+     "provisional": false,
+     "active_s": 0,
+     "waiting_s": 0,
+     "wall_s": 0,
+     "tokens": {
+      "input": 0,
+      "output": 0,
+      "cache_read": 0,
+      "cache_write": 0,
+      "total": 0,
+      "messages": 0,
+      "cache_write_1h": 0
+     },
+     "cost_usd": 0.0
+    }
+   ],
+   "execute": {
+    "tasks_total": 5,
+    "done": 3,
+    "commits": 3,
+    "rework_commits": 0,
+    "tasks": [
+     {
+      "id": "T1",
+      "title": "Modelo e repositório da exportação",
+      "phase": "Phase 1 - Fundação",
+      "status": "done",
+      "status_label": "Completed",
+      "spec": "**What**: Modelo e repositório da exportação\n**Where**: `src/orders/export_repo.py`\n**Depends on**: None\n**Requirement**: EXP-01\n\n**Done when**:\n\n- [x] Testes derivados dos critérios de aceite escritos antes do código\n- [x] Modelo e repositório da exportação\n- [x] Gate check passa: `pytest -q tests/export_repo`\n- [x] Contagem de testes: baseline + os novos passam (sem exclusões silenciosas)",
+      "checked": 4,
+      "boxes": 4
+     },
+     {
+      "id": "T2",
+      "title": "Serviço que monta o CSV de pedidos",
+      "phase": "Phase 1 - Fundação",
+      "status": "done",
+      "status_label": "Completed",
+      "spec": "**What**: Serviço que monta o CSV de pedidos\n**Where**: `src/orders/export_service.py`\n**Depends on**: T1\n**Requirement**: EXP-02\n\n**Done when**:\n\n- [x] Testes derivados dos critérios de aceite escritos antes do código\n- [x] Serviço que monta o CSV de pedidos\n- [x] Gate check passa: `pytest -q tests/export_service`\n- [x] Contagem de testes: baseline + os novos passam (sem exclusões silenciosas)",
+      "checked": 4,
+      "boxes": 4
+     },
+     {
+      "id": "T3",
+      "title": "Endpoint GET /pedidos/exportar",
+      "phase": "Phase 2 - Implementação principal",
+      "status": "done",
+      "status_label": "Completed",
+      "spec": "**What**: Endpoint GET /pedidos/exportar\n**Where**: `src/orders/api.py`\n**Depends on**: T2\n**Requirement**: EXP-03\n\n**Done when**:\n\n- [x] Testes derivados dos critérios de aceite escritos antes do código\n- [x] Endpoint GET /pedidos/exportar\n- [x] Gate check passa: `pytest -q tests/api`\n- [x] Contagem de testes: baseline + os novos passam (sem exclusões silenciosas)",
+      "checked": 4,
+      "boxes": 4
+     },
+     {
+      "id": "T4",
+      "title": "Exportação assíncrona com fila e aviso por e-mail",
+      "phase": "Phase 2 - Implementação principal",
+      "status": "running",
+      "status_label": "Running",
+      "spec": "**What**: Exportação assíncrona com fila e aviso por e-mail\n**Where**: `src/orders/worker.py`\n**Depends on**: T3\n**Requirement**: EXP-04\n\n**Done when**:\n\n- [ ] Testes derivados dos critérios de aceite escritos antes do código\n- [ ] Exportação assíncrona com fila e aviso por e-mail\n- [ ] Gate check passa: `pytest -q tests/worker`\n- [ ] Contagem de testes: baseline + os novos passam (sem exclusões silenciosas)",
+      "checked": 0,
+      "boxes": 4
+     },
+     {
+      "id": "T5",
+      "title": "Limite de linhas e paginação do arquivo",
+      "phase": "Phase 3 - Integração",
+      "status": "pending",
+      "status_label": "Queued",
+      "spec": "**What**: Limite de linhas e paginação do arquivo\n**Where**: `src/orders/export_service.py`\n**Depends on**: T4\n**Requirement**: EXP-05\n\n**Done when**:\n\n- [ ] Testes derivados dos critérios de aceite escritos antes do código\n- [ ] Limite de linhas e paginação do arquivo\n- [ ] Gate check passa: `pytest -q tests/limits`\n- [ ] Contagem de testes: baseline + os novos passam (sem exclusões silenciosas)",
+      "checked": 0,
+      "boxes": 4
+     }
+    ]
+   },
+   "subagents": [
+    {
+     "id": "a1",
+     "type": "jarvis:tools:jira-history",
+     "description": "Card NN-1234",
+     "stage": "constitution",
+     "start": "2026-09-30T18:03:21",
+     "duration_s": 190,
+     "status": "completed",
+     "tokens": {
+      "input": 11800,
+      "output": 6700,
+      "cache_read": 250000,
+      "cache_write": 19500,
+      "total": 288000,
+      "messages": 47
+     }
+    },
+    {
+     "id": "a2",
+     "type": "jarvis:development:code-reviewer",
+     "description": "Pré-commit T1",
+     "stage": "execute",
+     "start": "2026-09-30T18:54:21",
+     "duration_s": 140,
+     "status": "completed",
+     "tokens": {
+      "input": 3000,
+      "output": 1800,
+      "cache_read": 80000,
+      "cache_write": 2700,
+      "total": 87500,
+      "messages": 7
+     }
+    },
+    {
+     "id": "a3",
+     "type": "jarvis:development:code-reviewer",
+     "description": "Pré-commit T2",
+     "stage": "execute",
+     "start": "2026-09-30T19:02:21",
+     "duration_s": 155,
+     "status": "completed",
+     "tokens": {
+      "input": 3100,
+      "output": 1800,
+      "cache_read": 80000,
+      "cache_write": 2600,
+      "total": 87500,
+      "messages": 7
+     }
+    },
+    {
+     "id": "a4",
+     "type": "jarvis:tools:phase-batch-worker",
+     "description": "Lote 2 (T3-T4)",
+     "stage": "execute",
+     "start": "2026-09-30T19:08:21",
+     "duration_s": 480.0,
+     "status": "in progress",
+     "tokens": {
+      "input": 14200,
+      "output": 12900,
+      "cache_read": 610000,
+      "cache_write": 30000,
+      "total": 667100,
+      "messages": 44
+     }
+    },
+    {
+     "id": "a5",
+     "type": "jarvis:development:code-reviewer",
+     "description": "Pré-commit T3",
+     "stage": "execute",
+     "start": "2026-09-30T19:13:21",
+     "duration_s": 150,
+     "status": "completed",
+     "tokens": {
+      "input": 3000,
+      "output": 1800,
+      "cache_read": 80000,
+      "cache_write": 2700,
+      "total": 87500,
+      "messages": 7
+     }
+    }
+   ],
+   "gates": [
+    {
+     "script": "validate_constitution",
+     "runs": 3,
+     "fails": 1,
+     "last_ok": 1790802681.5974195
+    },
+    {
+     "script": "validate_jira",
+     "runs": 1,
+     "fails": 0,
+     "last_ok": 1790802441.5974195
+    },
+    {
+     "script": "validate_spec",
+     "runs": 3,
+     "fails": 1,
+     "last_ok": 1790803881.5974195
+    },
+    {
+     "script": "validate_tasks",
+     "runs": 2,
+     "fails": 0,
+     "last_ok": 1790804721.5974195
+    },
+    {
+     "script": "check_commit",
+     "runs": 3,
+     "fails": 0,
+     "last_ok": 1790806461.5974195
+    }
+   ],
+   "sessions": [
+    {
+     "sid": "9f3e2a10-1",
+     "start": "2026-09-30T18:02:21",
+     "last": "2026-09-30T19:16:21"
+    }
+   ],
+   "forecast": {
+    "remaining_s": 1920,
+    "eta": "2026-09-30T19:48:21",
+    "eta_ts": 1790808501.5974195,
+    "per_stage": {
+     "execute": 1660,
+     "resume": 260
+    },
+    "per_step": {
+     "execute": 1240,
+     "verifier": 420,
+     "resume": 260
+    },
+    "basis": "history (4 previous run(s))",
+    "samples": 4,
+    "scope_used": "Medium",
+    "overrun": []
+   },
+   "jev": {
+    "events": 19,
+    "api_calls": 23,
+    "cached": 3,
+    "input_tokens": 41200,
+    "output_tokens": 640,
+    "cost_usd": 0.0017304,
+    "latency_ms_avg": 236,
+    "actions": {
+     "act": 15,
+     "hint": 3,
+     "defer": 1
+    },
+    "compared": 0,
+    "agreed": 0,
+    "models": [
+     "jev-1.13.0"
+    ],
+    "by_decision": [
+     {
+      "decision": "agent",
+      "events": 8,
+      "input_tokens": 14600,
+      "act": 6,
+      "hint": 2,
+      "defer": 0,
+      "shadow": 0,
+      "compared": 0,
+      "agree": 0,
+      "last_answer": "python-engineer",
+      "last": "2026-09-30T18:42:10"
+     },
+     {
+      "decision": "spec-criteria",
+      "events": 2,
+      "input_tokens": 9800,
+      "act": 2,
+      "hint": 0,
+      "defer": 0,
+      "shadow": 0,
+      "compared": 0,
+      "agree": 0,
+      "last_answer": "1/9",
+      "last": "2026-09-30T17:05:31"
+     },
+     {
+      "decision": "dimensions",
+      "events": 1,
+      "input_tokens": 4100,
+      "act": 1,
+      "hint": 0,
+      "defer": 0,
+      "shadow": 0,
+      "compared": 0,
+      "agree": 0,
+      "last_answer": "3 dimensão(ões) presente(s); discuss dispensável",
+      "last": "2026-09-30T16:48:02"
+     },
+     {
+      "decision": "lesson-relevance",
+      "events": 2,
+      "input_tokens": 3900,
+      "act": 2,
+      "hint": 0,
+      "defer": 0,
+      "shadow": 0,
+      "compared": 0,
+      "agree": 0,
+      "last_answer": "2 mantidas",
+      "last": "2026-09-30T17:40:12"
+     },
+     {
+      "decision": "filter-items",
+      "events": 1,
+      "input_tokens": 3300,
+      "act": 1,
+      "hint": 0,
+      "defer": 0,
+      "shadow": 0,
+      "compared": 0,
+      "agree": 0,
+      "last_answer": "5 omitidos",
+      "last": "2026-09-30T16:40:55"
+     },
+     {
+      "decision": "sensitive",
+      "events": 2,
+      "input_tokens": 2600,
+      "act": 1,
+      "hint": 0,
+      "defer": 1,
+      "shadow": 0,
+      "compared": 0,
+      "agree": 0,
+      "last_answer": "sensível: auth, pii",
+      "last": "2026-09-30T17:41:03"
+     },
+     {
+      "decision": "task-check",
+      "events": 1,
+      "input_tokens": 1700,
+      "act": 1,
+      "hint": 0,
+      "defer": 0,
+      "shadow": 0,
+      "compared": 0,
+      "agree": 0,
+      "last_answer": "1/8",
+      "last": "2026-09-30T17:52:44"
+     },
+     {
+      "decision": "scope",
+      "events": 1,
+      "input_tokens": 700,
+      "act": 0,
+      "hint": 1,
+      "defer": 0,
+      "shadow": 0,
+      "compared": 0,
+      "agree": 0,
+      "last_answer": "Médio",
+      "last": "2026-09-30T16:35:18"
+     },
+     {
+      "decision": "skip-plan",
+      "events": 1,
+      "input_tokens": 500,
+      "act": 1,
+      "hint": 0,
+      "defer": 0,
+      "shadow": 0,
+      "compared": 0,
+      "agree": 0,
+      "last_answer": "skip",
+      "last": "2026-09-30T17:06:00"
+     }
+    ]
+   },
+   "progress": {
+    "pct": 53,
+    "basis": "initial estimate",
+    "stages": {
+     "constitution": {
+      "weight_s": 300,
+      "progress": 1.0,
+      "status": "done"
+     },
+     "specify": {
+      "weight_s": 480,
+      "progress": 1.0,
+      "status": "done"
+     },
+     "tasks": {
+      "weight_s": 360,
+      "progress": 1.0,
+      "status": "done"
+     },
+     "execute": {
+      "weight_s": 2520,
+      "progress": 0.5,
+      "status": "running"
+     },
+     "verifier": {
+      "weight_s": 480,
+      "progress": 0.0,
+      "status": "pending"
+     },
+     "resume": {
+      "weight_s": 420,
+      "progress": 0.0,
+      "status": "pending"
+     }
+    }
+   },
+   "hooks_seen": true,
+   "sid": "exemplo-01-0000-0000",
+   "task_key": "pedidos/NN-1234",
+   "aggregate": false,
+   "execucao": 1,
+   "ex": "exemplo-01-0000-0000#1",
+   "superseded_by": "new run",
+   "jarvis_version": "1.5",
+   "rtk": {
+    "state": "ativo",
+    "commands": 58,
+    "input_tokens": 191400,
+    "output_tokens": 43300,
+    "saved_tokens": 148100,
+    "savings_pct": 77.4,
+    "cost_avoided_usd": 0.0,
+    "final": true
+   },
+   "leitura": {
+    "available": true,
+    "code_read": {
+     "calls": 9,
+     "tokens": 17687
+    },
+    "shell": {
+     "calls": 76,
+     "tokens": 100868
+    },
+    "search": {
+     "calls": 17,
+     "tokens": 24707
+    },
+    "diff": {
+     "calls": 14,
+     "tokens": 44717
+    },
+    "graph": {
+     "calls": 0,
+     "tokens": 0
+    },
+    "navigation": {
+     "calls": 102,
+     "tokens": 143262
+    },
+    "rereads": {
+     "calls": 4,
+     "tokens": 4424
+    },
+    "files": 13,
+    "top_files": [
+     {
+      "file": "internal/app/usecases/pedido/usecase_test.go",
+      "reads": 5,
+      "tokens": 5530,
+      "agents": 4
+     },
+     {
+      "file": "internal/domain/dto/pedido_dto.go",
+      "reads": 1,
+      "tokens": 5160,
+      "agents": 1
+     },
+     {
+      "file": "internal/infra/repository/pedido/pedido.go",
+      "reads": 1,
+      "tokens": 2972,
+      "agents": 1
+     },
+     {
+      "file": "internal/app/handlers/pedido/criar_pedido.go",
+      "reads": 1,
+      "tokens": 2411,
+      "agents": 1
+     },
+     {
+      "file": "internal/app/usecases/pedido/usecase.go",
+      "reads": 1,
+      "tokens": 1614,
+      "agents": 1
+     }
+    ]
+   },
+   "profile": "full"
+  },
+  {
+   "version": 2,
+   "key": "faturamento/GX-77",
+   "project": "faturamento",
+   "project_dir": "C:/dev/jarvis-artifacts/Globex/faturamento",
+   "task": "GX-77",
+   "company": "globex",
+   "pending_task": false,
+   "generated": "2026-09-30T19:16:21",
+   "generated_ts": 1790806581.5974195,
+   "status": "completed",
+   "live": {
+    "state": "done",
+    "since": "2026-09-29T22:03:21",
+    "since_ts": 1790730201.5974195,
+    "stage": "validation",
+    "step": "validation"
+   },
+   "current_stage": null,
+   "current_step": null,
+   "scope": "Small",
+   "scope_source": "declared",
+   "tokens_available": true,
+   "model": "claude-opus-4-1",
+   "models": [
+    {
+     "name": "claude-opus-4-1",
+     "tokens": {
+      "input": 41700,
+      "output": 27700,
+      "cache_read": 1150000,
+      "cache_write": 56500,
+      "total": 1275900,
+      "messages": 125,
+      "cache_write_1h": 0
+     },
+     "owners": [
+      "main",
+      "verifier",
+      "pull-request-writer",
+      "manual-test-writer"
+     ],
+     "cost": {
+      "input_usd": 0.6255,
+      "output_usd": 2.0775,
+      "cache_read_usd": 1.725,
+      "cache_write_usd": 1.059375,
+      "total_usd": 5.487375,
+      "price_key": "claude-opus-4-1"
+     }
+    }
+   ],
+   "agents_used": [
+    {
+     "name": "verifier",
+     "runs": 1,
+     "tokens": {
+      "input": 5100,
+      "output": 3300,
+      "cache_read": 150000,
+      "cache_write": 6000,
+      "total": 164400,
+      "messages": 14
+     },
+     "stages": [
+      "execute"
+     ]
+    },
+    {
+     "name": "pull-request-writer",
+     "runs": 1,
+     "tokens": {
+      "input": 2000,
+      "output": 1900,
+      "cache_read": 55000,
+      "cache_write": 2200,
+      "total": 61100,
+      "messages": 5
+     },
+     "stages": [
+      "resume"
+     ]
+    },
+    {
+     "name": "manual-test-writer",
+     "runs": 1,
+     "tokens": {
+      "input": 2000,
+      "output": 1700,
+      "cache_read": 55000,
+      "cache_write": 2300,
+      "total": 61000,
+      "messages": 4
+     },
+     "stages": [
+      "resume"
+     ]
+    }
+   ],
+   "prompt": {
+    "summary": "Corrigir o arredondamento do total da fatura (GX-77): usar 2 casas com ROUND_HALF_EVEN no cálculo e na exibição. Contexto: src/billing/invoice.py, os testes existentes em tests/billing e a regra BR-002.",
+    "files": [
+     "src/billing/invoice.py",
+     "tests/billing/test_invoice.py",
+     "Constitution/business.md"
+    ],
+    "recorded": "2026-09-29T21:03:21"
+   },
+   "artifacts": [
+    {
+     "name": "Guidelines",
+     "file": "Constitution/guidelines.md",
+     "path": "C:/dev/jarvis-artifacts/Globex/faturamento/Constitution/guidelines.md",
+     "group": "Constitution",
+     "updated": "2026-09-29T21:05:21",
+     "size": 3000
+    },
+    {
+     "name": "Spec v1",
+     "file": "Plan/GX-77/spec_v1.md",
+     "path": "C:/dev/jarvis-artifacts/Globex/faturamento/Plan/GX-77/spec_v1.md",
+     "group": "Plan",
+     "updated": "2026-09-29T21:15:21",
+     "size": 2100,
+     "version": 1
+    },
+    {
+     "name": "Tasks v1",
+     "file": "Plan/GX-77/tasks_v1.md",
+     "path": "C:/dev/jarvis-artifacts/Globex/faturamento/Plan/GX-77/tasks_v1.md",
+     "group": "Plan",
+     "updated": "2026-09-29T21:22:21",
+     "size": 1800,
+     "version": 1
+    },
+    {
+     "name": "Validation (Verifier) v1",
+     "file": "Plan/GX-77/validation_v1.md",
+     "path": "C:/dev/jarvis-artifacts/Globex/faturamento/Plan/GX-77/validation_v1.md",
+     "group": "Plan",
+     "updated": "2026-09-29T21:57:21",
+     "size": 2600,
+     "version": 1
+    },
+    {
+     "name": "Pull request v1",
+     "file": "Resume/GX-77/pull-request_v1.md",
+     "path": "C:/dev/jarvis-artifacts/Globex/faturamento/Resume/GX-77/pull-request_v1.md",
+     "group": "Resume",
+     "updated": "2026-09-29T22:02:21",
+     "size": 2200,
+     "version": 1
+    },
+    {
+     "name": "Manual tests v1",
+     "file": "Resume/GX-77/testes-manuais_v1.md",
+     "path": "C:/dev/jarvis-artifacts/Globex/faturamento/Resume/GX-77/testes-manuais_v1.md",
+     "group": "Resume",
+     "updated": "2026-09-29T22:03:21",
+     "size": 2500,
+     "version": 1
+    },
+    {
+     "name": "Statistics",
+     "file": "Resume/GX-77/statistics.md",
+     "path": "C:/dev/jarvis-artifacts/Globex/faturamento/Resume/GX-77/statistics.md",
+     "group": "Resume",
+     "updated": "2026-09-29T22:03:21",
+     "size": 1900
+    }
+   ],
+   "totals": {
+    "started": "2026-09-29T21:02:21",
+    "started_ts": 1790726541.5974195,
+    "ended": "2026-09-29T22:03:21",
+    "ended_ts": 1790730201.5974195,
+    "ended_reason": "completed",
+    "last_activity": "2026-09-29T22:03:21",
+    "active_s": 3010,
+    "waiting_s": 265,
+    "between_stages_s": 180,
+    "wall_s": 3660,
+    "tokens": {
+     "input": 41700,
+     "output": 27700,
+     "cache_read": 1150000,
+     "cache_write": 56500,
+     "total": 1275900,
+     "messages": 125,
+     "cache_write_1h": 0
+    }
+   },
+   "stages": [
+    {
+     "key": "constitution",
+     "name": "Constitution",
+     "status": "na",
+     "status_label": "N/A",
+     "start": null,
+     "end": null,
+     "start_ts": null,
+     "end_ts": null,
+     "segments": 0,
+     "provisional": false,
+     "active_s": 0,
+     "waiting_s": 0,
+     "wall_s": 0,
+     "tokens": {
+      "input": 0,
+      "output": 0,
+      "cache_read": 0,
+      "cache_write": 0,
+      "total": 0,
+      "messages": 0,
+      "cache_write_1h": 0
+     },
+     "cost_usd": 0
+    },
+    {
+     "key": "specify",
+     "name": "Specify",
+     "status": "done",
+     "status_label": "Completed",
+     "start": "2026-09-30T18:08:21",
+     "end": "2026-09-30T18:16:21",
+     "start_ts": 1790802501.5974195,
+     "end_ts": 1790802981.5974195,
+     "segments": 1,
+     "provisional": false,
+     "active_s": 430,
+     "waiting_s": 60,
+     "wall_s": 480,
+     "tokens": {
+      "input": 7400,
+      "output": 4200,
+      "cache_read": 160000,
+      "cache_write": 9000,
+      "total": 180600,
+      "messages": 20,
+      "cache_write_1h": 0
+     },
+     "cost_usd": 0.776722
+    },
+    {
+     "key": "plan",
+     "name": "Plan",
+     "status": "na",
+     "status_label": "N/A",
+     "start": null,
+     "end": null,
+     "start_ts": null,
+     "end_ts": null,
+     "segments": 0,
+     "provisional": false,
+     "active_s": 0,
+     "waiting_s": 0,
+     "wall_s": 0,
+     "tokens": {
+      "input": 0,
+      "output": 0,
+      "cache_read": 0,
+      "cache_write": 0,
+      "total": 0,
+      "messages": 0,
+      "cache_write_1h": 0
+     },
+     "cost_usd": 0
+    },
+    {
+     "key": "tasks",
+     "name": "Tasks",
+     "status": "done",
+     "status_label": "Completed",
+     "start": "2026-09-30T18:17:21",
+     "end": "2026-09-30T18:22:21",
+     "start_ts": 1790803041.5974195,
+     "end_ts": 1790803341.5974195,
+     "segments": 1,
+     "provisional": false,
+     "active_s": 250,
+     "waiting_s": 40,
+     "wall_s": 300,
+     "tokens": {
+      "input": 3900,
+      "output": 2800,
+      "cache_read": 90000,
+      "cache_write": 5000,
+      "total": 101700,
+      "messages": 11,
+      "cache_write_1h": 0
+     },
+     "cost_usd": 0.43739
+    },
+    {
+     "key": "execute",
+     "name": "Execute",
+     "status": "done",
+     "verifier": {
+      "status": "na",
+      "status_label": "N/A",
+      "start": null,
+      "end": null,
+      "start_ts": null,
+      "end_ts": null,
+      "segments": 0,
+      "active_s": 0,
+      "waiting_s": 0,
+      "tokens": {
+       "input": 0,
+       "output": 0,
+       "cache_read": 0,
+       "cache_write": 0,
+       "total": 0,
+       "messages": 0,
+       "cache_write_1h": 0
+      },
+      "cost_usd": 0
+     },
+     "status_label": "Completed",
+     "start": "2026-09-30T18:23:21",
+     "end": "2026-09-30T18:57:21",
+     "start_ts": 1790803401.5974195,
+     "end_ts": 1790805441.5974195,
+     "segments": 1,
+     "provisional": false,
+     "active_s": 1840,
+     "waiting_s": 90,
+     "wall_s": 2040,
+     "tokens": {
+      "input": 20300,
+      "output": 15200,
+      "cache_read": 670000,
+      "cache_write": 30000,
+      "total": 735500,
+      "messages": 63,
+      "cache_write_1h": 0
+     },
+     "cost_usd": 3.163229
+    },
+    {
+     "key": "resume",
+     "name": "Resume",
+     "status": "na",
+     "status_label": "N/A",
+     "start": null,
+     "end": null,
+     "start_ts": null,
+     "end_ts": null,
+     "segments": 0,
+     "provisional": false,
+     "active_s": 0,
+     "waiting_s": 0,
+     "wall_s": 0,
+     "tokens": {
+      "input": 0,
+      "output": 0,
+      "cache_read": 0,
+      "cache_write": 0,
+      "total": 0,
+      "messages": 0,
+      "cache_write_1h": 0
+     },
+     "cost_usd": 0
+    }
+   ],
+   "execute": {
+    "tasks_total": 5,
+    "done": 2,
+    "commits": 2,
+    "rework_commits": 0,
+    "tasks": [
+     {
+      "id": "T1",
+      "title": "Modelo e repositório da exportação",
+      "phase": "Phase 1 - Fundação",
+      "status": "done",
+      "status_label": "Completed",
+      "spec": "**What**: Modelo e repositório da exportação\n**Where**: `src/orders/export_repo.py`\n**Depends on**: None\n**Requirement**: EXP-01\n\n**Done when**:\n\n- [x] Testes derivados dos critérios de aceite escritos antes do código\n- [x] Modelo e repositório da exportação\n- [x] Gate check passa: `pytest -q tests/export_repo`\n- [x] Contagem de testes: baseline + os novos passam (sem exclusões silenciosas)",
+      "checked": 4,
+      "boxes": 4
+     },
+     {
+      "id": "T2",
+      "title": "Serviço que monta o CSV de pedidos",
+      "phase": "Phase 1 - Fundação",
+      "status": "done",
+      "status_label": "Completed",
+      "spec": "**What**: Serviço que monta o CSV de pedidos\n**Where**: `src/orders/export_service.py`\n**Depends on**: T1\n**Requirement**: EXP-02\n\n**Done when**:\n\n- [x] Testes derivados dos critérios de aceite escritos antes do código\n- [x] Serviço que monta o CSV de pedidos\n- [x] Gate check passa: `pytest -q tests/export_service`\n- [x] Contagem de testes: baseline + os novos passam (sem exclusões silenciosas)",
+      "checked": 4,
+      "boxes": 4
+     },
+     {
+      "id": "T3",
+      "title": "Endpoint GET /pedidos/exportar",
+      "phase": "Phase 2 - Implementação principal",
+      "status": "pending",
+      "status_label": "Queued",
+      "spec": "**What**: Endpoint GET /pedidos/exportar\n**Where**: `src/orders/api.py`\n**Depends on**: T2\n**Requirement**: EXP-03\n\n**Done when**:\n\n- [ ] Testes derivados dos critérios de aceite escritos antes do código\n- [ ] Endpoint GET /pedidos/exportar\n- [ ] Gate check passa: `pytest -q tests/api`\n- [ ] Contagem de testes: baseline + os novos passam (sem exclusões silenciosas)",
+      "checked": 0,
+      "boxes": 4
+     },
+     {
+      "id": "T4",
+      "title": "Exportação assíncrona com fila e aviso por e-mail",
+      "phase": "Phase 2 - Implementação principal",
+      "status": "pending",
+      "status_label": "Queued",
+      "spec": "**What**: Exportação assíncrona com fila e aviso por e-mail\n**Where**: `src/orders/worker.py`\n**Depends on**: T3\n**Requirement**: EXP-04\n\n**Done when**:\n\n- [ ] Testes derivados dos critérios de aceite escritos antes do código\n- [ ] Exportação assíncrona com fila e aviso por e-mail\n- [ ] Gate check passa: `pytest -q tests/worker`\n- [ ] Contagem de testes: baseline + os novos passam (sem exclusões silenciosas)",
+      "checked": 0,
+      "boxes": 4
+     },
+     {
+      "id": "T5",
+      "title": "Limite de linhas e paginação do arquivo",
+      "phase": "Phase 3 - Integração",
+      "status": "pending",
+      "status_label": "Queued",
+      "spec": "**What**: Limite de linhas e paginação do arquivo\n**Where**: `src/orders/export_service.py`\n**Depends on**: T4\n**Requirement**: EXP-05\n\n**Done when**:\n\n- [ ] Testes derivados dos critérios de aceite escritos antes do código\n- [ ] Limite de linhas e paginação do arquivo\n- [ ] Gate check passa: `pytest -q tests/limits`\n- [ ] Contagem de testes: baseline + os novos passam (sem exclusões silenciosas)",
+      "checked": 0,
+      "boxes": 4
+     }
+    ]
+   },
+   "subagents": [
+    {
+     "id": "b1",
+     "type": "jarvis:tools:verifier",
+     "description": "Verificação GX-77",
+     "stage": "execute",
+     "step": "verifier",
+     "start": "2026-09-29T21:49:21",
+     "duration_s": 470,
+     "status": "completed",
+     "tokens": {
+      "input": 5100,
+      "output": 3300,
+      "cache_read": 150000,
+      "cache_write": 6000,
+      "total": 164400,
+      "messages": 14
+     }
+    },
+    {
+     "id": "b2",
+     "type": "jarvis:tools:pull-request-writer",
+     "description": "PR",
+     "stage": "resume",
+     "start": "2026-09-29T21:58:21",
+     "duration_s": 210,
+     "status": "completed",
+     "tokens": {
+      "input": 2000,
+      "output": 1900,
+      "cache_read": 55000,
+      "cache_write": 2200,
+      "total": 61100,
+      "messages": 5
+     }
+    },
+    {
+     "id": "b3",
+     "type": "jarvis:tools:manual-test-writer",
+     "description": "Testes manuais",
+     "stage": "resume",
+     "start": "2026-09-29T21:58:21",
+     "duration_s": 240,
+     "status": "completed",
+     "tokens": {
+      "input": 2000,
+      "output": 1700,
+      "cache_read": 55000,
+      "cache_write": 2300,
+      "total": 61000,
+      "messages": 4
+     }
+    }
+   ],
+   "gates": [
+    {
+     "script": "validate_constitution",
+     "runs": 2,
+     "fails": 0
+    },
+    {
+     "script": "validate_spec",
+     "runs": 2,
+     "fails": 0
+    },
+    {
+     "script": "validate_tasks",
+     "runs": 2,
+     "fails": 0
+    },
+    {
+     "script": "check_commit",
+     "runs": 2,
+     "fails": 0
+    },
+    {
+     "script": "validate_state",
+     "runs": 1,
+     "fails": 0
+    },
+    {
+     "script": "validate_resume",
+     "runs": 1,
+     "fails": 0
+    }
+   ],
+   "sessions": [
+    {
+     "sid": "c1d2e3f4-2",
+     "start": "2026-09-29T21:02:21",
+     "last": "2026-09-29T22:03:21"
+    }
+   ],
+   "forecast": {
+    "remaining_s": 0,
+    "eta": null,
+    "per_stage": {},
+    "basis": "completed",
+    "samples": 0,
+    "overrun": []
+   },
+   "jev": {
+    "events": 11,
+    "api_calls": 12,
+    "cached": 1,
+    "input_tokens": 21400,
+    "output_tokens": 310,
+    "cost_usd": 0.0008988,
+    "latency_ms_avg": 181,
+    "actions": {
+     "shadow": 11
+    },
+    "compared": 9,
+    "agreed": 7,
+    "models": [
+     "jev-1.13.0"
+    ],
+    "by_decision": [
+     {
+      "decision": "agent",
+      "events": 5,
+      "input_tokens": 9100,
+      "act": 0,
+      "hint": 0,
+      "defer": 0,
+      "shadow": 5,
+      "compared": 5,
+      "agree": 4,
+      "last_answer": "dotnet-backend-architect",
+      "last": "2026-09-29T15:12:40"
+     },
+     {
+      "decision": "spec-criteria",
+      "events": 1,
+      "input_tokens": 6200,
+      "act": 0,
+      "hint": 0,
+      "defer": 0,
+      "shadow": 1,
+      "compared": 0,
+      "agree": 0,
+      "last_answer": "0/7",
+      "last": "2026-09-29T14:02:11"
+     },
+     {
+      "decision": "dimensions",
+      "events": 1,
+      "input_tokens": 3700,
+      "act": 0,
+      "hint": 0,
+      "defer": 0,
+      "shadow": 1,
+      "compared": 1,
+      "agree": 1,
+      "last_answer": "4 dimensão(ões) presente(s); discuss recomendado",
+      "last": "2026-09-29T13:50:09"
+     },
+     {
+      "decision": "scope",
+      "events": 1,
+      "input_tokens": 900,
+      "act": 0,
+      "hint": 0,
+      "defer": 0,
+      "shadow": 1,
+      "compared": 1,
+      "agree": 1,
+      "last_answer": "Grande",
+      "last": "2026-09-29T13:31:57"
+     },
+     {
+      "decision": "skip-plan",
+      "events": 1,
+      "input_tokens": 600,
+      "act": 0,
+      "hint": 0,
+      "defer": 0,
+      "shadow": 1,
+      "compared": 1,
+      "agree": 0,
+      "last_answer": "skip",
+      "last": "2026-09-29T14:03:20"
+     },
+     {
+      "decision": "uat",
+      "events": 1,
+      "input_tokens": 500,
+      "act": 0,
+      "hint": 0,
+      "defer": 0,
+      "shadow": 1,
+      "compared": 1,
+      "agree": 1,
+      "last_answer": "uat",
+      "last": "2026-09-29T18:20:33"
+     },
+     {
+      "decision": "lesson-dedup",
+      "events": 1,
+      "input_tokens": 400,
+      "act": 0,
+      "hint": 0,
+      "defer": 0,
+      "shadow": 1,
+      "compared": 0,
+      "agree": 0,
+      "last_answer": "L-003",
+      "last": "2026-09-29T18:25:02"
+     }
+    ]
+   },
+   "progress": {
+    "pct": 100,
+    "basis": "completed",
+    "stages": {}
+   },
+   "hooks_seen": true,
+   "sid": "exemplo-02-0000-0000",
+   "task_key": "faturamento/GX-77",
+   "aggregate": false,
+   "execucao": 1,
+   "ex": "exemplo-02-0000-0000#1",
+   "jarvis_version": "1.5",
+   "rtk": {
+    "state": "ativo",
+    "commands": 68,
+    "input_tokens": 200400,
+    "output_tokens": 45300,
+    "saved_tokens": 155100,
+    "savings_pct": 77.4,
+    "cost_avoided_usd": 0.0,
+    "final": true
+   },
+   "leitura": {
+    "available": true,
+    "code_read": {
+     "calls": 10,
+     "tokens": 24817
+    },
+    "shell": {
+     "calls": 116,
+     "tokens": 62561
+    },
+    "search": {
+     "calls": 60,
+     "tokens": 11890
+    },
+    "diff": {
+     "calls": 27,
+     "tokens": 59106
+    },
+    "graph": {
+     "calls": 0,
+     "tokens": 0
+    },
+    "navigation": {
+     "calls": 186,
+     "tokens": 99268
+    },
+    "rereads": {
+     "calls": 4,
+     "tokens": 4352
+    },
+    "files": 16,
+    "top_files": [
+     {
+      "file": "src/lib/utils/gradePrecos.ts",
+      "reads": 5,
+      "tokens": 5440,
+      "agents": 2
+     },
+     {
+      "file": "src/components/cart/CartSellerSection.tsx",
+      "reads": 1,
+      "tokens": 5087,
+      "agents": 1
+     },
+     {
+      "file": "src/lib/api/carrinho.ts",
+      "reads": 1,
+      "tokens": 4666,
+      "agents": 1
+     },
+     {
+      "file": "src/pages/Carrinho.tsx",
+      "reads": 1,
+      "tokens": 4312,
+      "agents": 1
+     },
+     {
+      "file": "src/hooks/cart/useCart.ts",
+      "reads": 1,
+      "tokens": 3173,
+      "agents": 1
+     },
+     {
+      "file": "src/components/cart/CartSummary.tsx",
+      "reads": 1,
+      "tokens": 2139,
+      "agents": 1
+     }
+    ]
+   },
+   "profile": "quick",
+   "path": []
+  }
+ ],
+ "router": {
+  "key": "roteador",
+  "kind": "router",
+  "days": 30,
+  "sessions": 4,
+  "first": "2026-09-12T09:40:00",
+  "last": "2026-09-30T18:01:10",
+  "generated": "2026-09-30T19:16:21",
+  "generated_ts": 1790806581.6,
+  "jev": {
+   "events": 6,
+   "api_calls": 6,
+   "cached": 1,
+   "input_tokens": 9300,
+   "output_tokens": 120,
+   "cost_usd": 0.0003906,
+   "latency_ms_avg": 214,
+   "actions": {
+    "act": 4,
+    "hint": 1,
+    "defer": 1
+   },
+   "compared": 0,
+   "agreed": 0,
+   "models": [
+    "jev-1.14.0"
+   ],
+   "by_decision": [
+    {
+     "decision": "route",
+     "events": 6,
+     "input_tokens": 9300,
+     "act": 4,
+     "hint": 1,
+     "defer": 1,
+     "shadow": 0,
+     "compared": 0,
+     "agree": 0,
+     "last_answer": "jarvis-dev",
+     "last": "2026-09-30T18:01:10"
+    }
+   ]
+  },
+  "recent": [
+   {
+    "ts": "2026-09-30T18:01:10",
+    "decision": "route",
+    "answer": "jarvis-dev",
+    "action": "act",
+    "confidence": 0.91,
+    "input_tokens": 1600,
+    "cached": false,
+    "sid": "exemplo0"
+   },
+   {
+    "ts": "2026-09-27T15:22:41",
+    "decision": "route",
+    "answer": "postgres-dba",
+    "action": "act",
+    "confidence": 0.84,
+    "input_tokens": 1500,
+    "cached": false,
+    "sid": "exemplo3"
+   },
+   {
+    "ts": "2026-09-22T11:05:02",
+    "decision": "route",
+    "answer": "security-specialist",
+    "action": "hint",
+    "confidence": 0.58,
+    "input_tokens": 1550,
+    "cached": false,
+    "sid": "exemplo2"
+   },
+   {
+    "ts": "2026-09-19T10:14:55",
+    "decision": "route",
+    "answer": "jira-story",
+    "action": "act",
+    "confidence": 0.93,
+    "input_tokens": 0,
+    "cached": true,
+    "sid": "exemplo2"
+   },
+   {
+    "ts": "2026-09-15T16:48:30",
+    "decision": "route",
+    "answer": "none",
+    "action": "defer",
+    "confidence": 0.31,
+    "input_tokens": 1450,
+    "cached": false,
+    "sid": "exemplo1"
+   },
+   {
+    "ts": "2026-09-12T09:40:00",
+    "decision": "route",
+    "answer": "python-engineer",
+    "action": "act",
+    "confidence": 0.88,
+    "input_tokens": 1600,
+    "cached": false,
+    "sid": "exemplo1"
+   }
+  ]
+ },
+ "geral": {
+  "kind": "geral",
+  "version": 4,
+  "company": {
+   "id": "acme",
+   "name": "Acme"
+  },
+  "generated": "2026-09-30T19:20:00",
+  "generated_ts": 1790806800.0,
+  "recalculado": false,
+  "errors": [],
+  "stages": [
+   {
+    "key": "constitution",
+    "name": "Constitution"
+   },
+   {
+    "key": "specify",
+    "name": "Specify"
+   },
+   {
+    "key": "plan",
+    "name": "Plan"
+   },
+   {
+    "key": "tasks",
+    "name": "Tasks"
+   },
+   {
+    "key": "execute",
+    "name": "Execute"
+   },
+   {
+    "key": "validation",
+    "name": "Validation"
+   },
+   {
+    "key": "resume",
+    "name": "Resume"
+   }
+  ],
+  "tasks": [
+   {
+    "key": "pedidos/NN-1234",
+    "project": "pedidos",
+    "task": "NN-1234",
+    "status": "in progress",
+    "scope": "Medium",
+    "current_stage": "execute",
+    "started": "2026-09-30T18:02:21",
+    "started_ts": 1790802141,
+    "ended": "2026-09-30T19:38:21",
+    "ended_ts": 1790807901,
+    "ended_reason": "idle",
+    "last_activity": null,
+    "last_activity_ts": 1790807901,
+    "active_s": 3600.0,
+    "waiting_s": 432.0,
+    "tokens_available": true,
+    "tokens": {
+     "input": 72000,
+     "output": 48000,
+     "cache_read": 2136000,
+     "cache_write": 144000,
+     "total": 2400000,
+     "messages": 60
+    },
+    "cost_usd": 9.5,
+    "execucoes": 2,
+    "sessions": 1,
+    "runs": [
+     {
+      "execucao": 1,
+      "sid": "ex0134ab",
+      "start": "2026-09-11T09:00:00",
+      "last": "2026-09-11T11:30:00",
+      "status": "completed",
+      "live": "idle",
+      "active_s": 1800,
+      "tokens": 1200000,
+      "cost_usd": 4.75,
+      "stages_done": [
+       "constitution",
+       "specify",
+       "tasks"
+      ],
+      "path": [
+       "constitution",
+       "specify",
+       "tasks",
+       "execute"
+      ],
+      "profile": "full"
+     },
+     {
+      "execucao": 2,
+      "sid": "ex0234ab",
+      "start": "2026-09-12T09:00:00",
+      "last": "2026-09-12T11:30:00",
+      "status": "in progress",
+      "live": "idle",
+      "active_s": 1800,
+      "tokens": 1200000,
+      "cost_usd": 4.75,
+      "stages_done": [
+       "tasks"
+      ],
+      "path": [
+       "execute"
+      ],
+      "profile": "full"
+     }
+    ],
+    "stages": [
+     {
+      "key": "constitution",
+      "name": "Constitution",
+      "status": "done",
+      "active_s": 327,
+      "waiting_s": 10,
+      "tokens": 218181,
+      "cost_usd": 0.86
+     },
+     {
+      "key": "specify",
+      "name": "Specify",
+      "status": "done",
+      "active_s": 614,
+      "waiting_s": 18,
+      "tokens": 409090,
+      "cost_usd": 1.62
+     },
+     {
+      "key": "plan",
+      "name": "Plan",
+      "status": "skipped",
+      "active_s": 0,
+      "waiting_s": 0,
+      "tokens": 0,
+      "cost_usd": 0.0
+     },
+     {
+      "key": "tasks",
+      "name": "Tasks",
+      "status": "done",
+      "active_s": 327,
+      "waiting_s": 10,
+      "tokens": 218181,
+      "cost_usd": 0.86
+     },
+     {
+      "key": "execute",
+      "name": "Execute",
+      "status": "running",
+      "active_s": 2045,
+      "waiting_s": 60,
+      "tokens": 1363636,
+      "cost_usd": 5.4
+     },
+     {
+      "key": "validation",
+      "name": "Validation",
+      "status": "pending",
+      "active_s": 0.0,
+      "waiting_s": 0.0,
+      "tokens": 0,
+      "cost_usd": 0.0
+     },
+     {
+      "key": "resume",
+      "name": "Resume",
+      "status": "pending",
+      "active_s": 286,
+      "waiting_s": 8,
+      "tokens": 190909,
+      "cost_usd": 0.76
+     }
+    ],
+    "execute": {
+     "tasks_total": 6,
+     "done": 3,
+     "commits": 3,
+     "rework_commits": 0,
+     "gate_log": {
+      "runs": 5,
+      "time_s": 148.4,
+      "failed": 1,
+      "cached": 0,
+      "cache_saved_s": 0.0,
+      "timeouts": 0,
+      "sensor_runs": 0,
+      "sensor_time_s": 0.0,
+      "eol_fixed": 2,
+      "by_stage": [
+       {
+        "stage": "execute",
+        "name": "Execute",
+        "runs": 5,
+        "time_s": 148.4,
+        "failed": 1
+       }
+      ]
+     }
+    },
+    "agents": [
+     {
+      "name": "code-reviewer-precommit",
+      "runs": 6
+     },
+     {
+      "name": "verifier",
+      "runs": 0
+     }
+    ],
+    "models": [
+     {
+      "name": "claude-opus-5-5",
+      "tokens": 2160000,
+      "cost_usd": 8.74
+     },
+     {
+      "name": "claude-sonnet-5-5",
+      "tokens": 240000,
+      "cost_usd": 0.76
+     }
+    ],
+    "jev": {
+     "events": 11,
+     "input_tokens": 20000,
+     "cost_usd": 0.001,
+     "actions": {
+      "act": 8,
+      "hint": 3
+     }
+    },
+    "gates": [
+     {
+      "script": "validate_tasks",
+      "runs": 4,
+      "fails": 0
+     }
+    ],
+    "file": "C:/dev/jarvis-artifacts/Acme/pedidos/Resume/NN-1234/statistics.json",
+    "leitura": {
+     "available": true,
+     "code_read": {
+      "calls": 10,
+      "tokens": 26675
+     },
+     "shell": {
+      "calls": 82,
+      "tokens": 129239
+     },
+     "search": {
+      "calls": 31,
+      "tokens": 10980
+     },
+     "diff": {
+      "calls": 20,
+      "tokens": 35636
+     },
+     "graph": {
+      "calls": 9,
+      "tokens": 2880
+     },
+     "navigation": {
+      "calls": 123,
+      "tokens": 166894
+     },
+     "rereads": {
+      "calls": 6,
+      "tokens": 13348
+     },
+     "files": 8,
+     "top_files": [
+      {
+       "file": "src/components/cart/CartSellerSection.tsx",
+       "reads": 3,
+       "tokens": 12828,
+       "agents": 3
+      },
+      {
+       "file": "src/lib/utils/gradePrecos.ts",
+       "reads": 5,
+       "tokens": 5995,
+       "agents": 1
+      },
+      {
+       "file": "src/lib/api/carrinho.ts",
+       "reads": 1,
+       "tokens": 4793,
+       "agents": 1
+      },
+      {
+       "file": "src/components/cart/CartSummary.tsx",
+       "reads": 1,
+       "tokens": 3059,
+       "agents": 1
+      }
+     ]
+    },
+    "profile": "full"
+   },
+   {
+    "key": "faturamento/GX-77",
+    "project": "faturamento",
+    "task": "GX-77",
+    "status": "completed",
+    "scope": "Small",
+    "current_stage": null,
+    "started": "2026-09-29T21:02:21",
+    "started_ts": 1790726541,
+    "ended": "2026-09-29T22:19:09",
+    "ended_ts": 1790731149,
+    "ended_reason": "completed",
+    "last_activity": null,
+    "last_activity_ts": 1790731149,
+    "active_s": 2880.0,
+    "waiting_s": 345.59999999999997,
+    "tokens_available": true,
+    "tokens": {
+     "input": 39000,
+     "output": 26000,
+     "cache_read": 1157000,
+     "cache_write": 78000,
+     "total": 1300000,
+     "messages": 48
+    },
+    "cost_usd": 5.5,
+    "execucoes": 1,
+    "sessions": 1,
+    "runs": [
+     {
+      "execucao": 1,
+      "sid": "ex0177ab",
+      "start": "2026-09-11T09:00:00",
+      "last": "2026-09-11T11:30:00",
+      "status": "completed",
+      "live": "done",
+      "active_s": 2880,
+      "tokens": 1300000,
+      "cost_usd": 5.5,
+      "stages_done": [
+       "constitution",
+       "specify",
+       "tasks"
+      ],
+      "path": [
+       "constitution",
+       "specify",
+       "tasks",
+       "execute",
+       "validation",
+       "execute",
+       "validation",
+       "resume"
+      ],
+      "profile": "quick"
+     }
+    ],
+    "stages": [
+     {
+      "key": "constitution",
+      "name": "Constitution",
+      "status": "na",
+      "active_s": 0,
+      "waiting_s": 0,
+      "tokens": 0,
+      "cost_usd": 0
+     },
+     {
+      "key": "specify",
+      "name": "Specify",
+      "status": "done",
+      "active_s": 491,
+      "waiting_s": 18,
+      "tokens": 221590,
+      "cost_usd": 0.94
+     },
+     {
+      "key": "plan",
+      "name": "Plan",
+      "status": "na",
+      "active_s": 0,
+      "waiting_s": 0,
+      "tokens": 0,
+      "cost_usd": 0
+     },
+     {
+      "key": "tasks",
+      "name": "Tasks",
+      "status": "done",
+      "active_s": 262,
+      "waiting_s": 10,
+      "tokens": 118181,
+      "cost_usd": 0.5
+     },
+     {
+      "key": "execute",
+      "name": "Execute",
+      "status": "done",
+      "active_s": 1390.6,
+      "waiting_s": 60,
+      "tokens": 627841,
+      "cost_usd": 3.12
+     },
+     {
+      "key": "validation",
+      "name": "Validation",
+      "status": "done",
+      "active_s": 245.4,
+      "waiting_s": 0.0,
+      "tokens": 110795,
+      "cost_usd": 0.0
+     },
+     {
+      "key": "resume",
+      "name": "Resume",
+      "status": "na",
+      "active_s": 0,
+      "waiting_s": 0,
+      "tokens": 0,
+      "cost_usd": 0
+     }
+    ],
+    "execute": {
+     "tasks_total": 6,
+     "done": 6,
+     "commits": 6,
+     "rework_commits": 0,
+     "gate_log": {
+      "runs": 10,
+      "time_s": 612.7,
+      "failed": 1,
+      "cached": 1,
+      "cache_saved_s": 341.2,
+      "timeouts": 0,
+      "sensor_runs": 3,
+      "sensor_time_s": 41.5,
+      "eol_fixed": 1,
+      "by_stage": [
+       {
+        "stage": "execute",
+        "name": "Execute",
+        "runs": 8,
+        "time_s": 271.5,
+        "failed": 1
+       },
+       {
+        "stage": "verifier",
+        "name": "Verifier",
+        "runs": 5,
+        "time_s": 382.7,
+        "failed": 0
+       }
+      ]
+     }
+    },
+    "agents": [
+     {
+      "name": "code-reviewer-precommit",
+      "runs": 6
+     },
+     {
+      "name": "verifier",
+      "runs": 1
+     }
+    ],
+    "models": [
+     {
+      "name": "claude-opus-5-5",
+      "tokens": 1170000,
+      "cost_usd": 5.06
+     },
+     {
+      "name": "claude-sonnet-5-5",
+      "tokens": 130000,
+      "cost_usd": 0.44
+     }
+    ],
+    "jev": {
+     "events": 10,
+     "input_tokens": 19000,
+     "cost_usd": 0.0009000000000000001,
+     "actions": {
+      "act": 8,
+      "hint": 2
+     }
+    },
+    "gates": [
+     {
+      "script": "validate_tasks",
+      "runs": 3,
+      "fails": 0
+     }
+    ],
+    "file": "C:/dev/jarvis-artifacts/Acme/faturamento/Resume/GX-77/statistics.json",
+    "leitura": {
+     "available": true,
+     "code_read": {
+      "calls": 11,
+      "tokens": 43109
+     },
+     "shell": {
+      "calls": 55,
+      "tokens": 125834
+     },
+     "search": {
+      "calls": 54,
+      "tokens": 16145
+     },
+     "diff": {
+      "calls": 25,
+      "tokens": 45876
+     },
+     "graph": {
+      "calls": 0,
+      "tokens": 0
+     },
+     "navigation": {
+      "calls": 120,
+      "tokens": 185088
+     },
+     "rereads": {
+      "calls": 6,
+      "tokens": 24284
+     },
+     "files": 22,
+     "top_files": [
+      {
+       "file": "internal/app/handlers/pedido/criar_pedido.go",
+       "reads": 5,
+       "tokens": 21685,
+       "agents": 1
+      },
+      {
+       "file": "internal/app/usecases/pedido/usecase_test.go",
+       "reads": 3,
+       "tokens": 10404,
+       "agents": 3
+      },
+      {
+       "file": "internal/app/usecases/pedido/usecase.go",
+       "reads": 1,
+       "tokens": 5171,
+       "agents": 1
+      },
+      {
+       "file": "internal/infra/repository/pedido/pedido.go",
+       "reads": 1,
+       "tokens": 4483,
+       "agents": 1
+      },
+      {
+       "file": "internal/domain/dto/pedido_dto.go",
+       "reads": 1,
+       "tokens": 1366,
+       "agents": 1
+      }
+     ]
+    },
+    "profile": "quick"
+   },
+   {
+    "key": "estoque/NN-1301",
+    "project": "estoque",
+    "task": "NN-1301",
+    "status": "completed",
+    "scope": "Complex",
+    "current_stage": null,
+    "started": "2026-09-26T02:20:00",
+    "started_ts": 1790400000,
+    "ended": "2026-09-26T10:58:24",
+    "ended_ts": 1790431104,
+    "ended_reason": "completed",
+    "last_activity": null,
+    "last_activity_ts": 1790431104,
+    "active_s": 19440.0,
+    "waiting_s": 2332.7999999999997,
+    "tokens_available": true,
+    "tokens": {
+     "input": 384000,
+     "output": 256000,
+     "cache_read": 11392000,
+     "cache_write": 768000,
+     "total": 12800000,
+     "messages": 324
+    },
+    "cost_usd": 52.7,
+    "execucoes": 4,
+    "sessions": 3,
+    "runs": [
+     {
+      "execucao": 1,
+      "sid": "ex0101ab",
+      "start": "2026-09-11T09:00:00",
+      "last": "2026-09-11T11:30:00",
+      "status": "completed",
+      "live": "done",
+      "active_s": 4860,
+      "tokens": 3200000,
+      "cost_usd": 13.18,
+      "stages_done": [
+       "constitution",
+       "specify",
+       "plan"
+      ],
+      "path": [
+       "constitution",
+       "specify",
+       "plan"
+      ],
+      "profile": "full"
+     },
+     {
+      "execucao": 2,
+      "sid": "ex0201ab",
+      "start": "2026-09-12T09:00:00",
+      "last": "2026-09-12T11:30:00",
+      "status": "completed",
+      "live": "done",
+      "active_s": 4860,
+      "tokens": 3200000,
+      "cost_usd": 13.18,
+      "stages_done": [
+       "plan",
+       "tasks",
+       "execute"
+      ],
+      "path": [
+       "plan",
+       "tasks",
+       "execute"
+      ],
+      "profile": "full"
+     },
+     {
+      "execucao": 3,
+      "sid": "ex0301ab",
+      "start": "2026-09-13T09:00:00",
+      "last": "2026-09-13T11:30:00",
+      "status": "completed",
+      "live": "done",
+      "active_s": 4860,
+      "tokens": 3200000,
+      "cost_usd": 13.18,
+      "stages_done": [
+       "execute",
+       "resume"
+      ],
+      "path": [
+       "execute",
+       "validation",
+       "execute",
+       "validation",
+       "resume"
+      ],
+      "profile": "full"
+     },
+     {
+      "execucao": 4,
+      "sid": "ex0401ab",
+      "start": "2026-09-14T09:00:00",
+      "last": "2026-09-14T11:30:00",
+      "status": "completed",
+      "live": "done",
+      "active_s": 4860,
+      "tokens": 3200000,
+      "cost_usd": 13.18,
+      "stages_done": [],
+      "path": null,
+      "profile": "full"
+     }
+    ],
+    "stages": [
+     {
+      "key": "constitution",
+      "name": "Constitution",
+      "status": "done",
+      "active_s": 1555,
+      "waiting_s": 10,
+      "tokens": 1024000,
+      "cost_usd": 4.22
+     },
+     {
+      "key": "specify",
+      "name": "Specify",
+      "status": "done",
+      "active_s": 2916,
+      "waiting_s": 18,
+      "tokens": 1920000,
+      "cost_usd": 7.91
+     },
+     {
+      "key": "plan",
+      "name": "Plan",
+      "status": "done",
+      "active_s": 2333,
+      "waiting_s": 14,
+      "tokens": 1536000,
+      "cost_usd": 6.32
+     },
+     {
+      "key": "tasks",
+      "name": "Tasks",
+      "status": "done",
+      "active_s": 1555,
+      "waiting_s": 10,
+      "tokens": 1024000,
+      "cost_usd": 4.22
+     },
+     {
+      "key": "execute",
+      "name": "Execute",
+      "status": "done",
+      "active_s": 8262.0,
+      "waiting_s": 60,
+      "tokens": 5440000,
+      "cost_usd": 26.35
+     },
+     {
+      "key": "validation",
+      "name": "Validation",
+      "status": "done",
+      "active_s": 1458.0,
+      "waiting_s": 0.0,
+      "tokens": 960000,
+      "cost_usd": 0.0
+     },
+     {
+      "key": "resume",
+      "name": "Resume",
+      "status": "done",
+      "active_s": 1361,
+      "waiting_s": 8,
+      "tokens": 896000,
+      "cost_usd": 3.69
+     }
+    ],
+    "execute": {
+     "tasks_total": 6,
+     "done": 6,
+     "commits": 6,
+     "rework_commits": 1,
+     "gate_log": {
+      "runs": 13,
+      "time_s": 1004.9,
+      "failed": 2,
+      "cached": 1,
+      "cache_saved_s": 338.0,
+      "timeouts": 1,
+      "sensor_runs": 5,
+      "sensor_time_s": 66.3,
+      "eol_fixed": 3,
+      "by_stage": [
+       {
+        "stage": "execute",
+        "name": "Execute",
+        "runs": 8,
+        "time_s": 280.1,
+        "failed": 1
+       },
+       {
+        "stage": "verifier",
+        "name": "Verifier",
+        "runs": 8,
+        "time_s": 731.4,
+        "failed": 1
+       },
+       {
+        "stage": "validation",
+        "name": "Validation",
+        "runs": 2,
+        "time_s": 59.7,
+        "failed": 0
+       }
+      ]
+     }
+    },
+    "agents": [
+     {
+      "name": "code-reviewer-precommit",
+      "runs": 6
+     },
+     {
+      "name": "verifier",
+      "runs": 1
+     }
+    ],
+    "models": [
+     {
+      "name": "claude-opus-5-5",
+      "tokens": 11520000,
+      "cost_usd": 48.48
+     },
+     {
+      "name": "claude-sonnet-5-5",
+      "tokens": 1280000,
+      "cost_usd": 4.22
+     }
+    ],
+    "jev": {
+     "events": 13,
+     "input_tokens": 22000,
+     "cost_usd": 0.0012000000000000001,
+     "actions": {
+      "act": 8,
+      "hint": 5
+     }
+    },
+    "gates": [
+     {
+      "script": "validate_tasks",
+      "runs": 6,
+      "fails": 0
+     }
+    ],
+    "file": "C:/dev/jarvis-artifacts/Acme/estoque/Resume/NN-1301/statistics.json",
+    "leitura": {
+     "available": true,
+     "code_read": {
+      "calls": 9,
+      "tokens": 25444
+     },
+     "shell": {
+      "calls": 140,
+      "tokens": 150168
+     },
+     "search": {
+      "calls": 41,
+      "tokens": 8640
+     },
+     "diff": {
+      "calls": 10,
+      "tokens": 37437
+     },
+     "graph": {
+      "calls": 0,
+      "tokens": 0
+     },
+     "navigation": {
+      "calls": 190,
+      "tokens": 184252
+     },
+     "rereads": {
+      "calls": 3,
+      "tokens": 9079
+     },
+     "files": 21,
+     "top_files": [
+      {
+       "file": "src/components/cart/CartSummary.tsx",
+       "reads": 3,
+       "tokens": 11280,
+       "agents": 3
+      },
+      {
+       "file": "src/components/cart/CartSellerSection.tsx",
+       "reads": 1,
+       "tokens": 4382,
+       "agents": 1
+      },
+      {
+       "file": "src/lib/utils/gradePrecos.ts",
+       "reads": 2,
+       "tokens": 3118,
+       "agents": 2
+      },
+      {
+       "file": "src/hooks/cart/useCart.ts",
+       "reads": 1,
+       "tokens": 2954,
+       "agents": 1
+      },
+      {
+       "file": "src/pages/Carrinho.tsx",
+       "reads": 1,
+       "tokens": 2628,
+       "agents": 1
+      },
+      {
+       "file": "src/lib/api/carrinho.ts",
+       "reads": 1,
+       "tokens": 1082,
+       "agents": 1
+      }
+     ]
+    },
+    "profile": "full"
+   },
+   {
+    "key": "pedidos/NN-1180",
+    "project": "pedidos",
+    "task": "NN-1180",
+    "status": "completed",
+    "scope": "Large",
+    "current_stage": null,
+    "started": "2026-09-23T21:33:20",
+    "started_ts": 1790210000,
+    "ended": "2026-09-24T03:18:56",
+    "ended_ts": 1790230736,
+    "ended_reason": "completed",
+    "last_activity": null,
+    "last_activity_ts": 1790230736,
+    "active_s": 12960.0,
+    "waiting_s": 1555.2,
+    "tokens_available": true,
+    "tokens": {
+     "input": 237000,
+     "output": 158000,
+     "cache_read": 7031000,
+     "cache_write": 474000,
+     "total": 7900000,
+     "messages": 216
+    },
+    "cost_usd": 31.2,
+    "execucoes": 3,
+    "sessions": 2,
+    "runs": [
+     {
+      "execucao": 1,
+      "sid": "ex0180ab",
+      "start": "2026-09-11T09:00:00",
+      "last": "2026-09-11T11:30:00",
+      "status": "completed",
+      "live": "done",
+      "active_s": 4320,
+      "tokens": 2633333,
+      "cost_usd": 10.4,
+      "stages_done": [
+       "constitution",
+       "specify",
+       "plan"
+      ],
+      "path": [
+       "constitution",
+       "specify",
+       "plan"
+      ],
+      "profile": "full"
+     },
+     {
+      "execucao": 2,
+      "sid": "ex0280ab",
+      "start": "2026-09-12T09:00:00",
+      "last": "2026-09-12T11:30:00",
+      "status": "completed",
+      "live": "done",
+      "active_s": 4320,
+      "tokens": 2633333,
+      "cost_usd": 10.4,
+      "stages_done": [
+       "plan",
+       "tasks",
+       "execute"
+      ],
+      "path": [
+       "plan",
+       "tasks",
+       "execute"
+      ],
+      "profile": "full"
+     },
+     {
+      "execucao": 3,
+      "sid": "ex0380ab",
+      "start": "2026-09-13T09:00:00",
+      "last": "2026-09-13T11:30:00",
+      "status": "completed",
+      "live": "done",
+      "active_s": 4320,
+      "tokens": 2633333,
+      "cost_usd": 10.4,
+      "stages_done": [
+       "execute",
+       "resume"
+      ],
+      "path": [
+       "execute",
+       "validation",
+       "resume"
+      ],
+      "profile": "full"
+     }
+    ],
+    "stages": [
+     {
+      "key": "constitution",
+      "name": "Constitution",
+      "status": "done",
+      "active_s": 1037,
+      "waiting_s": 10,
+      "tokens": 632000,
+      "cost_usd": 2.5
+     },
+     {
+      "key": "specify",
+      "name": "Specify",
+      "status": "done",
+      "active_s": 1944,
+      "waiting_s": 18,
+      "tokens": 1185000,
+      "cost_usd": 4.68
+     },
+     {
+      "key": "plan",
+      "name": "Plan",
+      "status": "done",
+      "active_s": 1555,
+      "waiting_s": 14,
+      "tokens": 948000,
+      "cost_usd": 3.74
+     },
+     {
+      "key": "tasks",
+      "name": "Tasks",
+      "status": "done",
+      "active_s": 1037,
+      "waiting_s": 10,
+      "tokens": 632000,
+      "cost_usd": 2.5
+     },
+     {
+      "key": "execute",
+      "name": "Execute",
+      "status": "done",
+      "active_s": 5508.0,
+      "waiting_s": 60,
+      "tokens": 3357500,
+      "cost_usd": 15.6
+     },
+     {
+      "key": "validation",
+      "name": "Validation",
+      "status": "done",
+      "active_s": 972.0,
+      "waiting_s": 0.0,
+      "tokens": 592500,
+      "cost_usd": 0.0
+     },
+     {
+      "key": "resume",
+      "name": "Resume",
+      "status": "done",
+      "active_s": 907,
+      "waiting_s": 8,
+      "tokens": 553000,
+      "cost_usd": 2.18
+     }
+    ],
+    "execute": {
+     "tasks_total": 6,
+     "done": 6,
+     "commits": 6,
+     "rework_commits": 1,
+     "gate_log": {
+      "runs": 13,
+      "time_s": 1004.9,
+      "failed": 2,
+      "cached": 1,
+      "cache_saved_s": 338.0,
+      "timeouts": 1,
+      "sensor_runs": 5,
+      "sensor_time_s": 66.3,
+      "eol_fixed": 3,
+      "by_stage": [
+       {
+        "stage": "execute",
+        "name": "Execute",
+        "runs": 8,
+        "time_s": 280.1,
+        "failed": 1
+       },
+       {
+        "stage": "verifier",
+        "name": "Verifier",
+        "runs": 8,
+        "time_s": 731.4,
+        "failed": 1
+       },
+       {
+        "stage": "validation",
+        "name": "Validation",
+        "runs": 2,
+        "time_s": 59.7,
+        "failed": 0
+       }
+      ]
+     }
+    },
+    "agents": [
+     {
+      "name": "code-reviewer-precommit",
+      "runs": 6
+     },
+     {
+      "name": "verifier",
+      "runs": 1
+     }
+    ],
+    "models": [
+     {
+      "name": "claude-opus-5-5",
+      "tokens": 7110000,
+      "cost_usd": 28.7
+     },
+     {
+      "name": "claude-sonnet-5-5",
+      "tokens": 790000,
+      "cost_usd": 2.5
+     }
+    ],
+    "jev": {
+     "events": 12,
+     "input_tokens": 21000,
+     "cost_usd": 0.0011,
+     "actions": {
+      "act": 8,
+      "hint": 4
+     }
+    },
+    "gates": [
+     {
+      "script": "validate_tasks",
+      "runs": 5,
+      "fails": 0
+     }
+    ],
+    "file": "C:/dev/jarvis-artifacts/Acme/pedidos/Resume/NN-1180/statistics.json",
+    "leitura": {
+     "available": true,
+     "code_read": {
+      "calls": 17,
+      "tokens": 57083
+     },
+     "shell": {
+      "calls": 164,
+      "tokens": 138933
+     },
+     "search": {
+      "calls": 47,
+      "tokens": 11975
+     },
+     "diff": {
+      "calls": 13,
+      "tokens": 26476
+     },
+     "graph": {
+      "calls": 12,
+      "tokens": 3840
+     },
+     "navigation": {
+      "calls": 228,
+      "tokens": 207991
+     },
+     "rereads": {
+      "calls": 10,
+      "tokens": 37442
+     },
+     "files": 10,
+     "top_files": [
+      {
+       "file": "internal/app/usecases/pedido/usecase_test.go",
+       "reads": 4,
+       "tokens": 20428,
+       "agents": 3
+      },
+      {
+       "file": "internal/app/usecases/pedido/usecase.go",
+       "reads": 5,
+       "tokens": 14380,
+       "agents": 2
+      },
+      {
+       "file": "internal/app/handlers/pedido/criar_pedido.go",
+       "reads": 4,
+       "tokens": 14156,
+       "agents": 4
+      },
+      {
+       "file": "internal/di/wire.go",
+       "reads": 1,
+       "tokens": 2511,
+       "agents": 1
+      },
+      {
+       "file": "internal/domain/dto/pedido_dto.go",
+       "reads": 1,
+       "tokens": 2490,
+       "agents": 1
+      },
+      {
+       "file": "pkg/utils/documento.go",
+       "reads": 1,
+       "tokens": 1839,
+       "agents": 1
+      },
+      {
+       "file": "internal/infra/repository/pedido/pedido.go",
+       "reads": 1,
+       "tokens": 1279,
+       "agents": 1
+      }
+     ]
+    },
+    "profile": "full"
+   },
+   {
+    "key": "faturamento/GX-70",
+    "project": "faturamento",
+    "task": "GX-70",
+    "status": "completed",
+    "scope": "Medium",
+    "current_stage": null,
+    "started": "2026-09-21T08:26:40",
+    "started_ts": 1789990000,
+    "ended": "2026-09-21T11:57:52",
+    "ended_ts": 1790002672,
+    "ended_reason": "completed",
+    "last_activity": null,
+    "last_activity_ts": 1790002672,
+    "active_s": 7920.000000000001,
+    "waiting_s": 950.4000000000001,
+    "tokens_available": true,
+    "tokens": {
+     "input": 138000,
+     "output": 92000,
+     "cache_read": 4094000,
+     "cache_write": 276000,
+     "total": 4600000,
+     "messages": 132
+    },
+    "cost_usd": 18.1,
+    "execucoes": 2,
+    "sessions": 1,
+    "runs": [
+     {
+      "execucao": 1,
+      "sid": "ex0170ab",
+      "start": "2026-09-11T09:00:00",
+      "last": "2026-09-11T11:30:00",
+      "status": "completed",
+      "live": "done",
+      "active_s": 3960,
+      "tokens": 2300000,
+      "cost_usd": 9.05,
+      "stages_done": [
+       "constitution",
+       "specify",
+       "tasks"
+      ],
+      "path": [
+       "constitution",
+       "specify",
+       "tasks"
+      ],
+      "profile": "full"
+     },
+     {
+      "execucao": 2,
+      "sid": "ex0270ab",
+      "start": "2026-09-12T09:00:00",
+      "last": "2026-09-12T11:30:00",
+      "status": "completed",
+      "live": "done",
+      "active_s": 3960,
+      "tokens": 2300000,
+      "cost_usd": 9.05,
+      "stages_done": [
+       "tasks",
+       "execute",
+       "resume"
+      ],
+      "path": [
+       "tasks",
+       "execute",
+       "validation",
+       "resume"
+      ],
+      "profile": "full"
+     }
+    ],
+    "stages": [
+     {
+      "key": "constitution",
+      "name": "Constitution",
+      "status": "done",
+      "active_s": 720,
+      "waiting_s": 10,
+      "tokens": 418181,
+      "cost_usd": 1.65
+     },
+     {
+      "key": "specify",
+      "name": "Specify",
+      "status": "done",
+      "active_s": 1350,
+      "waiting_s": 18,
+      "tokens": 784090,
+      "cost_usd": 3.09
+     },
+     {
+      "key": "plan",
+      "name": "Plan",
+      "status": "skipped",
+      "active_s": 0,
+      "waiting_s": 0,
+      "tokens": 0,
+      "cost_usd": 0.0
+     },
+     {
+      "key": "tasks",
+      "name": "Tasks",
+      "status": "done",
+      "active_s": 720,
+      "waiting_s": 10,
+      "tokens": 418181,
+      "cost_usd": 1.65
+     },
+     {
+      "key": "execute",
+      "name": "Execute",
+      "status": "done",
+      "active_s": 3825.0,
+      "waiting_s": 60,
+      "tokens": 2221591,
+      "cost_usd": 10.28
+     },
+     {
+      "key": "validation",
+      "name": "Validation",
+      "status": "done",
+      "active_s": 675.0,
+      "waiting_s": 0.0,
+      "tokens": 392045,
+      "cost_usd": 0.0
+     },
+     {
+      "key": "resume",
+      "name": "Resume",
+      "status": "done",
+      "active_s": 630,
+      "waiting_s": 8,
+      "tokens": 365909,
+      "cost_usd": 1.44
+     }
+    ],
+    "execute": {
+     "tasks_total": 6,
+     "done": 6,
+     "commits": 6,
+     "rework_commits": 0,
+     "gate_log": {
+      "runs": 10,
+      "time_s": 612.7,
+      "failed": 1,
+      "cached": 1,
+      "cache_saved_s": 341.2,
+      "timeouts": 0,
+      "sensor_runs": 3,
+      "sensor_time_s": 41.5,
+      "eol_fixed": 1,
+      "by_stage": [
+       {
+        "stage": "execute",
+        "name": "Execute",
+        "runs": 8,
+        "time_s": 271.5,
+        "failed": 1
+       },
+       {
+        "stage": "verifier",
+        "name": "Verifier",
+        "runs": 5,
+        "time_s": 382.7,
+        "failed": 0
+       }
+      ]
+     }
+    },
+    "agents": [
+     {
+      "name": "code-reviewer-precommit",
+      "runs": 6
+     },
+     {
+      "name": "verifier",
+      "runs": 1
+     }
+    ],
+    "models": [
+     {
+      "name": "claude-opus-5-5",
+      "tokens": 4140000,
+      "cost_usd": 16.65
+     },
+     {
+      "name": "claude-sonnet-5-5",
+      "tokens": 460000,
+      "cost_usd": 1.45
+     }
+    ],
+    "jev": {
+     "events": 11,
+     "input_tokens": 20000,
+     "cost_usd": 0.001,
+     "actions": {
+      "act": 8,
+      "hint": 3
+     }
+    },
+    "gates": [
+     {
+      "script": "validate_tasks",
+      "runs": 4,
+      "fails": 0
+     }
+    ],
+    "file": "C:/dev/jarvis-artifacts/Acme/faturamento/Resume/GX-70/statistics.json",
+    "leitura": {
+     "available": true,
+     "code_read": {
+      "calls": 13,
+      "tokens": 34505
+     },
+     "shell": {
+      "calls": 141,
+      "tokens": 82294
+     },
+     "search": {
+      "calls": 35,
+      "tokens": 9392
+     },
+     "diff": {
+      "calls": 20,
+      "tokens": 49568
+     },
+     "graph": {
+      "calls": 0,
+      "tokens": 0
+     },
+     "navigation": {
+      "calls": 189,
+      "tokens": 126191
+     },
+     "rereads": {
+      "calls": 9,
+      "tokens": 21040
+     },
+     "files": 19,
+     "top_files": [
+      {
+       "file": "src/components/cart/CartSellerSection.tsx",
+       "reads": 5,
+       "tokens": 16050,
+       "agents": 2
+      },
+      {
+       "file": "src/components/cart/CartSummary.tsx",
+       "reads": 2,
+       "tokens": 8064,
+       "agents": 2
+      },
+      {
+       "file": "src/lib/utils/gradePrecos.ts",
+       "reads": 5,
+       "tokens": 5210,
+       "agents": 4
+      },
+      {
+       "file": "src/lib/api/carrinho.ts",
+       "reads": 1,
+       "tokens": 5181,
+       "agents": 1
+      }
+     ]
+    },
+    "profile": "full"
+   },
+   {
+    "key": "pedidos/NN-1102",
+    "project": "pedidos",
+    "task": "NN-1102",
+    "status": "completed",
+    "scope": "Small",
+    "current_stage": null,
+    "started": "2026-09-16T20:06:40",
+    "started_ts": 1789600000,
+    "ended": "2026-09-16T21:33:04",
+    "ended_ts": 1789605184,
+    "ended_reason": "completed",
+    "last_activity": null,
+    "last_activity_ts": 1789605184,
+    "active_s": 3240.0,
+    "waiting_s": 388.8,
+    "tokens_available": true,
+    "tokens": {
+     "input": 33000,
+     "output": 22000,
+     "cache_read": 979000,
+     "cache_write": 66000,
+     "total": 1100000,
+     "messages": 54
+    },
+    "cost_usd": 4.4,
+    "execucoes": 1,
+    "sessions": 1,
+    "runs": [
+     {
+      "execucao": 1,
+      "sid": "ex0102ab",
+      "start": "2026-09-11T09:00:00",
+      "last": "2026-09-11T11:30:00",
+      "status": "completed",
+      "live": "done",
+      "active_s": 3240,
+      "tokens": 1100000,
+      "cost_usd": 4.4,
+      "stages_done": [
+       "constitution",
+       "specify",
+       "tasks"
+      ],
+      "profile": "full"
+     }
+    ],
+    "stages": [
+     {
+      "key": "constitution",
+      "name": "Constitution",
+      "status": "done",
+      "active_s": 295,
+      "waiting_s": 10,
+      "tokens": 100000,
+      "cost_usd": 0.4
+     },
+     {
+      "key": "specify",
+      "name": "Specify",
+      "status": "done",
+      "active_s": 552,
+      "waiting_s": 18,
+      "tokens": 187500,
+      "cost_usd": 0.75
+     },
+     {
+      "key": "plan",
+      "name": "Plan",
+      "status": "skipped",
+      "active_s": 0,
+      "waiting_s": 0,
+      "tokens": 0,
+      "cost_usd": 0.0
+     },
+     {
+      "key": "tasks",
+      "name": "Tasks",
+      "status": "done",
+      "active_s": 295,
+      "waiting_s": 10,
+      "tokens": 100000,
+      "cost_usd": 0.4
+     },
+     {
+      "key": "execute",
+      "name": "Execute",
+      "status": "done",
+      "active_s": 1841,
+      "waiting_s": 60,
+      "tokens": 625000,
+      "cost_usd": 2.5
+     },
+     {
+      "key": "validation",
+      "name": "Validation",
+      "status": "pending",
+      "active_s": 0.0,
+      "waiting_s": 0.0,
+      "tokens": 0,
+      "cost_usd": 0.0
+     },
+     {
+      "key": "resume",
+      "name": "Resume",
+      "status": "done",
+      "active_s": 258,
+      "waiting_s": 8,
+      "tokens": 87500,
+      "cost_usd": 0.35
+     }
+    ],
+    "execute": {
+     "tasks_total": 6,
+     "done": 6,
+     "commits": 6,
+     "rework_commits": 0,
+     "gate_log": {
+      "runs": 10,
+      "time_s": 612.7,
+      "failed": 1,
+      "cached": 1,
+      "cache_saved_s": 341.2,
+      "timeouts": 0,
+      "sensor_runs": 3,
+      "sensor_time_s": 41.5,
+      "eol_fixed": 1,
+      "by_stage": [
+       {
+        "stage": "execute",
+        "name": "Execute",
+        "runs": 8,
+        "time_s": 271.5,
+        "failed": 1
+       },
+       {
+        "stage": "verifier",
+        "name": "Verifier",
+        "runs": 5,
+        "time_s": 382.7,
+        "failed": 0
+       }
+      ]
+     }
+    },
+    "agents": [
+     {
+      "name": "code-reviewer-precommit",
+      "runs": 6
+     },
+     {
+      "name": "verifier",
+      "runs": 1
+     }
+    ],
+    "models": [
+     {
+      "name": "claude-opus-5-5",
+      "tokens": 990000,
+      "cost_usd": 4.05
+     },
+     {
+      "name": "claude-sonnet-5-5",
+      "tokens": 110000,
+      "cost_usd": 0.35
+     }
+    ],
+    "jev": {
+     "events": 10,
+     "input_tokens": 19000,
+     "cost_usd": 0.0009000000000000001,
+     "actions": {
+      "act": 8,
+      "hint": 2
+     }
+    },
+    "gates": [
+     {
+      "script": "validate_tasks",
+      "runs": 3,
+      "fails": 0
+     }
+    ],
+    "file": "C:/dev/jarvis-artifacts/Acme/pedidos/Resume/NN-1102/statistics.json",
+    "profile": "full"
+   }
+  ]
+ }
+}
