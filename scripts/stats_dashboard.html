@@ -309,8 +309,6 @@
   .alert.note { border-color: var(--border); background: var(--surface-1); }
   .alert.note .alert-ico { color: var(--series-1); }
   .alert code { font-size: 12px; }
-  .ptabs { margin-bottom: 12px; }
-  .ptabs [role="tab"] { font-size: 13.5px; padding: 8px 14px; }
   /* Tasks board: queue, in progress (two cards side by side), completed (two cards side by side) */
   .kanban { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 2fr) minmax(0, 2fr); gap: 12px; align-items: start; }
   .kcol { background: var(--surface-0); border: 1px solid var(--grid); border-radius: 10px; padding: 10px; min-height: 120px; }
@@ -899,9 +897,6 @@
 "To correct a stage: <code>stats.py mark &lt;stage&gt;</code>. In Claude Code, no hooks means the hook command failed: see <code>references/statistics.md</code>, Common problems.": "Para corrigir uma etapa: <code>stats.py mark &lt;etapa&gt;</code>. No Claude Code, sem hooks significa que o comando do hook falhou: veja <code>references/statistics.md</code>, Problemas comuns.",
 "<code>{artifact}</code> exists, but the {stage} stage was not closed by its gate.": "<code>{artifact}</code> existe, mas a etapa {stage} não foi encerrada pelo gate dela.",
 "The dashboard shows what the gates told. Run <code>{gate}</code>, or correct the stage with <code>stats.py mark</code>.": "O painel mostra o que os gates informaram. Rode <code>{gate}</code>, ou corrija a etapa com <code>stats.py mark</code>.",
-"Views of the dashboard": "Visões do painel",
-"Live##tab": "Ao vivo",
-"Analysis##tab": "Análise",
 "Flow stages": "Etapas do fluxo",
 "in another session": "em outra sessão",
 "now": "agora",
@@ -1441,8 +1436,6 @@
   $("app").addEventListener("click", (e) => {
     const cp = e.target.closest && e.target.closest("[data-copy]");
     if (cp) { copyText(cp.dataset.copy); return; }
-    const tab = e.target.closest && e.target.closest("[data-tab]");
-    if (tab) { store.set("jarvis.tab", tab.dataset.tab); render(); return; }
     if (e.target.closest && e.target.closest("[data-events]")) { modal = { kind: "events" }; render(); return; }
     const tg = e.target.closest && e.target.closest("[data-toggle]");
     if (tg) { const k = tg.dataset.toggle; store.set(`jarvis.collapsed.${k}`, collapsed(k) ? "0" : "1"); geralDirty = true; render(); return; }
@@ -2745,9 +2738,7 @@
         <div class="sub">${T("The dashboard shows what the gates told. Run <code>{gate}</code>, or correct the stage with <code>stats.py mark</code>.", { gate: esc(w.gate) })}</div>
       </div></section>`;
     }
-    const topHtml = html;
-    let liveHtml = null;  // tab "Live": summary, flow and tasks; what comes after it is the tab "Analysis"
-    html = multiSection(t);
+    html += multiSection(t);
     // ---- Resumo: horários, etapa, tempo e indicadores agrupados num card, como o Fluxo
     html += `<section class="card" aria-label="${T("Summary")}"><h2>${hub ? T("Orchestration") : T("Summary")}</h2>`;
     html += `<section class="grid kpis" aria-label="${T("Time and stage")}">`;
@@ -2822,8 +2813,6 @@
     }).join("");
     html += `</div>${collapsed("flow") || !sel ? "" : `<div id="body-flow">${stageDetails(t, sel, d, ls, fc)}</div>`}</section>`;
     html += tasksSection(t);
-    liveHtml = html;
-    html = "";
 
     // ---- Tempo por etapa: ativo + aguardando + previsão restante, na mesma escala.
     const rows = t.stages.map((s) => {
@@ -2966,11 +2955,7 @@
       : `<p class="muted" style="margin:0">${T("No artifacts saved yet.")}</p>`;
     html += `</div></section>`;
 
-    if (liveHtml == null) { liveHtml = html; html = ""; }  // orchestration of several systems: no flow and no tasks of its own
-    const tabNow = store.get("jarvis.tab") === "analysis" ? "analysis" : "live";
-    const tabBtn = (k, txt) => `<button type="button" role="tab" id="tab-${k}" data-tab="${k}" aria-selected="${tabNow === k}" aria-controls="tabpanel">${txt}</button>`;
-    paint(`${topHtml}<div class="gtabs ptabs" role="tablist" aria-label="${T("Views of the dashboard")}">${tabBtn("live", T("Live##tab"))}${tabBtn("analysis", T("Analysis##tab"))}</div>`
-      + `<div id="tabpanel" role="tabpanel" aria-labelledby="tab-${tabNow}">${tabNow === "live" ? liveHtml : html}</div>`, popupHtml(t));
+    paint(html, popupHtml(t));
   }
 
   // Tooltip.

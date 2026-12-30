@@ -82,14 +82,13 @@ class PageStructureTests(unittest.TestCase):
 
     def test_the_flow_page_is_updated_in_place(self):
         render = self.page[self.page.index("  function render() {"):self.page.index("  // Tooltip.")]
-        self.assertIn("paint(`${topHtml}", render, "the flow page is patched, not rewritten, at every update")
+        self.assertIn("paint(html, popupHtml(t));", render, "the flow page is patched, not rewritten, at every update")
         self.assertEqual(render.count("innerHTML = html"), 0)
         for needle in ("function morphKids(", "function paint(", "prefers-reduced-motion"):
             self.assertIn(needle, self.page)
 
     def test_views_board_and_popups(self):
-        for needle in ('role="tablist"', 'data-tab="${k}"', 'id="tabpanel"',  # Live / Analysis
-                       'class="kanban"', "data-card=", "function tasksLoad(",   # tasks board and its overall loading
+        for needle in ('class="kanban"', "data-card=", "function tasksLoad(",   # tasks board and its overall loading
                        '<dialog class="modal" id="modal"', "data-events", "data-close",  # popups: task and events
                        "data-copy=", "navigator.clipboard",  # the hash of the commit, copied
                        "t.warnings", "noHooks(t)", 'T("Not started")', "reconnecting…"):
@@ -103,6 +102,13 @@ class PageStructureTests(unittest.TestCase):
     def test_the_steps_of_a_task_are_the_ones_stats_writes(self):
         m = re.search(r"const STEPS = \[(.*?)\];", self.page)
         self.assertEqual(tuple(re.findall(r'\["(\w+)", TK', m.group(1))), stats.TASK_STEPS)
+
+    def test_one_page_with_everything(self):
+        """The time, the tokens, JEV, RTK, the tables, the prompts and the artifacts stay below the tasks: no tabs."""
+        render = self.page[self.page.index("  function render() {"):self.page.index("  // Tooltip.")]
+        self.assertNotIn("data-tab", self.page)
+        order = [render.index(x) for x in ("tasksSection(t)", 'T("Time per stage")', "jevSection(t)", "rtkSection(t)", 'T("Stages in detail")', 'T("Artifacts")')]
+        self.assertEqual(order, sorted(order))
 
     def test_no_agents_card_in_the_summary(self):
         self.assertNotIn('T("Agents used")', self.page)
