@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """
-open_pr.py - the branch and the pull request of one card in jarvis-sdlc.
+open_pr.py - the branch and the pull request of one card in jarvis-sdlc, and the pull request of a jarvis-dev feature.
 
   branch <KEY>   before the development: puts the repository on the card's own branch (created from the remote's
                  default branch, or checked out when it already exists). Development never happens on a protected
@@ -11,7 +11,11 @@ open_pr.py - the branch and the pull request of one card in jarvis-sdlc.
                  labels and reviewers. A pull request already open for the branch and target is updated instead of
                  duplicated. A target with `draft: true` stays a draft. Only from the commit push_feature.py published (push.json). With the
                  CI check on (`companies[].ci.enabled`, the default), it is opened as a draft: ci_status.py marks it
-                 ready for review when the checks of that commit are green.
+                 ready for review when the checks of that commit are green. The pull requests go to
+                 <artifacts>/Plan/<KEY>/pull-requests.json (base, url, number, draft), read by the dashboard.
+  check <KEY>    whether the flow opens the pull request: `result=ON bases=<targets> [agent=<name>]`, or `result=OFF
+                 reason=...` (pr.enabled = false, no remote, a forge other than GitHub). A broken pull request agent
+                 exits with AGENT_INVALID. jarvis-dev asks it before the Entrega: ON makes pull-request.md mandatory.
   worktree <KEY> with worktrees on: the card's branch in a worktree of its own, outside the repository
                  (`<dir>/<KEY>`), so several cards run on one machine and the main checkout is never switched. A new
                  worktree gets the company's `worktree.copy` files and runs its `worktree.setup`.
@@ -39,13 +43,14 @@ Forge: GitHub (github.com and GitHub Enterprise), through the REST API. Another 
 Usage:
   python3 <jarvis-root>/scripts/open_pr.py branch <KEY> --company <id> --root <repository>
   python3 <jarvis-root>/scripts/open_pr.py open   <KEY> --company <id> --root <repository>
+  python3 <jarvis-root>/scripts/open_pr.py check  <KEY> --company <id> --root <repository>
   python3 <jarvis-root>/scripts/open_pr.py worktree <KEY> --company <id> --root <repository>
 
 Account: before writing on the forge, the repository's owner must be one of `pr.owners` (when set) and the token's login
 `pr.account` (when set; without it, the token must be able to push to the repository) - else `result=WRONG_ACCOUNT`.
 The token is only the company's (pr_settings.py); GITHUB_TOKEN / GH_TOKEN only on a CI runner.
 
-Exit code: 0 ok (`result=CREATED|EXISTING|MAIN|OPENED|UPDATED|DISABLED|REMOVED|KEPT|NONE`) · 3 cannot proceed (`DIRTY`, `NO_TOKEN`,
+Exit code: 0 ok (`result=CREATED|EXISTING|MAIN|OPENED|UPDATED|DISABLED|REMOVED|KEPT|NONE|ON|OFF`) · 3 cannot proceed (`DIRTY`, `NO_TOKEN`,
 `UNSUPPORTED`, `NO_TEXT`, `NOT_PUSHED`, `WRONG_ACCOUNT`, `AGENT_INVALID`, `FAILED`) · 2 configuration.
 """
 
@@ -400,6 +405,68 @@ def render_title(template, title, key, base):
     return template.replace("{title}", title).replace("{key}", str(key or "")).replace("{base}", str(base or ""))
 
 
+def wanted(root, block):
+    """(True, "") when the flow opens the pull request of the feature: `pr.enabled` is not false and the repository has a
+    GitHub remote. (False, reason) otherwise - another forge is left out, the push and the documents stay. A broken
+    pull request agent raises PrError AGENT_INVALID: it never silently turns the pull request off."""
+    pr = block.get("pr") if isinstance(block.get("pr"), dict) else {}
+    if pr.get("enabled") is False:
+        return False, "pr.enabled = false in the company's configuration"
+    agent_check(block)
+    head = git(root, "rev-parse", "--abbrev-ref", "HEAD")[1]
+    remote, _ = pick_remote(root, head, None)
+    if not remote:
+        return False, "the repository has no remote"
+    parsed = parse_remote(git(root, "remote", "get-url", remote)[1])
+    if not parsed or "github" not in parsed[0]:
+        return False, f"the forge of {parsed[0] if parsed else 'the remote'} is not supported (GitHub only)"
+    return True, ""
+
+
+def wanted_for(company_id, root, config=None):
+    """wanted() for a company, loading its configuration: (on, reason, block). Raises PrError AGENT_INVALID; a
+    configuration that cannot be read counts as off (the gates that call this have their own configuration check)."""
+    import jarvis_company
+    import pr_settings
+    try:
+        _, cfg, _ = jarvis_company.load(config)
+        company = jarvis_company.resolve(company_id, config)
+    except jarvis_company.ConfigError as e:
+        return False, f"configuration: {e}", {}
+    block = pr_settings.effective_block(cfg, company["id"])
+    on, reason = wanted(os.path.abspath(root), block)
+    return on, reason, block
+
+
+PRS_FILE = "pull-requests.json"
+
+
+def write_prs(plan_dir, key, found):
+    """<artifacts>/Plan/<ID_Task>/pull-requests.json: the pull requests the flow opened or updated, for the dashboard
+    and the closing message. Never a reason to fail."""
+    import datetime
+    import json
+    try:
+        import file_lock
+        rows = [{k: p.get(k) for k in ("base", "url", "number", "draft", "always_draft", "result")} for p in found]
+        data = {"key": key, "ts": datetime.datetime.now().isoformat(timespec="seconds"), "pull_requests": rows}
+        os.makedirs(plan_dir, exist_ok=True)
+        file_lock.atomic_write(os.path.join(plan_dir, PRS_FILE), json.dumps(data, indent=2) + "\n")
+    except Exception:  # noqa: BLE001
+        pass
+
+
+def read_prs(plan_dir):
+    """The pull requests recorded by write_prs ([{base, url, number, draft, always_draft, result}]); [] when none."""
+    import json
+    try:
+        with open(os.path.join(plan_dir, PRS_FILE), encoding="utf-8") as f:
+            rows = json.load(f).get("pull_requests")
+    except (OSError, ValueError, AttributeError):
+        return []
+    return [r for r in rows if isinstance(r, dict)] if isinstance(rows, list) else []
+
+
 def open_pr(root, block, company_id, key, text, opener=None, env=None, pushed=None, draft=None, details=None):
     """The first target of open_all, as (result, url), with `details` of that pull request - for the callers that know a
     single pull request."""
@@ -483,7 +550,7 @@ def main(argv=None):
     import jarvis_company
     import jarvis_paths as jp
     p = argparse.ArgumentParser(prog="open_pr.py", description="Branch and pull request of one card in jarvis-sdlc.")
-    p.add_argument("action", choices=("branch", "open", "worktree", "worktree-remove"))
+    p.add_argument("action", choices=("branch", "open", "check", "worktree", "worktree-remove"))
     p.add_argument("key")
     jp.add_arguments(p)
     p.add_argument("--config", default=None, help=argparse.SUPPRESS)
@@ -515,6 +582,16 @@ def main(argv=None):
         if args.action == "worktree-remove":
             print(f"result={remove_worktree(root, block, args.key, trees)}")
             return 0
+        if args.action == "check":
+            on, reason = wanted(root, block)
+            if not on:
+                print(f"result=OFF reason={reason}")
+                return 0
+            pr = block.get("pr") if isinstance(block.get("pr"), dict) else {}
+            bases = [str(t.get("base") or "").strip() or "(default branch)" for t in pr.get("targets") or [{}]]
+            agent = (pr.get("agent") or {}).get("name")
+            print(f"result=ON bases={','.join(bases)}" + (f" agent={agent}" if agent else ""))
+            return 0
         path = jp.from_args(args, "open_pr").doc(args.key, "pull-request")
         text = ""
         if os.path.isfile(path):
@@ -532,6 +609,7 @@ def main(argv=None):
         if not found:
             print("result=DISABLED")
             return 0
+        write_prs(paths.task(args.key), args.key, found)
         for pr_ in found:
             print(f"  {pr_['result'].lower()}: {pr_['base']} <- {pr_.get('url') or '?'}"
                   + (" (draft)" if pr_.get("draft") else "") + (" (always a draft)" if pr_.get("always_draft") else ""))

@@ -25,7 +25,8 @@ Usage:
                                                   [--no-chain] [--root DIR] [--company ID] [--project NAME] [--base DIR]
 
   --docs      The documents selected in the Entrega (default: all = pr,decisions). `none` needs no package: run the
-              exit gate directly (validate_resume.py --docs none).
+              exit gate directly (validate_resume.py --docs none). With the pull request on for the company
+              (open_pr.py check = ON), a selection without `pr` is refused while the feature has no pull-request.md.
   --no-chain  Does not run the entry gate (it has just run in this same turn).
 
 Exit codes: 0 package written, 1 entry gate failed or range not resolved, 2 usage error.
@@ -222,6 +223,14 @@ def build_package(args, paths, plan_dir, resume_dir, selected, writes, rng):
                      "language": language, "graph": rc == 0 and bool(impact), "acceptance": acceptance, "agent": agent}
 
 
+def _has_pr_text(args):
+    """The feature already has a pull-request.md (an on-demand run that only updates decisions.md keeps it)."""
+    try:
+        return os.path.isfile(jp.from_args(args, "delivery_prepare").doc(args.target, "pull-request"))
+    except jp.PathError:
+        return False
+
+
 def main(argv=None):
     p = argparse.ArgumentParser(prog="delivery_prepare.py", description="Prepares the Entrega stage in one call: entry gate, paths, commit range, git surface and code graph impact, written to Plan/<ID_Task>/delivery-package.md.")
     p.add_argument("target", help="Task ID (Jira key or slug)")
@@ -233,6 +242,10 @@ def main(argv=None):
     selected = vr.parse_docs(args.docs)
     if selected is None:
         print(f"delivery_prepare: invalid --docs: '{args.docs}' (use pr, decisions, a comma-separated list or all)", file=sys.stderr)
+        return 2
+    reason = None if "pr" in selected else vr.pr_mandatory(args)
+    if reason and not _has_pr_text(args):
+        print(f"delivery_prepare: pull-request.md is mandatory - {reason}; select pr (or pr,decisions)", file=sys.stderr)
         return 2
     if not selected:
         print("delivery_prepare: no document selected - nothing to prepare; close the stage with validate_resume.py --docs none", file=sys.stderr)

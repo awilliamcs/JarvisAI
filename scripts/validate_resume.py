@@ -79,6 +79,8 @@ Usage:
             `todos`, `nenhum`). Only the selected ones are required and validated; the chaining with the
             Validation remains.
             `none` = Entrega closed without documents: it checks only the chain and exits with 0.
+            With --company and the pull request on for the company (open_pr.py check = ON: pr.enabled not false and a
+            GitHub remote), pull-request.md is mandatory: a selection without `pr` fails while the feature has none.
   --only    Validates only one of the files, without chaining (used by each agent of the stage).
   --range   Git range of the feature's diff (default: the **Commits:** header of pull-request.md).
   --root    Project repository: detects the project name and is where git diff runs (default: cwd).
@@ -456,6 +458,22 @@ def company_pr_agent(args):
     return found if found and not found["errors"] else None
 
 
+def pr_mandatory(args):
+    """Why pull-request.md cannot be left out of the selection, or None: with the company known, the flow opens the
+    pull request (open_pr.wanted - pr.enabled not false and a GitHub remote), so its text is mandatory. A broken pull
+    request agent is a reason too: it never turns the pull request off by itself."""
+    if not getattr(args, "company", None):
+        return None
+    try:
+        import open_pr
+        on, _, _ = open_pr.wanted_for(args.company, args.root, getattr(args, "config", None))
+    except Exception as e:  # noqa: BLE001  (PrError AGENT_INVALID, or anything that keeps the answer unknown)
+        if getattr(e, "result", None) == "AGENT_INVALID":
+            return str(e)
+        return None
+    return "the flow opens the pull request for this company (open_pr.py check = ON)" if on else None
+
+
 def check_pr_acceptance(lines, state, name=PR_FILE):
     """(errors, warnings): the PR text says what happened to the acceptance tests of the feature. `state` is
     validate_acceptance.state(); a feature the stage does not apply to (SKIP) asks for nothing."""
@@ -605,6 +623,12 @@ def main(argv=None):
         rc = validate_validation.main([plan_dir, "--root", args.root])
         if rc != 0:
             errors.append("the Validation gate (validate_validation, which chains validate_state) failed - the Resume stage is not valid without the approved final validation")
+
+    if "pr" not in selected and args.only is None and not os.path.isfile(jp.latest(resume_dir, PR_FILE)):
+        reason = pr_mandatory(args)
+        if reason:
+            errors.append(f"{PR_FILE}: mandatory - {reason}; the selection of the Entrega only decides on decisions.md "
+                          "(--docs pr or pr,decisions). To leave the pull request out, the company sets pr.enabled = false")
 
     if "pr" in selected:
         path = jp.latest(resume_dir, PR_FILE)
