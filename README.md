@@ -15,7 +15,7 @@
 
 <p><b>English</b> · <a href="README.pt-BR.md">Português</a></p>
 
-**Version:** 2.20 · [CHANGELOG](CHANGELOG.md) · `/jarvis version` shows the installed version
+**Version:** 2.21 · [CHANGELOG](CHANGELOG.md) · `/jarvis version` shows the installed version
 
 </div>
 
@@ -173,7 +173,8 @@ The guides below exist in English and in Portuguese; the references that the age
 | jarvis-docs | The documentation flow: prompt lines, the packages, the documentation directory and the publication | [jarvis-docs.md](documents/jarvis-docs.md) | [jarvis-docs.md](documents/pt-BR/jarvis-docs.md) |
 | Setup | What to do once per machine, the setup scripts, the configuration file and the routines `jarvis-dev` runs on its own | [setup.md](documents/setup.md) | [setup.md](documents/pt-BR/setup.md) |
 | jarvis-sdlc | How the unattended flow works: the tools, the configuration blocks, the commands, the card states and the limits | [sdlc.md](documents/sdlc.md) | [sdlc.md](documents/pt-BR/sdlc.md) |
-| Evals | How the prompts of Jarvis itself are measured: the three kinds of case, when they run, the version gate and how a real failure becomes a case | [evals.md](documents/evals.md) | [evals.md](documents/pt-BR/evals.md) |
+| Evals | How the prompts of Jarvis itself are measured: the three kinds of case, when they run, the version gate, how a real failure becomes a case and how models are compared on the same cases | [evals.md](documents/evals.md) | [evals.md](documents/pt-BR/evals.md) |
+| Review feedback | What people write in the review of the pull requests the flow opened becomes lessons, eval candidates and suggestions for the project memory's guidelines | [pr-feedback.md](documents/pr-feedback.md) | [pr-feedback.md](documents/pt-BR/pr-feedback.md) |
 | ai-memory | Long-term memory per company (optional, off by default): a local Docker server or a remote one, what Jarvis queries and publishes, backup, security and what has not been exercised | [memory.md](documents/memory.md) |
 | jarvis-sdlc setup | One company from nothing to its first card, step by step: Jira, the intake of the cards, GitHub and, optionally, Slack | [sdlc-setup.md](documents/sdlc-setup.md) | [sdlc-setup.md](documents/pt-BR/sdlc-setup.md) |
 | OpenAI Codex | Installing for Codex, what differs from Claude Code and what has not been verified against the real tool | [codex.md](documents/codex.md) | [codex.md](documents/pt-BR/codex.md) |

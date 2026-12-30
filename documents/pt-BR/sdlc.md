@@ -400,8 +400,9 @@ request, card, Slack, painel); `ask` = toda decisão do desenvolvimento para o c
 
 `intake`: `enabled` (`null` = desligado), `max_per_run` (cards novos coletados por execução; 1), `prefix` (`@jarvis`),
 `approval` (`comment` ou `column`; `column` exige `jira_status.approved`), `responders` (ids de conta que podem
-responder; vazio = qualquer pessoa que consiga comentar), `approvers` (id de conta → nome como em `sdlc.approvers`) e
-`rules`. Cada regra precisa de `board`, `assignee` e `column`; `jql` é um filtro a mais (uma label, um tipo de issue)
+responder; vazio = qualquer pessoa que consiga comentar), `approvers` (id de conta → nome como em `sdlc.approvers`),
+`feedback` (`false` desliga a varredura do [feedback da revisão](pr-feedback.md): os comentários das pessoas nos pull
+requests do fluxo, destilados em lições no modelo mais barato) e `rules`. Cada regra precisa de `board`, `assignee` e `column`; `jql` é um filtro a mais (uma label, um tipo de issue)
 e `root` é a pasta local do repositório em que esses cards são desenvolvidos - obrigatória numa máquina, substituída
 pelo checkout num runner. `jira_status.picked` é para onde um card vai quando o planejamento dele começa.
 

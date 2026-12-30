@@ -3,7 +3,7 @@ name: jarvis-dev
 description: Jarvis IA SDD flow. Asks for the company (Jira, artifacts and language per company), requires the Constitution (guidelines, business, architecture + optional Jira card) and runs Specify → Plan (optional) → Tasks (always generates tasks.md) → Execute → Validation (business validation + code review of the whole feature, with automatic fixes in up to 5 rounds) → push of the commits → Entrega (Delivery - pull-request.md, mandatory while the company's pull request is on, and decisions.md if the user wants it; then the flow opens the pull request, by the company's pull request agent when there is one, and never merges), with chained Python gates, one confirmation per stage (or automatic advance requested in the prompt), EARS requirements, one Conventional Commit per task, independent Verifier (evidence-or-zero, discrimination sensor), decisions in state.md and lessons. Artifacts outside the repository, in the company's language (pt-BR by default). Use to plan, implement or validate a feature against the spec. Triggers - "constitution", Jira card key/URL, "specify feature", "discuss feature", "plan", "design", "tasks", "implement", "validate", "verify work", "UAT", "validation", "final validation", "validação final", "feature code review", "code review da feature", "delivery", "entrega", "summary", "resumo", "PR text", "texto da PR", "decisions", "decisões", "flow questions", "perguntas do fluxo", "record decision", "pause work", "resume work". Do not use for one-off architecture analysis.
 argument-hint: "[company <id>] <quick | constitution | jira | specify | plan | tasks | implement | validate | validation | delivery | resume | version> <Jira card or GitHub issue, feature or request>"
 metadata:
-  version: "2.20"
+  version: "2.21"
 # Hooks for the statistics dashboard (stats.py, in the background), for the dashboard link on questions (ask-link), for RTK
 # (rtk_bridge.py) and for the rules no agent overrides - never merge, never main/master (git_guard.py), active only while the skill is in use. The scripts live in <jarvis-root>/scripts (shared by the skills); each
 # command tests the candidate roots in order: the skill's ../.., the plugin root, the plugin root's ../.. (outside a plugin,
@@ -67,7 +67,7 @@ hooks:
 
 # Jarvis IA - Spec-Driven Development
 
-**Version:** 2.20
+**Version:** 2.21
 
 Plan and implement features with precision. Granular tasks. Clear dependencies. The right tools. Zero ceremony.
 

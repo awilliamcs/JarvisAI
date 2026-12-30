@@ -6,6 +6,47 @@ Versions of Jarvis IA. The single source of the version is the [`VERSION`](VERSI
 `python setups/bump_version.py <new>` (writes `VERSION`, `.claude-plugin/plugin.json`, the SKILL.md files and the READMEs
 and opens the section here and in [CHANGELOG.pt-BR.md](CHANGELOG.pt-BR.md)) and reinstall with `python setups/setup.py --non-interactive`. `/jarvis version` shows the installed version.
 
+## [2.21] - 2026-12-30
+
+**Measure before choosing a model; learn from the people who review.** The evals now compare models on the same cases,
+`stats.py models` shows where the money goes per role and model, four more agents have cases, and what people write in the
+review of the pull requests the flow opened becomes lessons. Guides: [evals.md › Comparing models](documents/evals.md#comparing-models-on-the-same-cases)
+and [pr-feedback.md](documents/pr-feedback.md).
+
+- **`evals_run.py compare`.** Runs the cases of a role on the model it uses today and on the models given
+  (`--models sonnet,haiku --role <agent> --trials 3 --max-cost-usd <n>`; the ceiling is required) and prints, per
+  model, the pass rate, the planted defects found, the clean cases left clean, the cost and the seconds per trial, with
+  one suggestion per role: `cheaper: <model>` only when it is at least as good on every rate and costs less, else
+  `keep`, `insufficient` (fewer than 2 cases or 3 trials) or `no-cost`. Never applied and never written to the ledger;
+  the report goes to `.stats/evals/compare/`.
+- **`stats.py models --company <id> [--days <n>]`** (alias `modelos`). The spend of the company's features per role and
+  model (`main` = the session that runs the flow), from the new `owner_models` of each session; a session recorded
+  before this version is attributed from its agents and models. On the 91 features measured while writing it, the main
+  session was ~44% of the spend, the batch workers ~18% and the Verifier ~17%; the PR and decisions writers and
+  `jira-history` were under 1% each.
+- **Eight new eval cases, from seeds.** `verifier` (a criterion without its assertion → FAIL; all covered → PASS),
+  `pull-request-writer` and `decisions-writer` (English and Portuguese, the text self-contained, no internal ID) and
+  `jira-history` (a pasted card; a secret in a comment stays out). A **seed** (`evals/seeds/<name>/`) plants the
+  artifacts of a small feature already done on the fixture - spec, clarify, `tasks.md`, validation reports, question
+  log, gate log - with the sandbox's commit hashes filled in; cases gain `seed`, `company` (the sandbox gets its own
+  usage file and artifacts folder) and the `artifact:<glob>` target; the `gate` grader works in agent cases. Python
+  bytecode no longer enters a sandbox's commits. All eight are `capability`: checked with written perfect answers and
+  the real gate scripts, not yet run against a model.
+- **Review feedback (`pr_feedback.py`, `pr-feedback-analyst`).** `collect` reads the pull requests a feature opened
+  (`Plan/<ID_Task>/pull-requests.json`) with the company's own token and keeps only people's comments - no bot, nothing
+  Jarvis published (its comments now carry a hidden marker), no author, secrets masked - plus the commits pushed after
+  the opening. The new agent `pr-feedback-analyst` (haiku) classifies each new comment: a `defect`, a `spec` gap or a
+  `convention` becomes a lesson with the new signal `human_review` and the comment's link as the source, and the eval
+  candidates are captured again; a convention can also become a suggestion for the project memory's `guidelines.md`,
+  applied by `project-memory-keeper` only after a person's yes.
+- **Where it runs.** `/jarvis feedback [<ID_Task>]` on demand; the start of a `jarvis-dev` feature adds a one-line
+  notice when an earlier feature has comments to collect or classify (local files only); the `jarvis-sdlc` intake runs
+  the sweep after the cards, on the cheaper model (`agents.tools.<provider>.models["pr-feedback"]`, else haiku on
+  Claude Code), with `feedback=<n>` on its last line; `sdlc.intake.feedback: false` turns it off and a failure there
+  never stops a card. The dashboard shows, next to each pull request, the people's comments, how many became lessons
+  and the commits after the opening.
+- **Not exercised:** `compare` and the new cases with a real model; the review feedback against a real pull request.
+
 ## [2.20] - 2026-12-30
 
 **Every question before the development; after the OK, the development decides.** The questions a feature needs are

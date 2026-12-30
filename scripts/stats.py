@@ -4024,7 +4024,32 @@ def pull_requests_of(project_dir, task):
     except (OSError, ValueError, AttributeError, TypeError):
         return []
     keep = ("base", "url", "number", "draft", "always_draft", "result")
-    return [{k: r.get(k) for k in keep} for r in rows if isinstance(r, dict) and r.get("url")] if isinstance(rows, list) else []
+    out = [{k: r.get(k) for k in keep} for r in rows if isinstance(r, dict) and r.get("url")] if isinstance(rows, list) else []
+    reviews = pr_reviews_of(project_dir, task)
+    for row in out:
+        if row["url"] in reviews:
+            row["review"] = reviews[row["url"]]
+    return out
+
+
+def pr_reviews_of(project_dir, task):
+    """What people said in the review of each pull request (Plan/<ID_Task>/pr-feedback.json, written by
+    pr_feedback.py): {url: {state, comments, learned, rework_commits}}; {} before the first collection. `learned` = the
+    comments classified as a defect, a spec gap or a convention (they became lessons)."""
+    try:
+        with open(os.path.join(project_dir, "Plan", task, "pr-feedback.json"), encoding="utf-8") as f:
+            rows = json.load(f).get("pull_requests")
+    except (OSError, ValueError, AttributeError, TypeError):
+        return {}
+    out = {}
+    for r in rows if isinstance(rows, list) else []:
+        if not isinstance(r, dict) or not r.get("url"):
+            continue
+        comments = [c for c in r.get("comments") or [] if isinstance(c, dict)]
+        out[r["url"]] = {"state": r.get("state"), "comments": len(comments),
+                         "learned": sum(1 for c in comments if c.get("category") in ("defect", "spec", "convention")),
+                         "rework_commits": r.get("rework_commits") or 0}
+    return out
 
 
 def aggregate_task(store, project, project_dir, task, t_now=None):

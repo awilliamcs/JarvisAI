@@ -944,6 +944,12 @@
 "the merge is always a person's": "o merge é sempre de uma pessoa",
 "always a draft": "sempre rascunho",
 "draft": "rascunho",
+"merged": "mesclado",
+"closed": "fechado",
+"open": "aberto",
+"review comments": "comentários de revisão",
+"became lessons": "viraram lição",
+"commits after opening": "commits depois de aberto",
 "guardrail": "guardrail",
 "Models and gates": "Modelos e gates",
 "Model": "Modelo",
@@ -1571,7 +1577,16 @@ window.JARVIS_MOCK = {"version": 7, "generated": "2026-09-30T23:15:00", "base": 
     const prs = key === (t.profile === "quick" ? "validation" : "resume") ? (t.pull_requests || []) : [];
     if (!prs.length) return "";
     return `<div class="dhead" style="margin-top:14px"><b>${T("Pull requests")}</b><span class="muted">${T("the merge is always a person's")}</span></div>
-      <dl class="dl">${prs.map((p) => `<div><dt>${esc(p.base || "-")}</dt><dd><a href="${esc(p.url)}" target="_blank" rel="noopener">#${esc(String(p.number || "?"))}</a>${p.always_draft ? ` <span class="muted">${T("always a draft")}</span>` : p.draft ? ` <span class="muted">${T("draft")}</span>` : ""}</dd></div>`).join("")}</dl>`;
+      <dl class="dl">${prs.map((p) => `<div><dt>${esc(p.base || "-")}</dt><dd><a href="${esc(p.url)}" target="_blank" rel="noopener">#${esc(String(p.number || "?"))}</a>${p.always_draft ? ` <span class="muted">${T("always a draft")}</span>` : p.draft ? ` <span class="muted">${T("draft")}</span>` : ""}${reviewText(p.review)}</dd></div>`).join("")}</dl>`;
+  }
+  // O que as pessoas disseram na revisão (Plan/<ID_Task>/pr-feedback.json, gravado por pr_feedback.py): comentários de
+  // pessoas, quantos viraram lição e os commits enviados depois de o pull request ser aberto (retrabalho).
+  function reviewText(r) {
+    if (!r) return "";
+    const parts = [r.state === "merged" ? T("merged") : r.state === "closed" ? T("closed") : T("open"),
+      `${r.comments} ${T("review comments")}` + (r.learned ? ` (${r.learned} ${T("became lessons")})` : ""),
+      `${r.rework_commits} ${T("commits after opening")}`];
+    return ` <span class="muted">· ${parts.map(esc).join(" · ")}</span>`;
   }
 
   function customBlock(t, key) {

@@ -20,6 +20,7 @@ repositório e rodam na máquina de quem mantém o Jarvis.
 - [Dois conjuntos, um ledger](#dois-conjuntos-um-ledger)
 - [Quando rodam](#quando-rodam)
 - [Ferramentas de LLM](#ferramentas-de-llm)
+- [Comparando modelos nos mesmos casos](#comparando-modelos-nos-mesmos-casos)
 - [De uma falha real a um caso](#de-uma-falha-real-a-um-caso)
 - [Casos de etapa precisam de um estado congelado](#casos-de-etapa-precisam-de-um-estado-congelado)
 - [O que foi e o que não foi exercitado](#o-que-foi-e-o-que-não-foi-exercitado)
@@ -33,6 +34,12 @@ repositório e rodam na máquina de quem mantém o Jarvis.
 | `evals/agents/` | agent | Roda um agente sobre um repositório de fixture mais um commit com um defeito plantado - ou sem nenhum | O revisor encontra o que existe? Inventa o que não existe? |
 | `evals/stages/` | stage | Roda uma etapa do fluxo sem terminal, a partir de um estado congelado, pelo mesmo caminho de código de um card: mesmo prompt, mesmos scripts de gate, mesmas novas tentativas | A etapa ainda passa no gate na primeira tentativa? Ainda pergunta a uma pessoa o que só uma pessoa decide? |
 | `evals/trigger/` | trigger | Envia um pedido e confere qual skill dispara | Uma feature vai para o `jarvis-dev`, um card para o `jarvis-sdlc`, um sistema para o `jarvis-docs` - e uma pergunta geral para nenhuma? |
+
+Um agente que lê os artefatos de uma feature - o `verifier`, os redatores da Entrega, o `jira-history` - os recebe de
+uma **semente** (`evals/seeds/<nome>/`): spec, clarify, `tasks.md`, os relatórios de validação e o registro de
+perguntas de uma pequena feature já feita na fixture, plantados na pasta de artefatos do sandbox com os hashes dos
+commits do sandbox preenchidos. A semente é escrita à mão e conferida pelos scripts de gate reais; ela substitui um
+`bake` quando se mede um agente, e não uma etapa inteira.
 
 Os verificadores (`feature-code-reviewer`, `business-validator`) vêm primeiro porque são os juízes do fluxo: toda
 feature confia no que eles encontram, e nada os media. Cada caso com defeito plantado tem um par sem o defeito, para
@@ -106,6 +113,35 @@ A suíte de gatilho é a exceção: é escrita no formato do runner da própria 
 `evals_run.py` inicia (sempre com `--no-publish`: o relatório fica na máquina) e lê. Com outra ferramenta, a suíte é
 reportada como não executada.
 
+## Comparando modelos nos mesmos casos
+
+Os mesmos casos respondem a uma segunda pergunta: **um modelo mais barato faz esse papel tão bem quanto?**
+
+```
+python scripts/evals_run.py compare --role feature-code-reviewer --models sonnet,haiku --trials 3 --max-cost-usd 15
+```
+
+roda os casos do papel no modelo que ele usa hoje (o de `agents.tools.<ferramenta>.models`, senão, no Claude Code, o do
+frontmatter do agente) e em cada modelo informado, e imprime uma linha por modelo: casos, tentativas, taxa de
+aprovação, taxa de defeitos plantados encontrados, taxa de casos limpos que continuaram limpos, custo por tentativa e
+segundos por tentativa. Abaixo da tabela, uma sugestão por papel:
+
+| Sugestão | Quando |
+| -------- | ------ |
+| `cheaper: <modelo>` | o modelo passa pelo menos tanto quanto o atual, encontra pelo menos o mesmo, não inventa mais e custa menos |
+| `keep` | nenhum candidato é tão bom e mais barato |
+| `insufficient` | menos de 2 casos ou de 3 tentativas por modelo: sem conclusão |
+| `no-cost` | uma tentativa sem custo informado: o custo não pode ser comparado |
+
+A sugestão nunca é aplicada: quem muda `agents.tools.<ferramenta>.models.<papel>` é a pessoa. O `compare` nunca grava
+no ledger (um modelo que não está configurado não diz nada sobre o gate) e guarda o relatório em
+`.stats/evals/compare/<carimbo>.json`. `--max-cost-usd` é obrigatório: uma comparação roda cada caso uma vez por modelo
+e por tentativa.
+
+Onde está o dinheiro: `python scripts/stats.py models --company <id> [--days <n>]` mostra o gasto por papel e modelo das
+features da empresa (`main` = a sessão que conduz o fluxo). Compare primeiro os papéis do topo dessa tabela; um papel
+abaixo de 1% do gasto economiza pouco mesmo num modelo dez vezes mais barato.
+
 ## De uma falha real a um caso
 
 Os melhores casos vêm do que deu errado de verdade. O fluxo já registra isso, então a captura não custa nada:
@@ -115,7 +151,9 @@ Os melhores casos vêm do que deu errado de verdade. O fluxo já registra isso, 
    `<artefatos>/<Projeto>/evals/candidates.jsonl`: as lições destiladas do Verifier e da Validation (um critério de
    aceite sem evidência, um mutante sobrevivente, um achado do revisor, uma lacuna de negócio), uma etapa que falhou,
    uma etapa que precisou de mais de uma tentativa para passar no gate, uma revisão do pull request que ainda encontrou
-   um problema bloqueante. Cada candidato nomeia os prompts que um caso exercitaria. Nenhum modelo é chamado e nada é
+   um problema bloqueante, um comentário de uma pessoa na revisão do pull request aberto pelo fluxo que a Validation
+   deixou passar (`human_review`, registrado pelo [`pr_feedback.py`](pr-feedback.md)). Cada candidato nomeia os
+   prompts que um caso exercitaria. Nenhum modelo é chamado e nada é
    lido do código.
 2. **Os candidatos ficam com a empresa.** São gravados no diretório de artefatos, fora deste repositório, e nunca saem
    dele sozinhos.
@@ -148,5 +186,10 @@ essas etapas custam, e uma etapa que precisa de uma pessoa interrompe o processo
 - **Escrito e não executado:** os cinco casos de gatilho. Seguem o formato documentado do `claude plugin eval`, mas o
   comando respondeu "currently in early access" na instalação em que foram escritos (Claude Code 2.1.232), então nenhum
   caso da suíte rodou; o `evals_run.py` os reporta como não executados, o que não é uma reprovação.
-- **Não exercitado:** um `bake` real. Ainda não há caso de etapa nem fixture congelada, e nenhum caso do Verifier (ele
-  precisa dos artefatos de uma feature executada, isto é, de um `execute` congelado).
+- **Escrito, conferido com respostas perfeitas e não executado contra um modelo:** os oito casos do `verifier`, do
+  `pull-request-writer`, do `decisions-writer` e do `jira-history` (`evals/agents/verifier-*`, `pr-writer-*`,
+  `decisions-writer-*`, `jira-history-*`). As sementes passam nos scripts de gate reais, e uma resposta perfeita escrita
+  à mão passa em todos os avaliadores enquanto uma errada reprova; nenhum modelo produziu resposta para eles ainda. São
+  `capability`.
+- **Exercitado só com ferramenta falsa:** o `compare`.
+- **Não exercitado:** um `bake` real. Ainda não há caso de etapa nem fixture congelada.
