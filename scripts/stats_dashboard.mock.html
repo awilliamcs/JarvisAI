@@ -1904,7 +1904,7 @@ window.JARVIS_MOCK = {"version": 7, "generated": "2026-09-30T23:15:00", "base": 
     const recent = (state.tasks || []).filter((x) => x.jarvis_version).sort((a, b) => (b.generated_ts || 0) - (a.generated_ts || 0))[0];
     const jv = (r && r.jarvis_version) || (recent && recent.jarvis_version) || "";
     const vb = $("ver");
-    if (vb) { vb.hidden = !jv; vb.textContent = jv ? `Jarvis IA ${jv}` : ""; vb.title = T("Current Jarvis IA version"); }
+    if (vb) { vb.hidden = !jv; vb.textContent = jv ? `v${jv}` : ""; vb.title = T("Current Jarvis IA version"); }
     $("flow").innerHTML = r ? T("LLM / JEV Router - last {days} days - Updated {time}", { days: r.days, time: hhmm(r.generated) }) : T("LLM / JEV Router");
     $("live").innerHTML = `<span class="dot ${paused ? "paused" : "done"}"></span><span>${paused ? T("updates paused") + " · " : ""}${T("router")}</span>`;
     if (!r) {
@@ -2672,7 +2672,7 @@ window.JARVIS_MOCK = {"version": 7, "generated": "2026-09-30T23:15:00", "base": 
       : [t.project, t.task ? `${t.task} · ${exTxt(t)}` : T("session {sid} (no ID_Task)", { sid: sid8(t) })].filter(Boolean).join(" - ");
     $("flow").textContent = `${who} - ${T("Updated")} ${hhmm(t.generated)}`;
     const vb = $("ver");
-    if (vb) { vb.hidden = !t.jarvis_version; vb.textContent = t.jarvis_version ? `Jarvis IA ${t.jarvis_version}` : ""; vb.title = T("Jarvis IA version that ran this run"); }
+    if (vb) { vb.hidden = !t.jarvis_version; vb.textContent = t.jarvis_version ? `v${t.jarvis_version}` : ""; vb.title = T("Jarvis IA version that ran this run"); }
     if (stageTask !== t.key) { stageTask = t.key; selectedStage = null; }
 
     const d = drift(t), ls = t.live.state;
