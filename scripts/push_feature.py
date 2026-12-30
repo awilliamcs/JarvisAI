@@ -17,6 +17,10 @@ What it does, in this order:
   3. No remote configured: warns, `result=NO_REMOTE`, exits with 0 (nothing to publish).
   3b. The remote's owner is not one of the company's (`pr.owners`, pr_settings.py): does NOT publish,
      `result=WRONG_ACCOUNT`, exits with 6 - a remote of another organization is a wrong remote or a wrong company.
+     Then git must sign in with the company's account (GitHub): on an https remote with the company's token, the token
+     is checked (its login is `pr.account`, or it can push without one) and the push signs in with it, never with git's
+     stored credentials; on an ssh remote with `pr.account`, the key must be greeted as that login (`ssh -T`). With
+     `pr.account` set and no way to prove it (no company token, a login that cannot be read): WRONG_ACCOUNT, exit 6.
   4. main or master: NEVER publishes, `result=FORBIDDEN`, exits with 3 - not even with --allow-protected (a rule of
      Jarvis above any company agent or answer: git_guard.py). Another protected branch (develop, development,
      release/*, hotfix/* or the remote's default branch): does NOT publish, `result=PROTECTED`, exits with 3 - the
@@ -52,7 +56,7 @@ Usage:
 The last line is always `result=<PUSHED|UP_TO_DATE|NO_REMOTE|DRY_RUN|WRONG_ACCOUNT|FORBIDDEN|PROTECTED|REJECTED|REMOTE_MOVED|CONFLICT|BLOCKED> ...`.
 Exit codes: 0 published / nothing to publish, 1 precondition not met, 2 usage error,
 3 main/master (FORBIDDEN) or protected branch, 4 push failed or the remote branch is not at the validated commit, 5 conflict with the base,
-6 the remote's owner is not the company's (WRONG_ACCOUNT).
+6 the remote's owner, or the account git signs in with, is not the company's (WRONG_ACCOUNT).
 """
 
 import argparse
@@ -60,6 +64,7 @@ import datetime
 import fnmatch
 import json
 import os
+import re
 import subprocess
 import sys
 
@@ -75,9 +80,10 @@ PROTECTED = ("main", "master", "develop", "development", "release/*", "hotfix/*"
 DEFAULT_TIMEOUT = 180
 
 
-def git(root, *argv, timeout=30):
-    """(exit code, stdout, stderr) of a git command in the repository; never asks for credentials on the terminal."""
-    env = dict(os.environ, GIT_TERMINAL_PROMPT="0")
+def git(root, *argv, timeout=30, env_extra=None):
+    """(exit code, stdout, stderr) of a git command in the repository; never asks for credentials on the terminal.
+    env_extra: more environment for this command (the company's token of the push - _push_account)."""
+    env = dict(os.environ, GIT_TERMINAL_PROMPT="0", **(env_extra or {}))
     try:
         out = subprocess.run(["git", "-C", root] + list(argv), capture_output=True, text=True,
                              encoding="utf-8", errors="replace", timeout=timeout, env=env)
@@ -224,6 +230,105 @@ def _wrong_owner(args, root, remote):
     return None
 
 
+SSH_LOGIN_RE = re.compile(r"\bHi ([A-Za-z0-9][A-Za-z0-9-]*)!")
+
+
+def _ssh_target(url):
+    """`user@host` of an SSH remote (`git@github.com:o/r.git` or `ssh://git@github.com/o/r.git`); None otherwise."""
+    m = re.match(r"^ssh://([^/]+?)(?::\d+)?/", url) or re.match(r"^([^/@:\s]+@[^/:\s]+):", url)
+    return m.group(1) if m else None
+
+
+def _ssh_login(target, run=subprocess.run):
+    """The login GitHub greets the SSH key of `target` with (`ssh -T`: "Hi <login>!"); None when it cannot be read."""
+    try:
+        out = run(["ssh", "-T", "-o", "BatchMode=yes", "-o", "ConnectTimeout=10", target], capture_output=True,
+                  text=True, encoding="utf-8", errors="replace", timeout=30)
+    except (OSError, subprocess.TimeoutExpired):
+        return None
+    m = SSH_LOGIN_RE.search((out.stderr or "") + "\n" + (out.stdout or ""))
+    return m.group(1) if m else None
+
+
+def _token_env(host, token, env=None):
+    """Environment that makes `git push` sign in with the company's token and nothing else: the token as the
+    Authorization header of the host - after an empty value, which drops a header already configured (a checkout's) -,
+    git's credential helpers off (a refused token never falls back to another account). Through GIT_CONFIG_* - never on
+    the command line, where other processes could read it."""
+    import base64
+    env = os.environ if env is None else env
+    try:
+        count = int(env.get("GIT_CONFIG_COUNT") or 0)
+    except ValueError:
+        count = 0
+    basic = base64.b64encode(f"x-access-token:{token}".encode("utf-8")).decode("ascii")
+    entries = [(f"http.https://{host}/.extraheader", ""), (f"http.https://{host}/.extraheader", f"AUTHORIZATION: basic {basic}"),
+               ("credential.helper", "")]
+    out = {"GIT_CONFIG_COUNT": str(count + len(entries))}
+    for i, (key, value) in enumerate(entries, start=count):
+        out[f"GIT_CONFIG_KEY_{i}"] = key
+        out[f"GIT_CONFIG_VALUE_{i}"] = value
+    return out
+
+
+def _push_account(args, root, remote, env=None, opener=None, run=subprocess.run):
+    """Account rule of the push: git signs in with the company's account, or the push does not happen. GitHub only.
+    Returns (git_env, error, note):
+      - https remote with the company's token (pr_settings.py): the token is of the company's account
+        (open_pr.verify_account - `pr.account`, or push permission without one), and the push signs in with it
+        (git_env), never with git's stored credentials;
+      - ssh remote with `pr.account`: the key must be greeted as that login (`ssh -T`);
+      - `pr.account` set and no way to prove it (no token on https, a login that cannot be read on ssh) = error;
+      - nothing to compare with (no account and no token) = a note: the push goes on, as before 2.19.1;
+      - the runner's token on a CI runner: the checkout already signs in as the repository being built."""
+    if not getattr(args, "company", None):
+        return None, None, None
+    sdlc, _ = _company_blocks(args)
+    pr = sdlc.get("pr") if isinstance(sdlc.get("pr"), dict) else {}
+    import github_api
+    import open_pr
+    url = git(root, "remote", "get-url", remote)[1]
+    parsed = github_api.parse_remote(url)
+    if not parsed or "github" not in parsed[0]:
+        return None, None, None
+    host, owner, repo = parsed
+    account = str(pr.get("account") or "").strip()
+    target = _ssh_target(url)
+    if target:
+        if not account:
+            return None, None, "the account of the SSH key is not checked: set the company's pr.account"
+        login = _ssh_login(target, run)
+        if not login:
+            return None, (f"could not tell which account the SSH key of {target} signs in as (ssh -T): the push does not "
+                          f"run with an account it cannot identify - pr.account is '{account}'"), None
+        if login.lower() != account.lower():
+            return None, (f"the SSH key signs in as '{login}', not as the company's account '{account}' (pr.account): "
+                          "use the company's key for this host"), None
+        return None, None, None
+    try:
+        company_id = _company_id(args)
+    except Exception:  # noqa: BLE001
+        company_id = args.company
+    token, source = open_pr.token_source(sdlc, company_id, env)
+    if not token:
+        if account:
+            return None, (f"pr.account is '{account}' but the company has no GitHub token (pr.token, github.token or "
+                          f"JARVIS_GITHUB_TOKEN_<ID>): the account git signs in with cannot be proven"), None
+        return None, None, "the account git signs in with is not checked: set the company's pr.account and GitHub token"
+    if source == "runner":
+        return None, None, None
+    try:
+        open_pr.verify_account(host, owner, repo, token, source, sdlc, opener)
+    except open_pr.PrError as e:
+        return None, str(e), None
+    return _token_env(host, token, env), None, None
+
+
+def _company_id(args):
+    import jarvis_company
+    return jarvis_company.resolve(args.company, getattr(args, "config", None))["id"]
+
+
 def _bases(args, sdlc):
     """Target branches of the pull requests (None = the remote's default branch): --base-branch, else one per target of the
     company's pull request agent or configuration (pr_settings.py), without repeats."""
@@ -367,6 +472,12 @@ def main(argv=None):
     if wrong:
         print(f"  ERROR {wrong}")
         return finish(6, "WRONG_ACCOUNT", branch=branch, remote=remote, head=head)
+    push_env, wrong, note = _push_account(args, root, remote)
+    if wrong:
+        print(f"  ERROR {wrong}")
+        return finish(6, "WRONG_ACCOUNT", branch=branch, remote=remote, head=head)
+    if note:
+        print(f"  WARN  {note}")
     if git_guard.is_forbidden(branch):
         print(f"  ERROR {git_guard.forbidden_message(branch)} - --allow-protected does not apply")
         return finish(3, "FORBIDDEN", branch=branch, remote=remote, head=head)
@@ -396,7 +507,7 @@ def main(argv=None):
         print(f"  dry-run: git {' '.join(cmd)} ({label})")
         return finish(0, "DRY_RUN", branch=branch, remote=remote, head=head, commits=ahead)
 
-    rc, out, err = git(root, *cmd, timeout=args.timeout)
+    rc, out, err = git(root, *cmd, timeout=args.timeout, env_extra=push_env)
     if rc != 0:
         tail = "\n".join((err or out).splitlines()[-6:])
         print(f"  ERROR git {' '.join(cmd)} failed (exit {rc}):\n{tail}")
