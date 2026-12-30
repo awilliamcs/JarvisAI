@@ -618,6 +618,8 @@ SERVER_RE = re.compile(r"\b(?:npm|pnpm|yarn|bun)\s+(?:run\s+)?(?:dev|start|serve
 # Verdict printed by run_gate.py on the last line. It holds even with piped output (`| tail -4`): there the shell
 # exit code is the one of the last command of the pipe, not the gate's.
 GATE_RESULT_RE = re.compile(r"^run_gate: level=\S+ exit=\S+ .*?\bresult=(PASS|FAIL)\b", re.M)
+COMMIT_LINE_RE = re.compile(r"^\[[^\]\n]*?\b([0-9a-f]{7,40})\]", re.M)  # `[branch abc1234] subject` printed by git commit
+TASK_HASH_RE = re.compile(r"^\*{0,2}Hash\*{0,2}\s*:\s*`?([0-9a-fA-F]{7,40})`?\s*$", re.M | re.I)  # `**Hash**: abc1234` of a task
 # Verifier checklist read by the main thread = inline Verifier (degraded mode, without a subagent).
 VERIFIER_DOC_RE = re.compile(r"jarvis-dev[\\/]+references[\\/]+validate(?:-template)?\.md$", re.I)
 # Events only the hooks write (the manual ones are prompt_summary, scope, mark, jev, bind, session): if none
@@ -2040,6 +2042,9 @@ def parse_tasks(project_dir, task, profile=None):
         tasks.append({"id": t["id"], "title": t["title"], "phase": phase_of.get(t["id"]),
                       "spec": body[:TASK_BODY_MAX] + ("\n…" if len(body) > TASK_BODY_MAX else ""),
                       "checked": sum(1 for b in boxes if b.lower() == "x"), "boxes": len(boxes)})
+        written = TASK_HASH_RE.search(body)
+        if written:  # the commit of the task, as the orchestrator wrote it in tasks.md
+            tasks[-1]["hash"] = written.group(1).lower()
     return tasks
 
 
@@ -2075,7 +2080,7 @@ def doc_task_list(project_dir, task):
     return tasks
 
 
-def task_list(project_dir, task, gate_tasks, committed, execute_status, profile=None):
+def task_list(project_dir, task, gate_tasks, committed, execute_status, profile=None, parallel=None):
     """Tasks with status: finished (all the Done when boxes checked, or a successful commit after the check_commit
     approved with --task T[N] - see committed_tasks), running
     (the one of the last gate/check_commit not finished yet; without a gate, the first pending one while the Execute runs) or queued.
@@ -2097,10 +2102,236 @@ def task_list(project_dir, task, gate_tasks, committed, execute_status, profile=
         running = pending[0]
     if running is not None:
         running["status"] = "running"
+    # Tasks developed in parallel: each owner (the main thread, each worker) has its own current task - the one of its
+    # last gate. `gate_tasks` alone tells only the most recent of all of them.
+    for tid in parallel or ():
+        cand = next((t for t in tasks if t["id"] == tid and t["status"] == "pending"), None)
+        if cand:
+            cand["status"] = "running"
     labels = {"done": "Completed", "running": "Running", "pending": "Queued"}
     for t in tasks:
         t["status_label"] = labels[t["status"]]
     return tasks
+
+
+TASK_STEPS = ("red", "gate", "check", "commit")  # the cycle of a task: tests seen failing, gate, commit check, commit
+EVENTS_MAX = 40   # events of the flow kept in statistics.json (`events`, most recent first)
+
+
+def _task_of(e):
+    m = re.match(r"^(T\d+)$", str(e.get("task") or ""), re.IGNORECASE)
+    return m.group(1).upper() if m else None
+
+
+def task_steps(signals, usage=(), starts=None, t_now=None):
+    """The cycle of each task as the gates told it: {T[N]: {"owner", "attempts": [{step: {"status", "note"}, ...}]}}.
+
+    Steps (TASK_STEPS): `red` (run_gate --level red), `gate` (run_gate at any other level; the note is the level),
+    `check` (check_commit) and `commit` (the successful git commit after the approved check_commit of the same owner).
+    A gate or a commit check that fails closes the attempt; what comes after it opens the next one, which carries the
+    steps already done before the failure. Each attempt has `ts` (when it ended, None while open), `failed` (it ended on
+    a failure) and, with `usage`, `tokens`: what its owner (the main thread or the subagent that ran it) spent between
+    the end of its previous attempt or task and the end of this one - `starts` gives where each owner begins counting.
+    """
+    tasks, pending_commit, order = {}, {}, {}
+
+    def attempt(tid, owner, ts):
+        t = tasks.setdefault(tid, {"owner": owner, "attempts": []})
+        t["owner"] = owner
+        if not t["attempts"] or t["attempts"][-1].get("ts") is not None:
+            prev = t["attempts"][-1] if t["attempts"] else None
+            new = {"ts": None, "owner": owner}
+            if prev:  # the steps done before the failure stay done in the new attempt
+                for k in TASK_STEPS:
+                    if (prev.get(k) or {}).get("status") != "done":
+                        break
+                    new[k] = dict(prev[k])
+            t["attempts"].append(new)
+            order.setdefault(owner, []).append(new)
+        return t["attempts"][-1]
+
+    for e in signals:
+        if e.get("pending"):
+            continue
+        owner, ts, ok = e.get("owner") or "main", e.get("ts") or 0, e.get("ok", True)
+        if e.get("t") == "gate" and e.get("script") in ("run_gate", "check_commit"):
+            tid = _task_of(e)
+            if e["script"] == "check_commit":
+                pending_commit[owner] = tid if ok else None
+            if not tid or (e["script"] == "run_gate" and not e.get("level")):
+                continue
+            a = attempt(tid, owner, ts)
+            if e["script"] == "run_gate" and e.get("level") == "red":
+                a["red"] = {"status": "done" if ok else "failed", "note": None}
+                continue  # a red that did not see the tests fail is told by the gate itself; it does not close the attempt
+            step = "check" if e["script"] == "check_commit" else "gate"
+            a[step] = {"status": "done" if ok else "failed", "note": e.get("level") if step == "gate" else None}
+            if not ok:
+                a["ts"], a["failed"] = ts, True
+        elif e.get("t") == "commit" and pending_commit.get(owner):
+            tid = pending_commit[owner]
+            a = attempt(tid, owner, ts)
+            a["commit"] = {"status": "done" if ok else "failed", "note": (e.get("hash") or None) if ok else None}
+            if ok:
+                a["ts"] = ts
+                pending_commit[owner] = None
+    if usage:
+        by_owner = {}
+        for u in usage:
+            by_owner.setdefault(u[7], []).append(u)
+        for owner, atts in order.items():
+            rows = sorted(by_owner.get(owner) or [], key=lambda u: u[0] or 0)
+            since = (starts or {}).get(owner) or 0
+            for a in atts:
+                until = a["ts"] if a["ts"] is not None else (t_now or float("inf"))
+                acc = zero_tokens()
+                for u in rows:
+                    if since < (u[0] or 0) <= until:
+                        add_tokens(acc, u)
+                a["tokens"] = acc["total"]
+                since = until
+    return tasks
+
+
+def apply_task_steps(exec_tasks, steps, with_tokens):
+    """Writes `attempts` in each task of execute.tasks[] (only the tasks a gate told about) and returns the tokens spent
+    in attempts that ended on a failure (None without tokens). The step in progress of a running task is marked: the
+    first one after the last step told; a failed attempt with nothing after it means the work is back at the implementation."""
+    rework = 0
+    for x in exec_tasks:
+        info = steps.get(x["id"])
+        if not info:
+            continue
+        atts = []
+        for a in info["attempts"]:
+            row = {k: dict(a[k]) for k in TASK_STEPS if a.get(k)}
+            if a.get("failed"):
+                row["failed"] = True
+            if with_tokens and "tokens" in a:
+                row["tokens"] = a["tokens"]
+                if a.get("failed"):
+                    rework += a["tokens"]
+            atts.append(row)
+        if x["status"] == "running" and atts:
+            last = atts[-1]
+            if last.get("failed"):  # nothing after the failure yet: the next attempt is being implemented
+                nxt = {}
+                for k in TASK_STEPS:
+                    if (last.get(k) or {}).get("status") != "done":
+                        nxt[k] = {"status": "running", "note": None}
+                        break
+                    nxt[k] = dict(last[k])
+                atts.append(nxt)
+            else:
+                told = [i for i, k in enumerate(TASK_STEPS) if k in last]
+                nxt = (max(told) + 1) if told else 0
+                if nxt < len(TASK_STEPS):
+                    last[TASK_STEPS[nxt]] = {"status": "running", "note": None}
+        if x["status"] == "done" and atts and "commit" not in atts[-1] and not atts[-1].get("failed"):
+            atts[-1]["commit"] = {"status": "done", "note": None}  # finished by the boxes of tasks.md: the commit was not seen
+        seen = next((a["commit"]["note"] for a in reversed(atts) if (a.get("commit") or {}).get("note")), None)
+        if seen and not x.get("hash"):  # tasks.md has no Hash yet: the one git printed
+            x["hash"] = seen
+        x["attempts"] = atts
+    return rework if with_tokens else None
+
+
+def flow_activity(signals, segs, agents, profile, live, limit=EVENTS_MAX):
+    """What happened in the flow, most recent first (`events` of statistics.json; the dashboard list "Events"): stages
+    that started and ended, gates with their result, commits, subagents, questions and permission requests. Only names,
+    levels and results - never the content of a command, of a question or of a file."""
+    names = dict(STAGE_NAMES, **PROFILE_STAGE_NAMES.get(profile, {}))
+    out, pending_commit = [], {}
+    for sg in segs:
+        if not sg.get("prov"):
+            out.append({"ts": sg["start"], "kind": "stage_start", "name": names.get(sg["stage"], sg["stage"])})
+        if sg.get("end") and sg["end"] > sg["start"]:
+            out.append({"ts": sg["end"], "kind": "stage_end", "name": names.get(sg["stage"], sg["stage"])})
+    for e in signals:
+        t, ts, ok = e.get("t"), e.get("ts") or 0, e.get("ok", True)
+        owner = e.get("owner") or "main"
+        if e.get("pending"):
+            continue
+        if t == "gate":
+            tid = _task_of(e)
+            if e.get("script") == "check_commit":
+                pending_commit[owner] = tid if ok else None
+            if e.get("script") == "run_gate" and not e.get("level"):
+                continue
+            row = {"ts": ts, "ok": bool(ok)}
+            if e.get("script") == "run_gate":
+                row.update(kind="red" if e.get("level") == "red" else "gate", level=e.get("level"))
+            elif e.get("script") == "check_commit":
+                row.update(kind="check")
+            else:
+                row.update(kind="validator", script=e.get("script"), checkpoint=bool(e.get("cp")))
+            if tid:
+                row["task"] = tid
+            out.append(row)
+        elif t == "commit":
+            row = {"ts": ts, "kind": "commit", "ok": bool(ok)}
+            if ok and e.get("hash"):
+                row["hash"] = e["hash"]
+            if pending_commit.get(owner):
+                row["task"] = pending_commit[owner]
+                if ok:
+                    pending_commit[owner] = None
+            out.append(row)
+        elif t == "ask":
+            out.append({"ts": ts, "kind": "ask", "headers": list(e.get("headers") or [])})
+        elif t == "permission":
+            out.append({"ts": ts, "kind": "permission", "tool": e.get("name")})
+    for a in agents.values():
+        name = (f"{a.get('custom')}" if a.get("custom_stage") else _agent_short(a.get("type"))) or "subagent"
+        if a.get("start"):
+            out.append({"ts": a["start"], "kind": "sub_start", "name": name})
+        if a.get("ended") and a.get("last"):
+            out.append({"ts": a["last"], "kind": "sub_stop", "name": name})
+    out.sort(key=lambda r: r["ts"], reverse=True)
+    out = out[:limit]
+    waiting = live.get("waiting_on") if live.get("state") in ("waiting", "between", "paused") else None
+    for r in out:
+        if r.get("ok") is False:
+            r["status"] = "failed"
+        r["at"] = iso(r["ts"])
+    if waiting in ("ask", "permission"):  # the question (or the permission) the flow is stopped on
+        pend = next((r for r in out if r["kind"] == waiting), None)
+        if pend:
+            pend["status"] = "waiting"
+    return out
+
+
+# An artifact that only exists after a stage was approved, and the gate that approves that stage.
+AHEAD_RULES = (
+    ("constitution", "spec.md", "validate_constitution.py"),
+    ("specify", "tasks.md", "validate_spec.py --checkpoint"),
+    ("tasks", "validation.md", "validate_tasks.py --checkpoint"),
+)
+
+
+def stage_warnings(project_dir, task, timeline, profile, tasks_started=False, since=None):
+    """Artifacts that are ahead of the gates: the file of a later stage exists (or a task of the Execute already has a
+    gate) while an earlier stage was never approved by its gate - the model skipped the gate or its --checkpoint, and the
+    dashboard would stay one stage behind without saying why. [{"stage", "artifact", "gate"}]; only for jarvis-dev.
+    Only a file written since this run started (`since`) counts: the documents of a previous run of the feature are not
+    ahead of anything."""
+    if not task or profile == "docs":
+        return []
+    plan_dir = os.path.join(project_dir, jarvis_paths.PLAN, jarvis_paths._sanitize(task))
+    out = []
+    for stage, artifact, gate in AHEAD_RULES:
+        if stage in timeline.na or stage in timeline.done:
+            continue
+        try:
+            ahead = jarvis_paths.has_doc(plan_dir, artifact) and (
+                since is None or os.path.getmtime(jarvis_paths.latest(plan_dir, artifact)) >= since - 1)
+        except OSError:
+            ahead = False
+        if stage == "tasks" and tasks_started:
+            ahead, artifact = True, "tasks.md"  # a task already has its gate: the Execute started without the Tasks checkpoint
+        if ahead:
+            out.append({"stage": stage, "artifact": artifact, "gate": gate})
+    return out
 
 
 GATE_STAGE_LABEL = {"execute": "Execute", "verifier": "Verifier", "validation": "Validation", None: "no stage"}
@@ -3279,8 +3510,17 @@ def consolidate(target, t_now=None, aggregate=True):
 
     gate_tasks = [e["task"] for e in signals if e.get("t") == "gate" and e.get("task")]
     exec_status = tl.status("execute") if tl.status("verifier") != "running" else "running"
-    exec_tasks = (task_list(target.project_dir, target.task, gate_tasks, committed_tasks(signals), exec_status, profile)
+    # The cycle of each task (red, gate, commit check, commit; one line per attempt) and who is running what: every owner
+    # still working (the main thread, each worker that has not ended) has its own current task.
+    exec_start = min((s["start"] for s in ordered if s["stage"] == "execute"), default=None)
+    steps = task_steps(signals, usage if tokens_available else (),
+                       dict({a["id"]: a.get("start") for a in agents.values()}, main=exec_start), t_now)
+    busy_owners = {"main"} | {a["id"] for a in agents.values() if not a.get("ended")}
+    parallel = [tid for tid, info in steps.items() if info["owner"] in busy_owners and info["attempts"]
+                and "commit" not in info["attempts"][-1]] if exec_status == "running" else []
+    exec_tasks = (task_list(target.project_dir, target.task, gate_tasks, committed_tasks(signals), exec_status, profile, parallel)
                   if target.task else [])
+    rework_tokens = apply_task_steps(exec_tasks, steps, tokens_available) if profile != "docs" else None
     if exec_tasks and profile != "docs":  # test first: the red -> green of each task, read from the gate-log
         tdd = task_tdd(target.project_dir, target.task)
         for x in exec_tasks:
@@ -3296,6 +3536,10 @@ def consolidate(target, t_now=None, aggregate=True):
         "rework_commits": rework_commits,
         "gate_log": gate_log_summary(target.project_dir, target.task),
     }
+    if rework_tokens is not None and steps:  # tokens spent in attempts of a task that ended on a failed gate or commit check
+        execute["rework_tokens"] = rework_tokens
+    warnings = stage_warnings(target.project_dir, target.task, tl, profile, tasks_started=bool(steps),
+                              since=min((e.get("ts") or t_now) for e in events) if events else None)
 
     rtk_summary = summarize_rtk(store, events, open_flow=not finished and not next_tk, model=primary_model)
     jv = (exec_ev or {}).get("jv") or None
@@ -3319,6 +3563,10 @@ def consolidate(target, t_now=None, aggregate=True):
         "generated_ts": t_now,
         "status": DONE if finished else IN_PROGRESS,
         "live": live,
+        # what happened, most recent first (dashboard list "Events"): stages, gates, commits, subagents, questions
+        "events": flow_activity(signals, ordered, agents, profile, live),
+        # an artifact of a later stage exists while an earlier stage was never approved by its gate - only when there is one
+        **({"warnings": warnings} if warnings else {}),
         "current_stage": tl.current(),
         "scope": scope,
         "scope_source": scope_src,
@@ -5610,6 +5858,9 @@ def handle_hook(payload, store, tool=None):
                 records.append(g)
             if not bg:
                 apply_gate_verdicts(found, gate_verdicts(output))
+                printed = COMMIT_LINE_RE.findall(output or "")
+                for g, h in zip([g for g in found if g["t"] == "commit"], printed):
+                    g["hash"] = h[:12]  # the short hash git printed: only the hash, never the subject
             if st.get("ex") and any(g.get("script") == "validate_resume" and g.get("ok") for g in found):
                 if not lanes:
                     records.append(rtk_record(st, ts, "fim"))  # feature delivered: final RTK reading of this execution
