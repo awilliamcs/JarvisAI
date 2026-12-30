@@ -49,13 +49,14 @@ In the container every visitor arrives from the address of Docker's network, so 
   the port and sets `X-Forwarded-Proto: https` (the session cookie is then marked `Secure`). `/events` is a
   server-sent events stream: disable response buffering for it.
 - A wrong token costs time, and an address that presents 10 wrong tokens within 15 minutes is refused (`429`) for
-  15 minutes, whatever it presents. Calls from the machine itself are never locked. Behind a reverse proxy or a tunnel
-  every visitor arrives from the proxy's address: start the server with `--trust-proxy` (or
-  `JARVIS_DASHBOARD_TRUST_PROXY=1`), and the address counted is the last one of `X-Forwarded-For`, the one the proxy
-  wrote. Use it only behind a proxy - a client that reaches the port directly could write that header itself. People
-  who share one address (an office behind one exit) are locked together.
+  15 minutes, whatever it presents. The lock counts only an address known to be one visitor. Calls from the machine
+  itself and from a private network (10.x, 172.16-31.x, 192.168.x) are never locked on their own: behind a reverse
+  proxy, a tunnel or the network of a container every visitor arrives from one of them, so there the lock is off until
+  the server is started with `--trust-proxy` (or `JARVIS_DASHBOARD_TRUST_PROXY=1`), which counts the last address of
+  `X-Forwarded-For`, the one the proxy wrote. Use it only behind a proxy - a client that reaches the port directly
+  could write that header itself. People who share one public address (an office behind one exit) are locked together.
 - When it can be reached from outside the machine and there is no read token, or it listens outside the machine
-  without `--trust-proxy`, the server says so when it starts.
+  without `--trust-proxy` (the lock is then off for whoever arrives through a proxy), the server says so when it starts.
 - Flows not updated for `--keep-days` (default 30) are removed; cards are kept. Back up the data directory if the
   history matters.
 

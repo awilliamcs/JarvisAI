@@ -50,13 +50,15 @@ No contêiner todo visitante chega com o endereço da rede do Docker; atrás do 
   a porta e defina `X-Forwarded-Proto: https` (o cookie de sessão passa a ser marcado como `Secure`). O `/events` é um
   stream de server-sent events: desabilite o buffer de resposta para ele.
 - Um token errado custa tempo, e um endereço que apresenta 10 tokens errados em 15 minutos é recusado (`429`) por 15
-  minutos, seja o que for que apresente. Chamadas da própria máquina nunca são bloqueadas. Atrás de um proxy reverso
-  ou de um túnel todo visitante chega com o endereço do proxy: suba o servidor com `--trust-proxy` (ou
-  `JARVIS_DASHBOARD_TRUST_PROXY=1`), e o endereço contado passa a ser o último do `X-Forwarded-For`, o que o proxy
-  escreveu. Use só atrás de um proxy - um cliente que alcança a porta direto poderia escrever esse cabeçalho. Pessoas
-  que dividem um endereço (um escritório com uma única saída) são bloqueadas juntas.
+  minutos, seja o que for que apresente. O bloqueio só conta um endereço que seja de um único visitante. Chamadas da
+  própria máquina e de uma rede privada (10.x, 172.16-31.x, 192.168.x) nunca são bloqueadas por si: atrás de um proxy
+  reverso, de um túnel ou da rede de um contêiner todo visitante chega com um desses, então ali o bloqueio fica
+  desligado até o servidor subir com `--trust-proxy` (ou `JARVIS_DASHBOARD_TRUST_PROXY=1`), que conta o último endereço
+  do `X-Forwarded-For`, o que o proxy escreveu. Use só atrás de um proxy - um cliente que alcança a porta direto poderia
+  escrever esse cabeçalho. Pessoas que dividem um endereço público (um escritório com uma única saída) são bloqueadas
+  juntas.
 - Quando ele pode ser alcançado de fora da máquina e não há token de leitura, ou escuta fora da máquina sem
-  `--trust-proxy`, o servidor avisa ao subir.
+  `--trust-proxy` (o bloqueio fica então desligado para quem chega por um proxy), o servidor avisa ao subir.
 - Fluxos sem atualização há `--keep-days` (padrão 30) são removidos; os cards são mantidos. Faça backup do diretório
   de dados se o histórico importa.
 

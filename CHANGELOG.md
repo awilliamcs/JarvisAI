@@ -27,9 +27,11 @@ and opens the section here and in [CHANGELOG.pt-BR.md](CHANGELOG.pt-BR.md)) and 
 - **Answers are kept without secrets and with a limit.** An answer reaches the prompt of every stage that follows.
   It is now stored with tokens, keys and passwords masked and cut at 4,000 characters.
 - **Central dashboard: an address that guesses is locked.** 10 wrong tokens from one address within 15 minutes refuse
-  that address (`429`) for 15 minutes. Calls from the machine itself are never locked; behind a reverse proxy or a
-  tunnel, `--trust-proxy` (or `JARVIS_DASHBOARD_TRUST_PROXY=1`) counts the last address of `X-Forwarded-For`. The server
-  warns at the start when it can be reached from outside the machine without a read token. A dashboard used only on
+  that address (`429`) for 15 minutes. Calls from the machine itself or from a private network are never locked on
+  their own, so a dashboard behind a proxy, a tunnel or in a container is never locked as a whole: there the lock
+  works with `--trust-proxy` (or `JARVIS_DASHBOARD_TRUST_PROXY=1`), which counts the last address of
+  `X-Forwarded-For`. The server warns at the start when it can be reached from outside the machine without a read
+  token, or when the lock is off for lack of `--trust-proxy`. A dashboard used only on
   the machine behaves as before.
 - **Documentation.** Who chooses the shell commands of the tests file (`up`, `seed`, `down`) and of `worktree.setup`,
   and what that means on a runner, in [setup.md](documents/setup.md) and in the security checklist of

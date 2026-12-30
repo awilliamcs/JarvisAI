@@ -19,9 +19,11 @@ Access. The token is mandatory: without JARVIS_DASHBOARD_TOKEN (or --token-file)
     handed to people. The browser signs in once on the page and keeps a cookie that is a digest, not the token.
 It speaks plain HTTP: outside one machine put it behind a reverse proxy with TLS (setups/dashboard/README.md).
 Guessing. A wrong token costs time, and an address that presents MAX_FAILURES wrong tokens within LOCK_SECONDS is
-refused (429) until that time passes, whatever it presents. The address is the one of the connection; calls from the
-machine itself are never locked, since behind a proxy or a tunnel every visitor arrives from it. With --trust-proxy
-the address is the last one of X-Forwarded-For, the one the proxy in front wrote: turn it on only behind a proxy.
+refused (429) until that time passes, whatever it presents. The lock counts only an address that can be trusted to be
+one visitor: the address of the connection when it is a public one, or, with --trust-proxy, the last one of
+X-Forwarded-For, the one the proxy in front wrote (turn it on only behind a proxy). The machine itself and the
+addresses of a private network are never locked without --trust-proxy: behind a proxy, a tunnel or the network of a
+container every visitor arrives from one of them, and locking it would lock everybody.
 
 Storage: JSON files under --data (<data>/<company>/sdlc/<KEY>.json, <data>/<company>/stats/<digest>.json). Flows
 not updated for --keep-days are removed; cards are kept.
@@ -35,6 +37,7 @@ Exit codes: 0 stopped, 2 no token / invalid arguments, 1 could not bind.
 import argparse
 import hashlib
 import hmac
+import ipaddress
 import json
 import os
 import re
@@ -115,9 +118,24 @@ class Throttle:
                 self.failures.pop(who, None)
 
 
+def _ip(address):
+    try:
+        ip = ipaddress.ip_address(str(address or "").strip())
+    except ValueError:
+        return None
+    return getattr(ip, "ipv4_mapped", None) or ip
+
+
 def is_loopback(address):
-    address = str(address or "")
-    return address == "::1" or address.startswith("127.") or address.startswith("::ffff:127.")
+    ip = _ip(address)
+    return bool(ip and ip.is_loopback)
+
+
+def is_shared(address):
+    """True for an address that may stand for many visitors (the machine itself, a private network), or that cannot be
+    read: it is never locked on its own."""
+    ip = _ip(address)
+    return ip is None or ip.is_loopback or ip.is_private or ip.is_link_local or ip.is_unspecified
 
 
 def safe_next(value):
@@ -283,13 +301,13 @@ def make_handler(store, token, read_token=None, language="en", fail_delay=0.5, t
             self.wfile.write(data)
 
         def _who(self):
-            """The address the wrong tokens are counted for; None = never locked (the machine itself)."""
+            """The address the wrong tokens are counted for; None = never locked (not known to be one visitor)."""
             if trust_proxy:
                 last = (self.headers.get("X-Forwarded-For") or "").split(",")[-1].strip()
                 if last:
                     return last[:64]
             address = self.client_address[0]
-            return None if is_loopback(address) else address
+            return None if is_shared(address) else address
 
         def _presented(self):
             """True when the request brings something to be checked as a token (a guess, when it is wrong)."""
@@ -460,8 +478,9 @@ def exposure_warnings(host, trust_proxy, has_read_token):
         out.append(f"no read token ({ENV_READ_TOKEN}): people would sign in with the token that also sends - set a "
                    f"read token and give them that one")
     if not is_loopback(host) and not trust_proxy:
-        out.append("listening outside the machine without --trust-proxy: behind a reverse proxy or a tunnel every visitor "
-                   "arrives from the proxy's address, and the lock of wrong tokens would count them as one")
+        out.append("listening outside the machine without --trust-proxy: the lock of wrong tokens is off for visitors "
+                   "that arrive from a private network (a reverse proxy, a tunnel, the network of a container) - behind "
+                   "a proxy, start with --trust-proxy")
     return out
 
 

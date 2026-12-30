@@ -346,6 +346,13 @@ class LockTest(ServerCase):
         self.assertEqual(len(sd.exposure_warnings("0.0.0.0", False, False)), 2)
         self.assertIn("--trust-proxy", sd.exposure_warnings("0.0.0.0", False, True)[0])
 
+    def test_sem_proxy_confiado_so_endereco_publico_e_bloqueado(self):
+        for shared in ("127.0.0.1", "::1", "::ffff:127.0.0.1", "10.0.0.5", "172.17.0.1", "192.168.1.20", "169.254.3.3",
+                       "fe80::1", "fd00::2", "", "nao-e-ip"):
+            self.assertTrue(sd.is_shared(shared), shared)            # proxy, túnel, rede do contêiner: nunca bloqueado
+        for public in ("8.8.8.8", "2001:4860:4860::8888"):
+            self.assertFalse(sd.is_shared(public), public)
+
 
 class ServerStartTest(unittest.TestCase):
     def run_main(self, env, *argv):

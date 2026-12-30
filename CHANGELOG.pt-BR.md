@@ -29,9 +29,11 @@ encontradas ao documentar a 2.16.
 - **Respostas guardadas sem segredos e com limite.** Uma resposta chega ao prompt de todas as etapas seguintes. Agora
   é guardada com tokens, chaves e senhas mascarados e cortada em 4.000 caracteres.
 - **Painel central: um endereço que tenta adivinhar é bloqueado.** 10 tokens errados de um endereço em 15 minutos
-  recusam esse endereço (`429`) por 15 minutos. Chamadas da própria máquina nunca são bloqueadas; atrás de um proxy
-  reverso ou de um túnel, o `--trust-proxy` (ou `JARVIS_DASHBOARD_TRUST_PROXY=1`) conta o último endereço do
-  `X-Forwarded-For`. O servidor avisa ao subir quando pode ser alcançado de fora da máquina sem token de leitura. Um
+  recusam esse endereço (`429`) por 15 minutos. Chamadas da própria máquina ou de uma rede privada nunca são
+  bloqueadas por si, então um painel atrás de proxy, de túnel ou num contêiner nunca é bloqueado por inteiro: ali o
+  bloqueio funciona com o `--trust-proxy` (ou `JARVIS_DASHBOARD_TRUST_PROXY=1`), que conta o último endereço do
+  `X-Forwarded-For`. O servidor avisa ao subir quando pode ser alcançado de fora da máquina sem token de leitura, ou
+  quando o bloqueio está desligado por falta do `--trust-proxy`. Um
   painel usado só na máquina se comporta como antes.
 - **Documentação.** Quem escolhe os comandos de shell do arquivo de testes (`up`, `seed`, `down`) e do
   `worktree.setup`, e o que isso significa num runner, no [setup.md](documents/pt-BR/setup.md) e no checklist de
