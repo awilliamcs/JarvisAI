@@ -6,6 +6,44 @@ Versões do Jarvis IA. A fonte única da versão é o arquivo [`VERSION`](VERSIO
 `python setups/bump_version.py <nova>` (grava `VERSION`, `.claude-plugin/plugin.json`, as SKILL.md e os READMEs e abre a
 seção aqui e no [CHANGELOG.md](CHANGELOG.md)) e reinstale com `python setups/setup.py --non-interactive`. `/jarvis version` mostra a versão instalada.
 
+## [2.15] - 2026-12-29
+
+**O painel acompanha o fluxo onde não há hooks, e mostra o trabalho enquanto ele acontece.** Um fluxo executado numa
+ferramenta sem hooks não fica mais parado na primeira etapa, e a página de um fluxo é atualizada no lugar, com as
+tarefas num quadro. Guia: [statistics.md](skills/jarvis-dev/references/statistics.md#dashboard).
+
+- **Os gates informam a própria execução.** Numa ferramenta sem hooks (GitHub Copilot) nada observava os comandos, então
+  o painel ficava na primeira etapa com o fluxo já nas tarefas. Depois que o `stats.py start` abre a execução, cada gate
+  (`validate_*.py`, `check_commit.py`, `run_gate.py`) e o `jarvis_paths.py` registram a própria execução
+  (`gate_signal.py`). Esses registros só valem enquanto o fluxo não tem evento de um hook de verdade, então nada é
+  contado duas vezes; um gate rodado à mão não registra nada. A skill copiada para o Copilot diz como as etapas chegam
+  ao painel e o `stats.py start` imprime o lembrete. Um `git commit` continua não sendo visto sem hooks: a tarefa aparece
+  como finalizada quando as caixas dela são marcadas no `tasks.md`.
+- **Novo no `statistics.json`.** `execute.tasks[].attempts` (o ciclo de cada tarefa - red, gate, checagem do commit,
+  commit - um item por tentativa, com os tokens de quem a executou), `execute.tasks[].hash` (o `**Hash**` do `tasks.md`
+  ou, sem ele, o que o `git commit` imprimiu), `execute.rework_tokens` (tokens das tentativas que terminaram em falha;
+  as rodadas de correção da Validation não entram), `events` (o que aconteceu no fluxo, do mais recente para o mais
+  antigo - só nomes, níveis e resultados), `warnings` (um artefato de uma etapa posterior que existe enquanto uma etapa
+  anterior não foi encerrada pelo gate dela) e `self_reports`. Tarefas desenvolvidas em paralelo ficam em progresso
+  juntas: cada executor tem a tarefa do seu último gate.
+- **Página atualizada no lugar.** A cada atualização só o que mudou é tocado, então o hover, o foco e as animações
+  sobrevivem; as barras crescem e os percentuais contam até o novo valor (nada se move com `prefers-reduced-motion`).
+  Um esqueleto aparece antes dos primeiros dados e o rótulo do topo diz "reconectando… · dados de hh:mm" quando a
+  conexão cai.
+- **Tarefas num quadro.** Na fila, Em progresso e Finalizado (as duas últimas com dois cards lado a lado); o card se
+  move entre as colunas e mostra os passos do ciclo, a tentativa depois de uma falha, o percentual, os tokens e o hash
+  do commit com um botão que o copia. Clicar num card abre a especificação num popup. O cabeçalho do bloco traz o
+  carregamento geral das tarefas e o botão **Eventos**, que abre os eventos do fluxo num popup.
+- **Resumo e Fluxo.** Progresso geral com barra, tokens gastos em tentativas com falha, percentual e barra por etapa, a
+  etapa que espera o usuário em destaque. Nenhuma etapa fica destacada antes de a primeira começar ("Não iniciada"). O
+  card "Agents used" saiu do Resumo (os agentes continuam nos detalhes de cada etapa). O selo de versão mostra `vX.Y`.
+- **Avisos.** Uma sessão sem hooks diz o que a página não enxerga e oculta o percentual e a previsão; um artefato
+  adiantado em relação ao gate (ex.: `tasks.md` com o Specify não encerrado) vira um aviso com o comando que encerra a
+  etapa - ele nunca muda uma etapa.
+- **A página de exemplo é gerada.** `python setups/gen_dashboard_mock.py` grava o `stats_dashboard.mock.html` a partir
+  da página, dos dados de exemplo e da simulação (o botão **Simular**, `?sim=1`). Só o exemplo leva a simulação; um
+  teste falha quando a página a tem ou quando o exemplo está desatualizado.
+
 ## [2.14] - 2026-12-29
 
 **Uma worktree por feature, e o CI do commit publicado antes de uma pessoa revisar.** Sessões e tarefas que rodam ao
