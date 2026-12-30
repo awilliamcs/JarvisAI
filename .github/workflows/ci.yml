@@ -50,6 +50,12 @@ jobs:
         working-directory: scripts
         run: python -m unittest discover -s tests -p "test_sdlc*.py"
 
+      # The guardrails of the push and of the pull request (never merge, never main/master, only the company's account)
+      # also run on Linux runners: required on both systems.
+      - name: Tests of the push and pull request guardrails
+        working-directory: scripts
+        run: python -m unittest tests.test_merge_guard tests.test_pr_account tests.test_pr_agent tests.test_pr_targets tests.test_pr_open_flow
+
       # The whole suite is required on Windows, where the interactive skills are developed. On Linux it runs and
       # reports without failing the job until its first green run; then remove `continue-on-error`.
       - name: Tests (whole suite)

@@ -134,14 +134,19 @@ ACCEPTANCE_STOPS = ("acceptance-invalid", "acceptance-rounds")
 CI_STOPS = ("ci-red", "ci-pending", "ci-none")
 BASE_CONFLICT_STOP = "base-conflict"
 PR_MERGED_STOP = "pr-merged"     # the card's pull request was merged during an agent stage (git_guard.py R1)
+UNREAD_MERGED = ("stage {stage}: the pull requests of the card's branch could not be read from the forge {when} the "
+                 "stage, so it cannot be confirmed that none was merged. Jarvis never merges a pull request and does not "
+                 "go on without knowing: a person checks the pull request and retries the card.")
 MAIN_MOVED_STOP = "main-moved"   # an agent stage put the card's work into main/master (git_guard.py): never retried
 ANSWER_MAX = 4000   # characters of one answer: it is repeated in the prompt of every stage that follows
 # the last `result=` word of push_feature.py -> (stop, what a person has to fix). None of them is unlocked by an answer.
 PUSH_STOPS = {
     "FORBIDDEN": ("push-forbidden", "The card's branch is main or master. Jarvis never commits, merges nor pushes straight "
                                     "into main/master, whatever the answer: put the card's commits on a branch of its own."),
-    "WRONG_ACCOUNT": ("push-account", "The remote of the repository does not belong to one of the company's owners "
-                                      "(pr.owners): a wrong remote or a wrong company. Fix the remote or the configuration."),
+    "WRONG_ACCOUNT": ("push-account", "The remote does not belong to one of the company's owners (pr.owners), or git "
+                                      "would sign in with an account that is not the company's (pr.account, the company's "
+                                      "GitHub token or SSH key): a wrong remote, a wrong account or a wrong company. Fix "
+                                      "the remote, the credentials or the configuration - never another account."),
     "PROTECTED": ("push-protected", "The card's branch is a protected one (main, master, develop, development, release/*, "
                                     "hotfix/* or the default branch of the remote) and the flow never publishes to it: put "
                                     "the card's commits on a branch of its own."),
@@ -557,7 +562,7 @@ class Orchestrator:
         # puts the repository on the card's branch (or the card in its worktree, returning its folder); raises on failure
         self.branch = branch or (lambda: None)
         self.cleanup = cleanup or (lambda: None)      # after `close`: removes the card's worktree; returns its outcome
-        self.merged = merged or (lambda: [])          # merged pull requests of the card's branch (git_guard R1); never raises
+        self.merged = merged or (lambda: [])          # merged pull requests of the card's branch (git_guard R1); None = unreadable
 
     def _session(self, segment, fn):
         """One execution of a segment: the start message, the work, the end message - whatever the outcome."""
@@ -1077,14 +1082,22 @@ class Orchestrator:
                 os.remove(ctx.stage_file)
             sr.save(ctx.sdlc_dir, result)
             guard = git_guard.snapshot(ctx.root)   # main/master before the tool runs: it has no hooks to stop a merge
-            merged_before = set(self.merged()) if result.get("pr_url") else set()
+            merged_before = self.merged() if result.get("pr_url") else []
+            if merged_before is None:   # the merge of the card's pull request could not be watched: no stage runs blind
+                close("failed")
+                return self._finish(result, sr.FAILED, stop=PR_MERGED_STOP, error=UNREAD_MERGED.format(stage=stage, when="before"))
+            merged_before = set(merged_before)
             try:
                 run = self.agent(build_prompt(kind, ctx, attempt, feedback, context=context), kind, ctx)
             except agent_driver.DriverError as e:  # the tool cannot be started: nothing a new attempt would fix
                 close("failed")
                 return self._finish(result, sr.FAILED, stop="tool-unavailable", error=str(e))
             touched = git_guard.moved(ctx.root, guard)
-            merged = sorted(set(self.merged()) - merged_before) if result.get("pr_url") else []
+            after = self.merged() if result.get("pr_url") else []
+            if after is None:
+                close("failed")
+                return self._finish(result, sr.FAILED, stop=PR_MERGED_STOP, error=UNREAD_MERGED.format(stage=stage, when="after"))
+            merged = sorted(set(after) - merged_before)
             if merged:   # the pull request is a person's to merge: a stage that merged it fails the card
                 close("failed")
                 self._event(event="pr_merged", stage=stage, urls=merged)
@@ -1761,14 +1774,17 @@ def make_comment(ctx):
 
 
 def make_merged(ctx):
-    """Merged pull requests of the card's branch (git_guard R1): [] offline or when the forge cannot be read."""
+    """Merged pull requests of the card's branch (git_guard R1): [] offline; None when the forge cannot be read (read
+    twice) - the orchestrator then cannot confirm the pull request was not merged, and stops the card."""
     def merged():
         if ctx.offline:
             return []
-        try:
-            return open_pr.merged_prs(ctx.root, ctx.block, ctx.company)
-        except open_pr.PrError:
-            return []
+        for _ in range(2):
+            try:
+                return open_pr.merged_prs(ctx.root, ctx.block, ctx.company)
+            except open_pr.PrError:
+                continue
+        return None
     return merged
 
 

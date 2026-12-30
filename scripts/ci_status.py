@@ -285,21 +285,36 @@ READY_MUTATION = ("mutation($id: ID!) { markPullRequestReadyForReview(input: {pu
                   "{ pullRequest { number isDraft } } }")
 
 
-def always_draft(block):
-    """Target branches whose pull request stays a draft (`draft: true` of a target of the pull request agent)."""
+def always_draft(block, default_base=None):
+    """Target branches whose pull request stays a draft (`draft: true` of a target of the pull request agent, or
+    `pr.draft: true`). A target without a base is the remote's default branch: `default_base`. Returns (bases, unknown):
+    unknown = a target that stays a draft has no base and the default branch is not known."""
     pr = (block or {}).get("pr") if isinstance((block or {}).get("pr"), dict) else {}
-    return {t.get("base") for t in pr.get("targets") or [] if isinstance(t, dict) and t.get("draft") is True and t.get("base")}
+    bases, unknown = set(), False
+    for t in pr.get("targets") or []:
+        if isinstance(t, dict) and t.get("draft") is True:
+            base = str(t.get("base") or "").strip() or default_base
+            if base:
+                bases.add(base)
+            else:
+                unknown = True
+    return bases, unknown
 
 
-def mark_ready(forge, branch):
+def mark_ready(forge, branch, default_base=None, marked=None):
     """Marks ready for review every open pull request of the branch that is a draft, except the targets that stay a draft
-    (always_draft). READY (at least one marked now), ALREADY (none was a draft, or only the ones that stay one) or NO_PR.
-    Returns (result, url of the first pull request)."""
+    (always_draft; `default_base` = the remote's default branch, for a target without a base). READY (at least one marked
+    now), ALREADY (none was a draft, or only the ones that stay one) or NO_PR. Returns (result, url of the first pull
+    request); `marked` (a list) receives the addresses of the pull requests marked now."""
     query = urllib.parse.urlencode({"head": f"{forge.owner}:{branch}", "state": "open"})
     found = forge.get(f"/pulls?{query}") or []
     if not found:
         return "NO_PR", None
-    keep = always_draft(forge.block)
+    keep, unknown = always_draft(forge.block, default_base)
+    if unknown:   # a pull request that must stay a draft cannot be told apart: none is marked
+        print("  WARN  a target stays a draft but its branch is not known (no base, and the remote's default branch could "
+              "not be read): no pull request was marked ready")
+        return "ALREADY", found[0].get("html_url")
     pending = [pr for pr in found if pr.get("draft") and ((pr.get("base") or {}).get("ref") not in keep)]
     if not pending:
         return "ALREADY", found[0].get("html_url")
@@ -312,6 +327,8 @@ def mark_ready(forge, branch):
         raise CiError(e.result, str(e))
     for pr in pending:
         forge.graphql(READY_MUTATION, {"id": pr["node_id"]})
+        if marked is not None:
+            marked.append(pr.get("html_url"))
     return "READY", pending[0].get("html_url")
 
 
@@ -355,7 +372,13 @@ def main(argv=None, opener=None, sleep=time.sleep, now=time.monotonic, env=None,
         import pr_settings
         forge, branch = forge_for(root, pr_settings.effective_block(cfg_file, company["id"]), company["id"], env, opener, run)
         if args.action == "ready":
-            result, url = mark_ready(forge, branch)
+            remote, _ = pick_remote(root, branch, None)
+            marked = []
+            result, url = mark_ready(forge, branch, push_feature.remote_default_branch(root, remote) if remote else None, marked)
+            plan_dir = _plan_dir(args)
+            if marked and plan_dir:
+                import open_pr
+                open_pr.mark_prs_ready(plan_dir, marked)
             return finish(result, url=url)
         plan_dir = _plan_dir(args)
         pushed = push_feature.read_push(plan_dir) if plan_dir else None

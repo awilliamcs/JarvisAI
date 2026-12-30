@@ -659,7 +659,8 @@ class OrchestratorTest(unittest.TestCase):
                     return 3, f"result={self.word} branch=main"
                 return super().__call__(argv, ctx)
         expected = {"PROTECTED": ("push-protected", "protected"), "REJECTED": ("push-rejected", "refused the push"),
-                    "REMOTE_MOVED": ("push-moved", "moved it"), "BLOCKED": ("push-blocked", "did not start")}
+                    "REMOTE_MOVED": ("push-moved", "moved it"), "BLOCKED": ("push-blocked", "did not start"),
+                    "FORBIDDEN": ("push-forbidden", "main or master"), "WRONG_ACCOUNT": ("push-account", "never another account")}
         orch = self.planned_and_approved(gates=RefusedGates())
         self.assertEqual(orch.run(CARD), 10)
         for word, (stop, said) in expected.items():

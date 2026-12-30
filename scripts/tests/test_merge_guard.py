@@ -10,6 +10,7 @@ import sys
 import tempfile
 import unittest
 from contextlib import redirect_stdout
+from unittest import mock
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 SCRIPTS = os.path.dirname(HERE)
@@ -228,6 +229,47 @@ class SdlcGuardTest(unittest.TestCase):
         result = {"key": "NN-1", "stages": [], "pr_url": "https://github.com/acme/loja/pull/1"}
         orch.run_stage("specify", True, False, result)
         self.assertNotEqual(result.get("stop"), "pr-merged")
+
+
+class MergedUnreadTest(SdlcGuardTest):
+    """Sem conseguir ler o forge, o orquestrador não confirma que o pull request não foi mesclado: para o card."""
+
+    def test_forja_ilegivel_antes_da_etapa_para_sem_rodar_a_ferramenta(self):
+        calls = []
+        orch = self.orch(self.tool(lambda: calls.append(1)), merged=lambda: None)
+        result = {"key": "NN-1", "stages": [], "pr_url": "https://github.com/acme/loja/pull/1"}
+        self.assertIsNotNone(orch.run_stage("review-1", True, False, result, kind="review"))
+        self.assertEqual((result["status"], result["stop"]), (sr.FAILED, "pr-merged"))
+        self.assertIn("could not be read", result["error"])
+        self.assertEqual(calls, [])
+
+    def test_forja_ilegivel_depois_da_etapa_para(self):
+        answers = iter([[], None])
+        orch = self.orch(self.tool(), merged=lambda: next(answers))
+        result = {"key": "NN-1", "stages": [], "pr_url": "https://github.com/acme/loja/pull/1"}
+        self.assertIsNotNone(orch.run_stage("review-1", True, False, result, kind="review"))
+        self.assertEqual((result["status"], result["stop"]), (sr.FAILED, "pr-merged"))
+        self.assertIn("after the stage", result["error"])
+
+    def test_sem_pull_request_nao_le_o_forge(self):
+        orch = self.orch(self.tool(), merged=lambda: None)
+        result = {"key": "NN-1", "stages": []}
+        orch.run_stage("specify", True, False, result)
+        self.assertNotEqual(result.get("stop"), "pr-merged")
+
+    def test_le_de_novo_uma_vez_antes_de_desistir(self):
+        import open_pr
+        seen = []
+
+        def flaky(*a, **k):
+            seen.append(1)
+            if len(seen) == 1:
+                raise open_pr.PrError("FAILED", "timeout")
+            return []
+        with mock.patch.object(open_pr, "merged_prs", flaky):
+            self.assertEqual(sdlc_run.make_merged(self.ctx)(), [])
+        with mock.patch.object(open_pr, "merged_prs", side_effect=open_pr.PrError("FAILED", "down")):
+            self.assertIsNone(sdlc_run.make_merged(self.ctx)())
 
 
 class HookTest(unittest.TestCase):

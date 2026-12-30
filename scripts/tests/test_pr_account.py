@@ -142,5 +142,108 @@ class PushOwnerTest(unittest.TestCase):
         self.assertIn("globex", out.getvalue())
 
 
+class PushAccountTest(unittest.TestCase):
+    """O push prova a conta com que o git entra (2.19.1): o token da empresa no https, o login da chave no ssh."""
+
+    def setUp(self):
+        self.tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(self.tmp.cleanup)
+        self.repo = os.path.join(self.tmp.name, "loja")
+        os.makedirs(self.repo)
+        git(self.repo, "init", "--quiet", "--initial-branch=feature/NN-1")
+        git(self.repo, "remote", "add", "origin", "https://github.com/acme/loja.git")
+        self.cfg = os.path.join(self.tmp.name, "jarvis.config.json")
+        self.args = mock.Mock(company="acme", config=None)
+
+    def account(self, pr, url=None, opener=None, run=None, env=None):
+        write(self.cfg, json.dumps({"companies": [{"id": "acme", "name": "Acme", "pr": pr}]}))
+        if url:
+            git(self.repo, "remote", "set-url", "origin", url)
+        kwargs = {"run": run} if run else {}
+        with mock.patch.dict(os.environ, {"JARVIS_CONFIG": self.cfg}):
+            return push_feature._push_account(self.args, self.repo, "origin", env if env is not None else {},
+                                              opener, **kwargs)
+
+    def ssh(self, greeting):
+        def run(argv, **kw):
+            self.assertEqual(argv[0], "ssh")
+            return subprocess.CompletedProcess(argv, 1, stdout="", stderr=greeting)
+        return run
+
+    def test_token_de_outra_conta_nao_publica(self):
+        env, error, _ = self.account({"token": "t", "account": "acme-bot"}, opener=FakeGitHub(login="pessoal"))
+        self.assertIsNone(env)
+        self.assertIn("pessoal", error)
+
+    def test_token_da_conta_da_empresa_e_o_unico_com_que_o_git_entra(self):
+        env, error, note = self.account({"token": "t", "account": "acme-bot"}, opener=FakeGitHub(login="acme-bot"))
+        self.assertEqual((error, note), (None, None))
+        keys = {env[k]: env[k.replace("KEY", "VALUE")] for k in env if k.startswith("GIT_CONFIG_KEY_")}
+        self.assertEqual(keys["credential.helper"], "")
+        self.assertTrue(keys["http.https://github.com/.extraheader"].startswith("AUTHORIZATION: basic "))
+        self.assertNotIn("t", [v for k, v in env.items() if k != "GIT_CONFIG_COUNT"])   # o token nunca em claro
+        headers = [env[k.replace("KEY", "VALUE")] for k in sorted(env) if env[k] == "http.https://github.com/.extraheader"]
+        self.assertEqual(headers[0], "")   # zera o cabeçalho de um checkout antes do da empresa
+
+    def test_git_entra_so_com_o_cabecalho_da_empresa(self):
+        env = dict(os.environ, **push_feature._token_env("github.com", "t", {}))
+        git(self.repo, "config", "http.https://github.com/.extraheader", "AUTHORIZATION: basic outro")
+        out = subprocess.run(["git", "-C", self.repo, "config", "--get-all", "http.https://github.com/.extraheader"],
+                             capture_output=True, text=True, env=env).stdout.splitlines()
+        self.assertEqual(out[-1].startswith("AUTHORIZATION: basic "), True)
+        self.assertNotIn("AUTHORIZATION: basic outro", out[out.index(""):] if "" in out else out)
+
+    def test_soma_as_configuracoes_que_ja_existem_no_ambiente(self):
+        env = push_feature._token_env("github.com", "t", {"GIT_CONFIG_COUNT": "1"})
+        self.assertEqual(env["GIT_CONFIG_COUNT"], "4")
+        self.assertIn("GIT_CONFIG_KEY_1", env)
+        self.assertNotIn("GIT_CONFIG_KEY_0", env)
+
+    def test_conta_configurada_sem_token_nao_publica(self):
+        env, error, _ = self.account({"account": "acme-bot"})
+        self.assertIsNone(env)
+        self.assertIn("acme-bot", error)
+
+    def test_sem_conta_e_sem_token_publica_com_aviso(self):
+        self.assertEqual(self.account({})[:2], (None, None))
+        self.assertIn("pr.account", self.account({})[2])
+
+    def test_token_do_runner_nao_e_conferido(self):
+        fake = FakeGitHub(login="github-actions")
+        result = self.account({"account": "acme-bot"}, opener=fake, env={"CI": "true", "GITHUB_TOKEN": "g"})
+        self.assertEqual(result, (None, None, None))
+        self.assertEqual(fake.account_calls, [])
+
+    def test_chave_ssh_de_outra_conta_nao_publica(self):
+        url = "git@github.com:acme/loja.git"
+        _, error, _ = self.account({"account": "acme-bot"}, url=url, run=self.ssh("Hi pessoal! You've successfully authenticated"))
+        self.assertIn("pessoal", error)
+        self.assertEqual(self.account({"account": "acme-bot"}, url=url,
+                                      run=self.ssh("Hi acme-bot! You've successfully authenticated")), (None, None, None))
+
+    def test_chave_ssh_que_nao_se_identifica_nao_publica(self):
+        _, error, _ = self.account({"account": "acme-bot"}, url="ssh://git@github.com/acme/loja.git",
+                                   run=self.ssh("Permission denied (publickey)."))
+        self.assertIn("cannot identify", error)
+
+    def test_remoto_fora_do_github_nao_e_conferido(self):
+        self.assertEqual(self.account({"account": "acme-bot"}, url="https://gitlab.com/acme/loja.git"), (None, None, None))
+
+    def test_o_push_para_com_conta_errada(self):
+        git(self.repo, "config", "user.email", "t@t")
+        git(self.repo, "config", "user.name", "t")
+        write(os.path.join(self.repo, "a.txt"), "1\n")
+        git(self.repo, "add", "-A")
+        git(self.repo, "commit", "--quiet", "-m", "feat: a")
+        plan = os.path.join(self.tmp.name, "Plan", "NN-1")
+        os.makedirs(plan)
+        write(self.cfg, json.dumps({"companies": [{"id": "acme", "name": "Acme", "pr": {"account": "acme-bot"}}]}))
+        out = io.StringIO()
+        with mock.patch.dict(os.environ, {"JARVIS_CONFIG": self.cfg}), redirect_stdout(out):
+            code = push_feature.main([plan, "--root", self.repo, "--no-chain", "--company", "acme", "--dry-run"])
+        self.assertEqual(code, 6, out.getvalue())
+        self.assertIn("result=WRONG_ACCOUNT", out.getvalue())
+
+
 if __name__ == "__main__":
     unittest.main()
