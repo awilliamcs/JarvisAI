@@ -35,7 +35,8 @@ class SettingsTest(unittest.TestCase):
     def test_token_do_github_da_empresa_quando_o_pr_nao_tem(self):
         cfg = {"companies": [{"id": "acme", "github": {"token": "gh-da-empresa"}}]}
         self.assertEqual(pr_settings.merged_pr(cfg, "acme")["token"], "gh-da-empresa")
-        self.assertEqual(pr_settings.effective_block({}, "acme"), {"pr": {"owners": [], "account": None}})
+        pr = pr_settings.effective_block({}, "acme")["pr"]
+        self.assertEqual((pr["owners"], pr["account"], pr["base"], pr["draft"], len(pr["targets"])), ([], None, None, None, 1))
 
 
 class VerifyAccountTest(unittest.TestCase):

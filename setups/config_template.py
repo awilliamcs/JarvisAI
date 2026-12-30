@@ -174,6 +174,11 @@ COMPANY = {
         "execute": None,      # after the Verifier PASS (compact flow: after the gate of the last task)
         "validation": None,   # after validate_validation is green, before the push
         "delivery": None,     # after validate_resume is green (Entrega)
+        # The company's pull request rules (not a check of a stage): its frontmatter gives the branch name and the targets
+        # (one pull request per target branch, with its labels, reviewers, draft and title) and its body the rules of the
+        # text. It wins over `pr`, `sdlc.pr`, `worktree.branch` and `sdlc.branch` (pr_agent.py); it never wins over the
+        # rules of Jarvis (never merge, never main/master). Model: setups/pull-request-agent.example.md
+        "pull_request": None,
     },
     # Guardrails agent of the company: path of ONE agent file (.md), same path rules. Its body is the company's rules:
     # they apply to every stage of jarvis-dev (full and compact) and of jarvis-sdlc, and a read-only check runs after

@@ -1155,12 +1155,18 @@ def show(cfg):
     print(f"  jev       /jarvis router (root block): {jc.jev_label(gj)} key={mask(gj['_key'])}")
     for c in comps:
         print(f"    - {c['id']:<12} {jc.jev_label(c['jev'])} key={mask(c['jev']['_key'])}")
-    print("  agents    custom agents per company (custom_agents: execute, validation, delivery - edit the file)")
+    print("  agents    custom agents per company (custom_agents: execute, validation, delivery, pull_request - edit the file)")
     for c in comps:
         print(f"    - {c['id']:<12} {jc.custom_agents_label(c['custom_agents'])}")
     print("  guardrails agent of the company's rules, every stage of jarvis-dev and jarvis-sdlc (guardrails - edit the file)")
     for c in comps:
         print(f"    - {c['id']:<12} {jc.guardrails_label(c['guardrails'])}")
+    print("  pr        pull request per company: account guardrails (pr.account, pr.owners) - edit the file")
+    import pr_settings
+    for c in comps:
+        prb = pr_settings.merged_pr(cfg, c["id"])
+        print(f"    - {c['id']:<12} enabled={prb.get('enabled') is not False} account={prb.get('account') or '(not set: the token must push to the repository)'} "
+              f"owners={','.join(prb.get('owners') or []) or '(not checked)'} token={'file' if prb.get('token') else 'JARVIS_GITHUB_TOKEN_' + c['id'].upper()}")
     print("  tests     acceptance tests per company (tests.file - the company's tests file; --enable tests --company <id>)")
     for c in comps:
         print(f"    - {c['id']:<12} {ac.tests_label(c['tests'])}")

@@ -44,7 +44,7 @@ Account: before writing on the forge, the repository's owner must be one of `pr.
 The token is only the company's (pr_settings.py); GITHUB_TOKEN / GH_TOKEN only on a CI runner.
 
 Exit code: 0 ok (`result=CREATED|EXISTING|MAIN|OPENED|UPDATED|DISABLED|REMOVED|KEPT|NONE`) · 3 cannot proceed (`DIRTY`, `NO_TOKEN`,
-`UNSUPPORTED`, `NO_TEXT`, `NOT_PUSHED`, `WRONG_ACCOUNT`, `FAILED`) · 2 configuration.
+`UNSUPPORTED`, `NO_TEXT`, `NOT_PUSHED`, `WRONG_ACCOUNT`, `AGENT_INVALID`, `FAILED`) · 2 configuration.
 """
 
 import argparse
@@ -73,7 +73,16 @@ class PrError(Exception):
         self.result = result
 
 
+def agent_check(block):
+    """The company's pull request agent must be usable when it is configured (pr_settings.py): PrError AGENT_INVALID."""
+    import pr_settings
+    errors = pr_settings.agent_errors(block)
+    if errors:
+        raise PrError("AGENT_INVALID", "the company's pull request agent cannot be used: " + "; ".join(errors))
+
+
 def branch_name(block, key):
+    agent_check(block)
     pattern = str(block.get("branch") or "").strip() or DEFAULT_BRANCH
     name = pattern.replace("{key}", key)
     if "{key}" not in pattern:
@@ -372,6 +381,7 @@ def open_pr(root, block, company_id, key, text, opener=None, env=None, pushed=No
     pr = block.get("pr") if isinstance(block.get("pr"), dict) else {}
     if pr.get("enabled") is False:
         return "DISABLED", None
+    agent_check(block)
     title, body = split_text(text or "")
     if not title or not body:
         raise PrError("NO_TEXT", "pull-request.md has no title (first heading) or no description: the Delivery did not generate it")

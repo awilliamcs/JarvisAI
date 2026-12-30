@@ -45,8 +45,9 @@ companies in the "companies" block:
       "custom_agents": {                  # optional: the company's extra agent at the end of a jarvis-dev stage
         "execute": "agents/acme-standards.md",   # path of an agent file (.md): absolute, relative to the folder
         "validation": null,                       # of this file or starting with ~; null = no agent in the stage
-        "delivery": null                          # (only these three stages; full and compact flows)
-      },
+        "delivery": null,                         # (only these three stages; full and compact flows)
+        "pull_request": "agents/acme-pr.md"       # the company's pull request rules (branch, targets, labels, drafts,
+      },                                          # text): they win over `pr` / `sdlc.pr` (pr_agent.py)
       "guardrails": "agents/acme-guardrails.md"   # optional: the company's guardrails agent (same path rules; null = none).
                                                   # Its rules apply to EVERY stage of jarvis-dev (full and compact) and of
                                                   # jarvis-sdlc, and a read-only check runs after each stage's exit gate
@@ -78,6 +79,7 @@ Usage (the skill runs `list` before anything else and asks the user):
   python3 <jarvis-root>/scripts/jarvis_company.py site <id>                          # host of the company's Atlassian site (MCP check)
   python3 <jarvis-root>/scripts/jarvis_company.py env <id> [--shell sh|ps]           # exports JIRA_*, JARVIS_LANGUAGE and TYPESAFE_API_KEY (curl)
   python3 <jarvis-root>/scripts/jarvis_company.py custom-agent <id> --stage <stage>  # the company's custom agent of the stage
+  python3 <jarvis-root>/scripts/jarvis_company.py pr-agent <id> [--json]             # the company's pull request agent
   python3 <jarvis-root>/scripts/jarvis_company.py tests <id> [--project <repo>] [--check]  # acceptance tests: projects / one profile
 
 The Jira token and the JEV key are never printed by `list` nor by `resolve`
@@ -85,7 +87,8 @@ The Jira token and the JEV key are never printed by `list` nor by `resolve`
 use it only with `eval "$(...)"` / `Invoke-Expression`, never show the output.
 
 Exit codes: 0 ok; 2 no company configured, company not found,
-invalid file or invalid argument. `custom-agent`: 1 = no agent configured for the stage,
+invalid file or invalid argument. `pr-agent`: 1 = none, 3 = file missing, 4 = invalid frontmatter.
+`custom-agent`: 1 = no agent configured for the stage,
 3 = the configured file does not exist (the path is still printed, for the statistics).
 `tests`: 1 = nothing to run (no tests file, turned off, or the repository has no entry in `projects`), 3 = the
 configured file does not exist, 4 = the file is invalid or, with --check, something it needs is missing on this machine.
@@ -127,6 +130,9 @@ JEV_DEFAULT_TIMEOUT = 10.0
 # Custom agents per company (`custom_agents`): the stages of jarvis-dev that accept one, in the order of the flow, and the
 # aliases accepted on the command line (the configuration file uses only the three keys).
 CUSTOM_AGENT_STAGES = ("execute", "validation", "delivery")
+# The pull request agent (`custom_agents.pull_request`) is not an extra check of a stage: its rules (branch, targets, labels,
+# reviewers, drafts, text) win over the configuration of the pull request (pr_settings.py, pr_agent.py).
+PR_AGENT_KEY = "pull_request"
 CUSTOM_AGENT_ALIASES = {"execute": "execute", "implement": "execute",
                         "validation": "validation", "validacao": "validation", "validação": "validation",
                         "delivery": "delivery", "entrega": "delivery", "resume": "delivery"}
@@ -314,8 +320,9 @@ def normalize_custom_agents(block, base_dir=None):
         path = os.path.normpath(os.path.abspath(path))
         exists = os.path.isfile(path)
         stages[stage] = {"path": path, "name": _agent_name(path) if exists else _agent_name(raw), "exists": exists}
-    ignored = sorted(k for k in block if k not in CUSTOM_AGENT_STAGES)
-    return {"stages": stages, "ignored": ignored}
+    ignored = sorted(k for k in block if k not in CUSTOM_AGENT_STAGES and k != PR_AGENT_KEY)
+    return {"stages": stages, "ignored": ignored,
+            "pull_request": normalize_guardrails(block.get(PR_AGENT_KEY), base_dir)}
 
 
 def normalize_guardrails(raw, base_dir=None):
@@ -360,9 +367,11 @@ def custom_agents_label(ca):
             parts.append(f"{stage}=-")
         else:
             parts.append(f"{stage}={a['name']} ({a['path']})" + ("" if a["exists"] else " MISSING FILE"))
+    pr = ca.get("pull_request")
+    parts.append("pull_request=" + (f"{pr['name']} ({pr['path']})" + ("" if pr["exists"] else " MISSING FILE") if pr else "-"))
     label = ", ".join(parts)
     if ca.get("ignored"):
-        label += " - ignored keys (only execute, validation, delivery): " + ", ".join(ca["ignored"])
+        label += " - ignored keys (only execute, validation, delivery, pull_request): " + ", ".join(ca["ignored"])
     return label
 
 
@@ -802,6 +811,32 @@ def cmd_custom_agent(args):
     return 0
 
 
+def cmd_pr_agent(args):
+    """The company's pull request agent, as the scripts read it. 0 = valid; 1 = none; 3 = file missing; 4 = invalid."""
+    import pr_settings
+    c = resolve(args.ref, args.config)
+    path, cfg, _ = load(args.config)
+    found = pr_settings.agent(cfg, c["id"], os.path.dirname(path))
+    if args.json:
+        print(json.dumps({"company": c["id"], "agent": {k: v for k, v in (found or {}).items() if k != "rules"} or None},
+                         ensure_ascii=False, indent=2))
+    elif not found:
+        print(f"no pull request agent for the company {c['id']}: the configuration (pr) decides")
+    else:
+        print(f"agent   {found['name']}  ({found['path']})")
+        print(f"branch  {found['branch'] or '- (the configuration)'}")
+        for t in found["targets"]:
+            print(f"target  {t['base']}  labels={','.join(t['labels']) or '-'}  draft="
+                  f"{'-' if t['draft'] is None else str(t['draft']).lower()}")
+        for e in found["errors"]:
+            print(f"ERROR   {e}")
+    if not found:
+        return 1
+    if not os.path.isfile(found["path"]):
+        return 3
+    return 4 if found["errors"] else 0
+
+
 def cmd_guardrails(args):
     """The company's guardrails agent. 0 = configured and the file exists; 1 = none; 3 = file missing."""
     c = resolve(args.ref, args.config)
@@ -959,6 +994,11 @@ def main(argv=None):
     sp.add_argument("--stage", required=True, help="execute | validation | delivery (aliases: implement, validacao, entrega, resume)")
     sp.add_argument("--json", action="store_true")
     sp.set_defaults(fn=cmd_custom_agent)
+
+    sp = sub.add_parser("pr-agent", help="Prints the company's pull request agent (branch, targets) as the scripts read it")
+    sp.add_argument("ref")
+    sp.add_argument("--json", action="store_true")
+    sp.set_defaults(fn=cmd_pr_agent)
 
     sp = sub.add_parser("guardrails", help="Prints the company's guardrails agent (rules of every stage of jarvis-dev and jarvis-sdlc)")
     sp.add_argument("ref")

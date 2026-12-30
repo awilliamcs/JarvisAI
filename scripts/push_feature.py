@@ -336,6 +336,12 @@ def main(argv=None):
         print(f"  ERROR remote {'`' + args.remote + '` does not exist' if args.remote else 'ambiguous'} (remotes: {', '.join(remotes)}) - pass --remote <name>")
         return finish(2, "BLOCKED", motivo="remoto")
 
+    import pr_settings
+    invalid = pr_settings.agent_errors(_company_blocks(args)[0])
+    if invalid:
+        print("  ERROR the company's pull request agent cannot be used: " + "; ".join(invalid) + " - its rules decide the "
+              "targets of the pull request; fix the agent file and run again")
+        return finish(1, "BLOCKED", motivo="pr-agent")
     wrong = _wrong_owner(args, root, remote)
     if wrong:
         print(f"  ERROR {wrong}")

@@ -32,7 +32,7 @@ from test_stats import S, SID, Transcript  # noqa: E402
 
 class TemplateTest(unittest.TestCase):
     def test_block_with_the_three_stages(self):
-        self.assertEqual(ct.COMPANY["custom_agents"], {"execute": None, "validation": None, "delivery": None})
+        self.assertEqual(ct.COMPANY["custom_agents"], {"execute": None, "validation": None, "delivery": None, "pull_request": None})
 
     def test_upgrade_adds_the_block_without_touching_values(self):
         cfg = {"companies": [{"id": "acme", "custom_agents": {"execute": "a.md"}}, {"id": "beta"}]}
@@ -40,7 +40,7 @@ class TemplateTest(unittest.TestCase):
         self.assertIn("companies[acme].custom_agents.validation", added)
         self.assertIn("companies[beta].custom_agents", added)
         self.assertEqual(cfg["companies"][0]["custom_agents"],
-                         {"execute": "a.md", "validation": None, "delivery": None})
+                         {"execute": "a.md", "validation": None, "delivery": None, "pull_request": None})
 
 
 class CompanyTest(unittest.TestCase):
