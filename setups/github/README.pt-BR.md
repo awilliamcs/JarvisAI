@@ -1,6 +1,8 @@
 # jarvis-sdlc no GitHub Actions
 
-<p align="center"><a href="../../README.pt-BR.md">← README</a> · <a href="../../documents/pt-BR/sdlc.md">Como o jarvis-sdlc funciona</a> · <a href="../../documents/pt-BR/sdlc-setup.md">Guia de configuração</a> · <a href="README.md">English</a> · <b>Português</b></p>
+<p align="center"><a href="../../README.pt-BR.md">← README</a> · <a href="../../documents/pt-BR/sdlc.md">Como o jarvis-sdlc funciona</a> · <a href="../../documents/pt-BR/sdlc-setup.md">Guia de configuração</a> · <a href="https://github.com/awilliamcs/JarvisAI/wiki">Wiki</a> · <a href="README.md">English</a> · <b>Português</b></p>
+
+**Onde se encaixa.** O runner do `jarvis-sdlc`: estes workflows iniciam o orquestrador a cada comando de um card, rodam a captação agendada, retomam os cards parados no limite de uso e fecham o card depois do deploy. **Na Wiki** (em inglês): os workflows como jobs agendados e os seus contratos em [APIs and integrations](https://github.com/awilliamcs/JarvisAI/wiki/APIs-and-integrations); os tokens e segredos que usam em [Security](https://github.com/awilliamcs/JarvisAI/wiki/Security); a vida de um card em [Flows and states](https://github.com/awilliamcs/JarvisAI/wiki/Flows-and-states).
 
 Cinco workflows levam um card (um card do Jira, ou uma issue do GitHub para uma empresa com `tracker: "github"`) pelo fluxo num runner. Eles são instalados no **repositório de código** da empresa, um repositório por empresa:
 

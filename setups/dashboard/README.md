@@ -1,6 +1,8 @@
 # Central dashboard
 
-<p align="center"><a href="../../README.md">← README</a> · <a href="../../documents/sdlc.md">How jarvis-sdlc works</a> · <a href="../../documents/sdlc-setup.md">Setup guide</a> · <b>English</b> · <a href="README.pt-BR.md">Português</a></p>
+<p align="center"><a href="../../README.md">← README</a> · <a href="../../documents/sdlc.md">How jarvis-sdlc works</a> · <a href="../../documents/sdlc-setup.md">Setup guide</a> · <a href="https://github.com/awilliamcs/JarvisAI/wiki">Wiki</a> · <b>English</b> · <a href="README.pt-BR.md">Português</a></p>
+
+**Where it fits.** One page with every card of `jarvis-sdlc` and its stage, fed by what the runs send; `dashboard.public_url` is the address of the links when the page is reached through a tunnel. **In the Wiki:** the endpoints and their OpenAPI contract in [APIs and integrations](https://github.com/awilliamcs/JarvisAI/wiki/APIs-and-integrations); the tokens, the sign-in and the lock of an address that guesses in [Security](https://github.com/awilliamcs/JarvisAI/wiki/Security).
 
 Optional. Without it nothing changes: each machine keeps its local dashboard (`stats_dashboard.py`, 127.0.0.1 only).
 With it, the runs **send** their snapshots to one address, so the cards executed by short-lived runners stay visible.

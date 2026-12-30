@@ -1,6 +1,8 @@
 # Slack bridge of jarvis-sdlc
 
-<p align="center"><a href="../../README.md">← README</a> · <a href="../../documents/sdlc.md">How jarvis-sdlc works</a> · <a href="../../documents/sdlc-setup.md">Setup guide</a> · <b>English</b> · <a href="README.pt-BR.md">Português</a></p>
+<p align="center"><a href="../../README.md">← README</a> · <a href="../../documents/sdlc.md">How jarvis-sdlc works</a> · <a href="../../documents/sdlc-setup.md">Setup guide</a> · <a href="https://github.com/awilliamcs/JarvisAI/wiki">Wiki</a> · <b>English</b> · <a href="README.pt-BR.md">Português</a></p>
+
+**Where it fits.** One of the two places where people plan a card (the other is the comments of the card): the bridge turns mentions to the bot into `plan`, `answer` and `approve`, and accepts the OK only from the Slack users listed as approvers. **In the Wiki:** the Slack events and the bridge endpoints in [APIs and integrations](https://github.com/awilliamcs/JarvisAI/wiki/APIs-and-integrations); who is authenticated and how in [Security](https://github.com/awilliamcs/JarvisAI/wiki/Security).
 
 **Optional.** Slack is one of the places where people plan a card; a company without it answers in the comments of
 the card, read by the intake ([sdlc.md](../../documents/sdlc.md#where-a-card-starts-and-where-people-answer)). With

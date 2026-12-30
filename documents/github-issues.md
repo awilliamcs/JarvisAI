@@ -1,6 +1,8 @@
 # GitHub Issues as the card source
 
-<p align="center"><a href="../README.md">← README</a> · <b>English</b> · <a href="pt-BR/github-issues.md">Português</a></p>
+<p align="center"><a href="../README.md">← README</a> · <a href="https://github.com/awilliamcs/JarvisAI/wiki">Wiki</a> · <b>English</b> · <a href="pt-BR/github-issues.md">Português</a></p>
+
+**In the Wiki.** The rules of a company whose cards are GitHub issues - the board as the status of a card, writing issues, who may give commands on an issue - in the [Business rules guide](https://github.com/awilliamcs/JarvisAI/wiki/Business-rules-guide); the GitHub integrations in [APIs and integrations](https://github.com/awilliamcs/JarvisAI/wiki/APIs-and-integrations).
 
 A company can plan in GitHub Issues instead of Jira. With `companies[].tracker = "github"`, the issues of the company's
 repository are its cards: `jarvis-dev` reads an issue in the Constitution stage the way it reads a Jira card, and
