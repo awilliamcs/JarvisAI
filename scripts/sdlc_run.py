@@ -1627,7 +1627,7 @@ def make_notice(ctx, client_factory=None):
             else:
                 _, client = card_source.client_for(ctx.company, root=ctx.root, ref=ctx.key, block=ctx.block, tracker=tracker)
             import sdlc_intake
-            text = card_notify.text(result, ctx.language, ctx.company, sdlc_intake.replies(ctx.block),
+            text = card_notify.text(result, ctx.language, ctx.company, sdlc_intake.replies(ctx.block, tracker),
                                     getattr(ctx, "dashboard_url", None))
             comment_id = client.add_comment(ctx.key, text)
             sr.append_jsonl(ctx.sdlc_dir, sr.EVENTS_FILE, {"event": "card_notice", "status": card_notify.status_of(result),

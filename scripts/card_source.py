@@ -52,7 +52,8 @@ def client_for(company_id, config=None, root=None, ref=None, block=None, opener=
     if tracker == "github":
         import github_issues_client as gic
         try:
-            return tracker, gic.from_company(company_id, config, root, ref, gic.status_labels(block), opener)
+            return tracker, gic.from_company(company_id, config, root, ref, gic.status_labels(block), opener,
+                                             gic.board_statuses(block))
         except gic.GitHubIssuesError as e:
             raise CardError(str(e), e.code)
     import jira_client
@@ -64,13 +65,14 @@ def client_for(company_id, config=None, root=None, ref=None, block=None, opener=
 
 def target_of(tracker, block, status_key):
     """What a status of the flow becomes in the tracker: the Jira status name of `sdlc.jira_status`, or the status itself
-    for GitHub (its label comes from `sdlc.github_labels`). None = nothing to do."""
+    for GitHub (its column comes from `sdlc.github_status` with a board, its label from `sdlc.github_labels` without
+    one). None = nothing to do."""
     if not status_key:
         return None
     if tracker == "github":
         import github_issues_client as gic
-        labels = gic.status_labels(block)
-        return status_key if (labels.get(status_key) or status_key == "done") else None
+        mapped = gic.status_labels(block).get(status_key) or gic.board_statuses(block).get(status_key)
+        return status_key if (mapped or status_key == "done") else None
     statuses = (block or {}).get("jira_status") if isinstance((block or {}).get("jira_status"), dict) else {}
     return str(statuses.get(status_key) or "").strip() or None
 
@@ -82,7 +84,7 @@ def move(tracker, client, key, block, status_key):
     if not target:
         return None
     if tracker == "github":
-        return client.set_status(key, target)
+        return client.set_status(key, target) if client.handles(target) else None
     return client.transition(key, target)
 
 

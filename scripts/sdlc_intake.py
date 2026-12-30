@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """
-sdlc_intake.py - the intake of jarvis-sdlc: picks the cards of a company in Jira and sets going again the ones that
-stopped, without Slack and without anybody typing a command.
+sdlc_intake.py - the intake of jarvis-sdlc: picks the cards of a company in Jira, or on its GitHub Projects board, and
+sets going again the ones that stopped, without Slack and without anybody typing a command.
 
 One execution does two things, for one company or for every company that has the intake turned on:
 
@@ -25,7 +25,14 @@ One execution does two things, for one company or for every company that has the
      `sdlc.approvers`), never by the display name. `intake.responders` limits who can answer; empty = anybody who can
      comment on the card. A comment is acted on once (its id is kept in <sdlc-dir>/intake.json).
 
-The intake is a pull: Jira never calls the machine. Run it on a schedule - setups/windows/schedule-intake.ps1 on the
+GitHub (`companies[].tracker = "github"`): the cards are the open issues of the company's repository on its board
+(`companies[].github.project`). A rule names the assignee (a login, or `me` = the account of the token) and the column
+of the board; its `board`, when given, must be the company's board, and `jql` does not apply. Only the comments of the
+repository's owners, members and collaborators are read; `intake.approvers` and `intake.responders` hold logins; the
+approval by column reads the moves of the board's Status field made by a person, never by a workflow of the board. The
+prefix defaults to `/jarvis`, since `@jarvis` would mention a GitHub user of that name.
+
+The intake is a pull: neither Jira nor GitHub ever calls the machine. Run it on a schedule - setups/windows/schedule-intake.ps1 on the
 machine that runs Jarvis, or the jarvis-sdlc-intake workflow on a runner.
 
 Usage:
@@ -38,7 +45,7 @@ Usage:
   --dry-run   prints what would be done; runs nothing and marks no comment as read
 
 Last line: `result=OK companies=<n> picked=<n> replanned=<n> answered=<n> approved=<n> resumed=<n> ignored=<n>`.
-Exit code: 0 ok · 2 configuration · 3 Jira refused or did not answer · 12 stopped at the usage limit.
+Exit code: 0 ok · 2 configuration · 3 the tracker refused or did not answer · 12 stopped at the usage limit.
 """
 
 import argparse
@@ -52,12 +59,15 @@ if HERE not in sys.path:
 
 import card_notify  # noqa: E402
 import card_ready  # noqa: E402
+import github_issues_client as gic  # noqa: E402
 import jira_client  # noqa: E402
 import sdlc_result as sr  # noqa: E402
 from jira_client import fold  # noqa: E402
 
 STATE_FILE = "intake.json"
 DEFAULT_PREFIX = "@jarvis"
+GITHUB_PREFIX = "/jarvis"   # on GitHub, `@jarvis` mentions (and notifies) the user of that name
+TRACKER_ERRORS = (jira_client.JiraError, gic.GitHubIssuesError)
 DEFAULT_MAX = 1
 APPROVAL_MODES = ("comment", "column")
 APPROVE_WORDS = ("ok", "okay", "approve", "approved", "lgtm", "aprovar", "aprovado", "aprovo")
@@ -81,8 +91,9 @@ def _text(value):
     return str(value).strip() if isinstance(value, (str, int)) and not isinstance(value, bool) else ""
 
 
-def settings(block):
-    """`sdlc.intake` of a company with its defaults applied."""
+def settings(block, tracker=None):
+    """`sdlc.intake` of a company with its defaults applied. `tracker` picks the default prefix and where the approved
+    status comes from (sdlc.jira_status or sdlc.github_status); None = whichever of them is set."""
     raw = block.get("intake") if isinstance(block.get("intake"), dict) else {}
     try:
         limit = max(1, int(raw.get("max_per_run") or DEFAULT_MAX))
@@ -95,34 +106,51 @@ def settings(block):
         rules.append({"board": _text(rule.get("board")), "assignee": _text(rule.get("assignee")),
                       "column": _text(rule.get("column")), "jql": _text(rule.get("jql")), "root": _text(rule.get("root"))})
     statuses = block.get("jira_status") if isinstance(block.get("jira_status"), dict) else {}
+    columns = block.get("github_status") if isinstance(block.get("github_status"), dict) else {}
+    approved = {"jira": _text(statuses.get("approved")), "github": _text(columns.get("approved"))}
     return {"enabled": raw.get("enabled") is True, "max_per_run": limit,
-            "prefix": _text(raw.get("prefix")) or DEFAULT_PREFIX,
+            "prefix": _text(raw.get("prefix")) or (GITHUB_PREFIX if tracker == "github" else DEFAULT_PREFIX),
             "approval": fold(raw.get("approval")) or APPROVAL_MODES[0],
             "responders": [_text(r) for r in (raw.get("responders") if isinstance(raw.get("responders"), list) else []) if _text(r)],
             "approvers": {_text(k): _text(v) for k, v in approvers.items() if _text(k) and _text(v)},
-            "approved_status": _text(statuses.get("approved")), "rules": rules}
+            "approved_status": approved[tracker] if tracker in approved else (approved["jira"] or approved["github"]),
+            "rules": rules}
 
 
-def problems(conf, tracker="jira", root=None):
+def problems(conf, tracker="jira", root=None, board=None):
     """What stops the intake of a company; empty list = it can run. An incomplete rule is a problem, never a wider
-    search: a card is picked by board, assignee and column together."""
+    search: a card is picked by board, assignee and column together. `board`: the company's GitHub board (github.project)."""
     out = []
-    if tracker != "jira":
-        out.append("the intake reads Jira boards: it does not apply to a company whose cards are GitHub issues")
+    github = tracker == "github"
+    if github and not board:
+        out.append("the intake of a company whose cards are GitHub issues reads its board: set companies[].github.project")
     if conf["approval"] not in APPROVAL_MODES:
         out.append(f"sdlc.intake.approval must be one of {', '.join(APPROVAL_MODES)} (found: {conf['approval']})")
     if conf["approval"] == "column" and not conf["approved_status"]:
-        out.append("sdlc.intake.approval = column needs sdlc.jira_status.approved: the status an approver moves the card to")
+        where = "sdlc.github_status.approved: the column" if github else "sdlc.jira_status.approved: the status"
+        out.append(f"sdlc.intake.approval = column needs {where} an approver moves the card to")
+    if github and board and conf["approval"] == "column" and board["status_field"].lower() != gic.DEFAULT_STATUS_FIELD.lower():
+        out.append(f"sdlc.intake.approval = column needs the board's {gic.DEFAULT_STATUS_FIELD} field (GitHub records who "
+                   f"moved a card for that field only; github.project.status_field is {board['status_field']})")
     if conf["prefix"].startswith(card_notify.MARKER):
         out.append(f"sdlc.intake.prefix cannot start with {card_notify.MARKER}: that marks the notices of the flow itself")
     if not conf["rules"]:
         out.append("sdlc.intake.rules is empty: a rule names the board, the assignee and the column of the cards to pick")
     for n, rule in enumerate(conf["rules"], 1):
-        missing = [name for name in ("board", "assignee", "column") if not rule[name]]
-        if missing:
-            out.append(f"sdlc.intake.rules[{n}] has no {', '.join(missing)}: board, assignee and column are all required")
-        elif jira_client.board_id(rule["board"]) is None:
-            out.append(f"sdlc.intake.rules[{n}].board is not a board: paste its URL (.../boards/<number>)")
+        if github:
+            missing = [name for name in ("assignee", "column") if not rule[name]]
+            ruled = gic.parse_board(rule["board"]) if rule["board"] else None
+            if missing:
+                out.append(f"sdlc.intake.rules[{n}] has no {', '.join(missing)}: assignee and column are required")
+            elif rule["board"] and board and (not ruled or ruled["number"] != board["number"]
+                                               or (ruled["owner"] and board["owner"] and ruled["owner"].lower() != board["owner"].lower())):
+                out.append(f"sdlc.intake.rules[{n}].board is not the company's board (github.project): leave it empty")
+        else:
+            missing = [name for name in ("board", "assignee", "column") if not rule[name]]
+            if missing:
+                out.append(f"sdlc.intake.rules[{n}] has no {', '.join(missing)}: board, assignee and column are all required")
+            elif jira_client.board_id(rule["board"]) is None:
+                out.append(f"sdlc.intake.rules[{n}].board is not a board: paste its URL (.../boards/<number>)")
         where = root or rule["root"]
         if not where:
             out.append(f"sdlc.intake.rules[{n}] has no root: the local folder of the repository its cards are developed in")
@@ -131,9 +159,9 @@ def problems(conf, tracker="jira", root=None):
     return out
 
 
-def replies(block):
+def replies(block, tracker=None):
     """How people answer on the card, for the notices (card_notify.text); None when the company has no intake."""
-    conf = settings(block)
+    conf = settings(block, tracker)
     if not conf["enabled"]:
         return None
     return {"prefix": conf["prefix"], "approval": conf["approval"], "approved_status": conf["approved_status"]}
@@ -243,8 +271,13 @@ class Intake:
     def __init__(self, company, cfg, opts, run, client, out=print, paths_for=None):
         self.company, self.cfg, self.opts, self.run, self.client, self.out = company, cfg, opts, run, client, out
         self.id = company["id"]
+        self.tracker = company.get("tracker") or "jira"
         self.block = card_ready.sdlc_block(cfg, self.id)
-        self.conf = settings(self.block)
+        self.conf = settings(self.block, self.tracker)
+        self.only = opts.key
+        if opts.key and self.tracker == "github":
+            ref = gic.parse_ref(opts.key)
+            self.only = gic.key_for(ref["number"]) if ref else opts.key
         self.counts = dict.fromkeys(COUNTERS, 0)
         self.limit = False
         self.paths_for = paths_for or self._paths
@@ -293,6 +326,13 @@ class Intake:
             state["moves"].append(move)
         save_state(sdlc_dir, state)
 
+    def comments(self, key):
+        """The comments of the card in the shape the intake reads. On GitHub only the repository's owners, members and
+        collaborators count, and the author is the login."""
+        if self.tracker != "github":
+            return self.client.comments(key)
+        return [dict(c, author_id=c.get("author")) for c in self.client.comments(key, trusted_only=True)]
+
     def refuse(self, key, comment):
         """A person who is not an approver said OK: told once on the card, so that the OK is not waited for in vain."""
         self.counts["ignored"] += 1
@@ -301,7 +341,7 @@ class Intake:
             return
         try:
             self.client.add_comment(key, card_notify.not_approver(self.company.get("language"), comment.get("author") or "?"))
-        except jira_client.JiraError as e:
+        except TRACKER_ERRORS as e:
             print(f"sdlc_intake: {key}: {e}", file=sys.stderr)
 
     # -- the cards that stopped ---------------------------------------------- #
@@ -321,7 +361,7 @@ class Intake:
             return
         state = load_state(sdlc_dir)
         since = jira_client.parse_time(result.get("updated_at"))
-        commands = new_commands(self.client.comments(key), self.conf, state, last_notice(sdlc_dir), since)
+        commands = new_commands(self.comments(key), self.conf, state, last_notice(sdlc_dir), since)
         if status == sr.NEEDS_INPUT:
             self.answer(key, root, sdlc_dir, state, commands)
         elif status == sr.FAILED:
@@ -368,7 +408,7 @@ class Intake:
             elif word in APPROVE_WORDS and self.conf["approval"] == "comment":
                 name = approver_name(self.block, self.conf, comment.get("author_id"))
                 if name:
-                    action, by, reference, used = "approve", name, f"jira-comment:{comment.get('id')}", comment
+                    action, by, reference, used = "approve", name, f"{self.tracker}-comment:{comment.get('id')}", comment
                 else:
                     self.refuse(key, comment)
             else:
@@ -383,7 +423,8 @@ class Intake:
                     move = entry["id"]
                     name = approver_name(self.block, self.conf, entry.get("author_id"))
                     if name:
-                        action, by, reference = "approve", name, f"jira-changelog:{entry['id']}"
+                        action, by, reference = "approve", name, (f"github-board:{entry['id']}" if self.tracker == "github"
+                                                                  else f"jira-changelog:{entry['id']}")
                     else:
                         self.consume(sdlc_dir, state, move=move)
                         self.refuse(key, {"id": f"changelog:{move}", "author": entry.get("author")})
@@ -413,6 +454,8 @@ class Intake:
     # -- the new cards -------------------------------------------------------- #
 
     def pick(self, rule, root, paths):
+        if self.tracker == "github":
+            return self.pick_github(rule, paths)
         board = jira_client.board_id(rule["board"])
         statuses = jira_client.column_statuses(self.client.board_columns(board), rule["column"])
         who = self.client.resolve_user(rule["assignee"])
@@ -432,6 +475,21 @@ class Intake:
             if not self.opts.dry_run:
                 self.call("plan", key, root)
 
+    def pick_github(self, rule, paths):
+        who = self.client.resolve_user(rule["assignee"])
+        number = gic.parse_ref(self.only)["number"] if self.only else None
+        for issue in self.client.board_issues(rule["column"], who, number):
+            if self.limit or self.counts["picked"] >= self.conf["max_per_run"]:
+                return
+            key = issue["key"]
+            sdlc_dir = os.path.join(paths.task(key), "sdlc")
+            if sr.load(sdlc_dir) is not None or os.path.isfile(os.path.join(sdlc_dir, "run.lock")):
+                continue
+            self.say(key, "plan", f"board={self.client.board_label()} column=\"{rule['column']}\"")
+            self.counts["picked"] += 1
+            if not self.opts.dry_run:
+                self.call("plan", key, self.root_of(rule))
+
     # -- one execution -------------------------------------------------------- #
 
     def execute(self):
@@ -449,7 +507,7 @@ class Intake:
                 except (OSError, ValueError):
                     continue
                 key = (result or {}).get("key") or name
-                if result is None or (self.opts.key and fold(key) != fold(self.opts.key)):
+                if result is None or (self.only and fold(key) != fold(self.only)):
                     continue
                 if self.limit:
                     return
@@ -481,10 +539,32 @@ def chosen(cfg, comps, opts):
     return out
 
 
+def company_board(company):
+    """The company's GitHub board, its owner being the owner of github.repo when the board does not name one."""
+    github = company.get("github") or {}
+    board = gic.parse_board(github.get("project"))
+    if board and not board["owner"]:
+        repo = gic.parse_repo(github.get("repo"))
+        board["owner"] = repo[1].split("/")[0] if repo else ""
+    return board
+
+
+def tracker_client(company, block, conf, opts):
+    """The client of the company's cards: Jira, or its GitHub issues (the repository comes from github.repo, else from
+    the origin of the repository of the rules)."""
+    if (company.get("tracker") or "jira") != "github":
+        return jira_client.from_company(company["id"], opts.config)
+    roots = [opts.root] if opts.root else [rule["root"] for rule in conf["rules"] if rule["root"]]
+    root = os.path.abspath(os.path.expanduser(roots[0])) if roots else None
+    return gic.from_company(company["id"], opts.config, root, labels=gic.status_labels(block),
+                            statuses=gic.board_statuses(block))
+
+
 def main(argv=None, run=None, client_for=None, out=print):
     import jarvis_company
-    p = argparse.ArgumentParser(prog="sdlc_run.py intake", description="Picks the Jira cards of a company and sets going "
-                                "again the ones that stopped (answers, approvals and retries written on the card).")
+    p = argparse.ArgumentParser(prog="sdlc_run.py intake", description="Picks the cards of a company (Jira, or its GitHub "
+                                "board) and sets going again the ones that stopped (answers, approvals and retries "
+                                "written on the card).")
     p.add_argument("--company", default=None, help="id of the company")
     p.add_argument("--all", action="store_true", help="every company with sdlc.enabled and sdlc.intake.enabled")
     p.add_argument("--root", default=None, help="repository of every rule (default: the root of each rule)")
@@ -504,7 +584,6 @@ def main(argv=None, run=None, client_for=None, out=print):
     if run is None:
         import sdlc_run
         run = sdlc_run.main
-    client_for = client_for or (lambda company_id: jira_client.from_company(company_id, opts.config))
     try:
         _, cfg, comps = jarvis_company.load(opts.config)
         companies = chosen(cfg, comps, opts)
@@ -514,11 +593,12 @@ def main(argv=None, run=None, client_for=None, out=print):
     total, worst, done = dict.fromkeys(COUNTERS, 0), 0, 0
     for company in companies:
         block = card_ready.sdlc_block(cfg, company["id"])
-        conf = settings(block)
+        tracker = company.get("tracker") or "jira"
+        conf = settings(block, tracker)
         if block.get("enabled") is not True or not conf["enabled"]:
             out(f"intake: company={company['id']} result=DISABLED")
             continue
-        found = problems(conf, company.get("tracker") or "jira", opts.root)
+        found = problems(conf, tracker, opts.root, company_board(company))
         if found:
             for problem in found:
                 print(f"sdlc_intake: {company['id']}: {problem}", file=sys.stderr)
@@ -526,9 +606,10 @@ def main(argv=None, run=None, client_for=None, out=print):
             continue
         intake = None
         try:
-            intake = Intake(company, cfg, opts, run, client_for(company["id"]), out)
+            client = client_for(company["id"]) if client_for else tracker_client(company, block, conf, opts)
+            intake = Intake(company, cfg, opts, run, client, out)
             intake.execute()
-        except jira_client.JiraError as e:
+        except TRACKER_ERRORS as e:
             print(f"sdlc_intake: {company['id']}: {e}", file=sys.stderr)
             worst = max(worst, 2 if e.code == 2 else 3)
         done += 1

@@ -4,8 +4,10 @@
 
 Uma empresa pode planejar no GitHub Issues em vez do Jira. Com `companies[].tracker = "github"`, as issues do
 repositório da empresa são os cards dela: o `jarvis-dev` lê uma issue na etapa Constitution como lê um card do Jira, e o
-`jarvis-sdlc` leva uma issue pelo fluxo desassistido, movendo-a entre os status com labels e fechando-a no fim. A
-escolha é por empresa; uma empresa sem `tracker` (ou com `"jira"`) funciona exatamente como antes.
+`jarvis-sdlc` leva uma issue pelo fluxo desassistido, movendo-a pelas colunas do quadro do GitHub Projects da empresa
+(ou entre labels, quando não há quadro) e fechando-a no fim. O intake pega issues desse quadro, e os agentes que
+documentam stories e pré-refinam tarefas também trabalham com issues. A escolha é por empresa; uma empresa sem
+`tracker` (ou com `"jira"`) funciona exatamente como antes.
 
 **Índice**
 
@@ -14,9 +16,11 @@ escolha é por empresa; uma empresa sem `tracker` (ou com `"jira"`) funciona exa
 - [Configurar uma empresa](#configurar-uma-empresa)
 - [Como citar uma issue](#como-citar-uma-issue)
 - [Canais de leitura e a origem do card](#canais-de-leitura-e-a-origem-do-card)
+- [Acesso dos agentes](#acesso-dos-agentes)
 - [O cliente de linha de comando](#o-cliente-de-linha-de-comando)
 - [Segurança](#segurança)
 - [jarvis-sdlc com issues do GitHub](#jarvis-sdlc-com-issues-do-github)
+- [O intake num quadro do GitHub](#o-intake-num-quadro-do-github)
 - [Testes de aceitação](#testes-de-aceitação)
 - [O que não é suportado](#o-que-não-é-suportado)
 
@@ -34,6 +38,7 @@ No arquivo de uso (`jarvis.config.json`, fora do repositório):
     "github": {
       "repo": "acme-org/shop",
       "api_url": null,
+      "project": { "owner": "acme-org", "number": 5, "status_field": null },
       "token": null,
       "store_token": false
     }
@@ -45,7 +50,8 @@ No arquivo de uso (`jarvis.config.json`, fora do repositório):
 | --- | --- |
 | `tracker` | `"jira"` (padrão; `null` é Jira) ou `"github"` |
 | `github.repo` | `owner/nome` do repositório das issues. `null` = o remote `origin` do repositório do projeto, resolvido a cada execução |
-| `github.api_url` | Só para GitHub Enterprise Server: `https://<host>/api/v3`. `null` = github.com, ou derivado do host de `repo` quando `repo` é informado como URL |
+| `github.api_url` | Só para GitHub Enterprise Server: `https://<host>/api/v3`. `null` = github.com, ou derivado do host de `repo` quando `repo` é informado como URL. Só `https://` é aceito |
+| `github.project` | Opcional: o quadro do GitHub Projects dos cards - `owner` (organização ou usuário; `null` = o dono de `repo`), `number` (o `5` de `https://github.com/orgs/acme-org/projects/5`) e `status_field` (o campo de seleção única das colunas; `null` = `Status`). A URL do quadro vale no lugar do objeto. Sem número não há quadro, e os status são labels |
 | `github.token` | O token da empresa, quando `store_token` é `true` |
 | `github.store_token` | `false` guarda o token só na variável `JARVIS_GITHUB_TOKEN_<ID>`; `null` = o setup pergunta |
 
@@ -56,7 +62,8 @@ preferência de uma conta de serviço ou de um GitHub App da empresa, com:
 
 | Permissão | Para quê |
 | --- | --- |
-| **Issues** leitura/escrita no repositório das issues | Ler a issue e os comentários; comentar, trocar labels e fechar (`jarvis-sdlc`) |
+| **Issues** leitura/escrita no repositório das issues | Ler a issue e os comentários; comentar, trocar labels, criar, atualizar e fechar |
+| **Projects** leitura/escrita do dono do quadro (organização ou usuário) | Só com `github.project`: ler a coluna de um card, movê-lo, colocar uma issue nova no quadro, e o intake. Um token clássico precisa de `read:project` / `project` |
 | **Contents** e **Pull requests** leitura/escrita no repositório do código | Só para o `jarvis-sdlc`: a branch e o pull request do card |
 
 Só com o `jarvis-dev`, Issues leitura basta para ler o card; escrita só é necessária para publicar na issue o
@@ -67,13 +74,16 @@ comentário dos testes de aceitação.
 ```bash
 python setups/setup.py --company acme --tracker github --github-repo acme-org/shop
 python setups/setup.py --company acme --tracker github --github-repo acme-org/shop --github-api-url https://git.acme.com/api/v3
+python setups/setup.py --company acme --tracker github --github-project https://github.com/orgs/acme-org/projects/5
 python setups/setup.py --show        # a linha dos cards: GitHub Issues, repositório, de onde vem o token
 ```
 
 O token é digitado no prompt seguro (`--github-token` existe, mas o deixa no histórico do shell). Sem `--github-repo`, o
 setup pergunta o repositório; Enter mantém o `origin` de cada projeto. Ele testa o token contra o repositório (ou contra
 a conta, sem repositório) antes de salvar e não grava nada da empresa quando o teste falha (`--skip-test` pula o teste).
-No setup interativo, uma empresa nova ainda sem Jira recebe a pergunta `jira | github`.
+Com quadro, ele também lê o quadro e o campo de status e lista as colunas - os nomes que o `sdlc.github_status` usa;
+`--github-project none` tira o quadro. No setup interativo, uma empresa nova ainda sem Jira recebe a pergunta
+`jira | github`, e uma empresa ainda sem quadro é perguntada por um (Enter = nenhum).
 
 `python scripts/jarvis_company.py resolve acme` mostra a linha `cards`; `python scripts/card_source.py --company acme`
 imprime `jira` ou `github`.
@@ -121,6 +131,26 @@ campos ficam assim: título → resumo, corpo → descrição, labels e mileston
 O fluxo desassistido (`jarvis-sdlc`) roda como scripts num runner, que não conseguem chamar o MCP de uma ferramenta:
 ele sempre usa a API REST com o token da empresa.
 
+## Acesso dos agentes
+
+Os agentes que trabalham num card a pedido do usuário - `jira-story`, `pre-refinement-dev`, `pre-refinement-qa`,
+`design-feasibility` e `e2e-qa` - seguem as mesmas regras nas issues de uma empresa cujos cards são issues do GitHub
+(`python3 scripts/card_source.py --company <id>` imprime `github`):
+
+| O quê | Canal |
+| --- | --- |
+| Ler a issue e os comentários | A ordem da tabela acima: o MCP do GitHub, `gh issue view <n> --repo <repositório da empresa>`, `github_issues_client.py get` / `comments`, conteúdo colado |
+| Escrever: comentar, criar, atualizar, mover | Só `github_issues_client.py --company <id>` (`comment`, `create`, `update`, `transition`), com o token da empresa. Nunca o MCP nem o `gh`: eles escrevem como quem está autenticado neles, não como a empresa |
+
+- Um agente só escreve depois que o usuário aprovou aquele texto: os pré-refinamentos e a viabilidade do design
+  analisam numa execução e publicam em outra, depois do "sim".
+- Sem o token da empresa, o agente devolve o texto para uma pessoa publicar à mão.
+- Uma issue não recebe anexos pela API: o `e2e-qa` publica o texto e lista os arquivos para arrastar para o
+  comentário.
+- O modo teste dos pré-refinamentos lê o corpo atual: o histórico de edição de uma issue não é lido.
+- O `jira-story` escreve a story como corpo da issue, no mesmo formato; não há campo de tipo, épico nem story points,
+  então a estimativa fica na seção dela no corpo.
+
 ## O cliente de linha de comando
 
 ```bash
@@ -128,7 +158,10 @@ python3 <jarvis-root>/scripts/github_issues_client.py --company <id> [--root <re
 python3 <jarvis-root>/scripts/github_issues_client.py --company <id> [--root <repo>] get <REF> [--json]
 python3 <jarvis-root>/scripts/github_issues_client.py --company <id> [--root <repo>] comments <REF> [--json] [--trusted-only]
 python3 <jarvis-root>/scripts/github_issues_client.py --company <id> [--root <repo>] comment <REF> (--text "..." | --file <path>) [--marker <token>]
-python3 <jarvis-root>/scripts/github_issues_client.py --company <id> [--root <repo>] transition <REF> --to <approved|in_progress|in_review|blocked|done>
+python3 <jarvis-root>/scripts/github_issues_client.py --company <id> [--root <repo>] transition <REF> --to <picked|approved|in_progress|in_review|blocked|done>
+python3 <jarvis-root>/scripts/github_issues_client.py --company <id> [--root <repo>] board [--json]
+python3 <jarvis-root>/scripts/github_issues_client.py --company <id> [--root <repo>] create --title "..." [--body-file <path>] [--labels a,b] [--assignees u1,u2] [--repo owner/nome] [--no-board] [--json]
+python3 <jarvis-root>/scripts/github_issues_client.py --company <id> [--root <repo>] update <REF> [--title "..."] [--body-file <path>] [--add-labels a,b] [--remove-labels a,b] [--assignees u1,u2] [--state open|closed] [--json]
 ```
 
 - `<REF>` é qualquer forma da tabela acima. `key` só resolve a referência, sem requisição
@@ -136,9 +169,15 @@ python3 <jarvis-root>/scripts/github_issues_client.py --company <id> [--root <re
 - `--root` é o repositório do projeto, cujo `origin` define o repositório das issues quando `github.repo` está vazio.
 - `--marker` mantém um comentário por marcador (o comentário é atualizado em vez de repetido).
 - Um número de pull request é recusado: o endpoint de issues também devolve pull requests.
+- `board` mostra o quadro da empresa: o título, o campo de status e as colunas dele.
+- `create` abre uma issue no repositório da empresa (ou `--repo`, no mesmo GitHub) e, com quadro, coloca-a no quadro;
+  uma falha ali não desfaz a issue (saída `3`, com a referência da issue criada). É o único caso em que o fluxo coloca
+  uma issue num quadro.
+- `update` adiciona e tira labels uma a uma, nunca as substitui: as labels de status do fluxo ficam.
 
-Códigos de saída: `0` ok · `2` configuração (tracker errado, sem token, sem repositório) · `3` o GitHub recusou, não
-respondeu, ou o número não é de uma issue · `4` status desconhecido. Um 404 (issue ou repositório que o token não vê),
+Códigos de saída: `0` ok · `2` configuração (tracker errado, sem token, sem repositório, sem quadro, `api_url` sem
+https) · `3` o GitHub recusou, não respondeu, ou o número não é de uma issue · `4` status desconhecido, um status sem
+coluna, ou uma issue que não está no quadro. Um 404 (issue ou repositório que o token não vê),
 403 (o token não tem a permissão Issues), 401 (token expirado ou revogado) e um limite de requisições atingido têm cada
 um a sua mensagem.
 
@@ -156,13 +195,31 @@ um a sua mensagem.
 - **O uso interativo nunca escreve numa issue** - nem comentário, nem label, nem fechamento - sem a autorização
   explícita do usuário para aquela ação.
 - **Uma empresa, um token.** Nunca `GITHUB_TOKEN` / `GH_TOKEN`, nunca o token de outra empresa.
+- **O token só vai por https, e só para o host dele.** Um endereço que não é `https://` é recusado antes de qualquer
+  requisição, e um redirecionamento para outro host ou para http é recusado em vez de seguido (levaria o token junto).
+- **Nenhum segredo numa mensagem.** As credenciais de uma URL (`https://usuario:token@...`), parâmetros sensíveis da
+  query e tokens do GitHub são mascarados em todo erro, referência e link do card.
 
 ## jarvis-sdlc com issues do GitHub
 
 Tudo de [sdlc.md](sdlc.md) vale; o que muda é como o card se move.
 
-**Status viram labels.** Uma issue só está aberta ou fechada, então os status do fluxo viram labels, configuradas por
-empresa em `sdlc.github_labels`:
+**Status no quadro.** Com `github.project`, o status do card é a coluna dele no quadro, e cada status do fluxo é uma
+coluna, configurada em `sdlc.github_status` com os nomes exatamente como no quadro (`github_issues_client.py board`
+lista as colunas):
+
+```json
+"sdlc": {
+  "github_status": { "picked": "Planning", "approved": "Ready", "in_progress": "In Progress",
+                     "in_review": "In Review", "blocked": "Blocked", "done": "Done" }
+}
+```
+
+Um status deixado `null` não é movido; `done` sempre fecha a issue também. Uma issue que não está no quadro é um erro: o
+fluxo nunca coloca sozinho uma issue que já existe num quadro. Com quadro, as labels não são usadas.
+
+**Status como labels, sem quadro.** Uma issue só está aberta ou fechada, então os status do fluxo viram labels,
+configuradas por empresa em `sdlc.github_labels`:
 
 | Status | Label padrão | Observação |
 | --- | --- | --- |
@@ -183,8 +240,8 @@ anterior e coloca a nova. O `close`, depois do deploy, move o card para `done` e
 
 **Gate de entrada.** O `card_ready.py` confere o mesmo que para o Jira - registro de aprovação, aprovador na lista,
 critérios de aceite (uma lista de tarefas `- [ ]` no corpo da issue conta) - e também que a issue está aberta e, quando
-`github_labels.approved` está definida explicitamente, que ela tem essa label. Uma label sozinha nunca deixa um card
-pronto.
+a empresa definiu, que a issue está na coluna `github_status.approved` do quadro (com quadro) ou tem a label
+`github_labels.approved` (sem quadro). Uma coluna ou uma label sozinha nunca deixa um card pronto.
 
 **Comandos.** Os mesmos de um card do Jira; a chave pode vir em qualquer forma e vira `GH-<número>`:
 
@@ -198,11 +255,43 @@ python scripts/sdlc_run.py run  '#123'  --company acme
 issue. No runner esse token vira `JARVIS_GITHUB_TOKEN_<ID>`. O token do próprio job só alcança o repositório onde o
 workflow roda: quando as issues ficam em outro repositório, o `JARVIS_PR_TOKEN` precisa de **Issues** leitura/escrita
 nele. Uma empresa que planeja no GitHub não precisa de `JARVIS_JIRA_TOKEN`. No `JARVIS_CONFIG_JSON`, a empresa precisa
-de `tracker` e, quando as issues não estão no repositório do workflow, de `github.repo`.
+de `tracker` e, quando as issues não estão no repositório do workflow, de `github.repo`. Um quadro pertence a uma
+organização ou a um usuário, que o token do próprio job não lê: com `github.project`, o `JARVIS_PR_TOKEN` precisa da
+permissão Projects do dono do quadro.
 
 **O pull request cita o card com `Refs`.** Nunca `Closes #N`, `Fixes #N` ou `Resolves #N`: no merge, essas palavras
 fecham a issue antes do deploy. O `validate_resume.py` reprova um texto de pull request com uma palavra de fechamento
 seguida de uma referência de issue; o próprio fluxo fecha a issue no `close`.
+
+## O intake num quadro do GitHub
+
+O intake ([sdlc.md](sdlc.md#onde-um-card-começa-e-onde-as-pessoas-respondem)) trabalha no quadro da empresa quando os
+cards dela são issues do GitHub:
+
+```json
+"sdlc": {
+  "github_status": { "picked": "Planning", "approved": "Ready" },
+  "intake": {
+    "enabled": true,
+    "approval": "comment",
+    "approvers": { "maria-souza": "Maria Souza" },
+    "rules": [ { "assignee": "me", "column": "Todo", "root": "C:/dev/shop" } ]
+  }
+}
+```
+
+- **O que é pego.** Uma regra diz o responsável (um login, ou `me` = a conta do token da empresa) e uma coluna do
+  quadro. O quadro é o `github.project`; o `board` de uma regra, quando informado, tem de ser esse quadro, e `jql` não
+  se aplica. Só issues abertas do repositório da empresa são pegas: uma issue de outro repositório no mesmo quadro
+  receberia um `GH-<n>` que cita outro card. Um card pego vai para `github_status.picked`, quando definido.
+- **Quem é lido.** Só os comentários de owners, members e collaborators do repositório. `intake.approvers` e
+  `intake.responders` guardam logins do GitHub.
+- **O prefixo é `/jarvis`.** No GitHub, `@jarvis` é a menção de um usuário com esse nome, que seria notificado num
+  repositório público. `/jarvis ok` aprova, `/jarvis <resposta>` responde, `/jarvis retomar` tenta de novo. O
+  `sdlc.intake.prefix` troca o prefixo.
+- **Aprovação pela coluna** (`intake.approval = "column"`) lê na linha do tempo da issue quem moveu o card para
+  `github_status.approved`; um movimento feito por um workflow do quadro não é aprovação. O GitHub registra esses
+  movimentos só para o campo `Status` nativo do quadro, então esse modo precisa de `status_field` igual a `Status`.
 
 ## Testes de aceitação
 
@@ -211,8 +300,10 @@ o comentário com o resultado; o relatório HTML fica com os artefatos (`<artefa
 
 ## O que não é suportado
 
-- GitHub Projects: campos, quadros e os status deles.
-- Criar ou editar issues (não há equivalente do agente `jira-story` para o GitHub).
-- Jira e GitHub juntos para uma empresa, ou sincronizar cards entre os dois.
-- Iniciar o fluxo automaticamente quando uma issue é aberta ou recebe uma label: um card continua começando por um
-  comando (`plan`), à mão, pela ponte do Slack ou por um `repository_dispatch`.
+- Jira e GitHub juntos para uma empresa, ou sincronizar cards entre os dois: uma empresa que usa os dois é configurada
+  como duas empresas.
+- Itens de rascunho de um quadro: um card é uma issue.
+- Uma empresa sem credenciais próprias: não há alternativa via `GITHUB_TOKEN`, `GH_TOKEN` nem `gh auth token`.
+- Anexos: uma issue não recebe anexos pela API.
+- Iniciar o fluxo no momento em que uma issue é aberta ou movida: o intake busca as issues num agendamento, e um card
+  também pode começar por um comando (`plan`), pela ponte do Slack ou por um `repository_dispatch`.

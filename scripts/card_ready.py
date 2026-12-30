@@ -12,8 +12,9 @@ that runs the flow:
   4. the card says what "done" means: its description has acceptance criteria (a task list `- [ ]` in a GitHub issue
      counts);
   5. the card is in the status configured as approved, when one is configured: `sdlc.jira_status.approved` for a Jira
-     card; for a GitHub issue (`companies[].tracker = "github"`), the label `sdlc.github_labels.approved` is on it.
-     A label never approves a card by itself: item 2 and 3 are always required.
+     card; for a GitHub issue (`companies[].tracker = "github"`), the column `sdlc.github_status.approved` of its
+     board (`companies[].github.project`), or, without a board, the label `sdlc.github_labels.approved` on it.
+     A column or a label never approves a card by itself: item 2 and 3 are always required.
 
 Usage:
   python3 <jarvis-root>/scripts/card_ready.py <KEY> --company <id> [--root <repository>] [--card-file <card.json>]
@@ -104,10 +105,24 @@ def check_card(block, issue):
 
 
 def check_issue(block, issue):
-    """Problems specific to a GitHub issue: closed, or without the approved label when the company configured one."""
+    """Problems specific to a GitHub issue: closed, or - when the company configured it - not in the approved column of
+    its board, or without the approved label when there is no board."""
     problems = []
     if str(issue.get("state") or "").lower() == "closed":
         problems.append(f"the issue {issue.get('reference') or issue.get('key')} is closed")
+    board = issue.get("board") if isinstance(issue.get("board"), dict) else None
+    if board:
+        columns = block.get("github_status") if isinstance(block.get("github_status"), dict) else {}
+        wanted = columns.get("approved")
+        if isinstance(wanted, str) and wanted.strip():
+            if board.get("error"):
+                problems.append(f"the board {board.get('project')} could not be read: {board['error']}")
+            elif not board.get("on_board"):
+                problems.append(f"the issue is not on the board {board.get('project')} (companies[].github.project)")
+            elif fold(board.get("status")) != fold(wanted):
+                problems.append(f"the issue is in the column '{board.get('status') or '(none)'}' of the board, not in "
+                                f"'{wanted.strip()}' (sdlc.github_status.approved)")
+        return problems
     labels = block.get("github_labels") if isinstance(block.get("github_labels"), dict) else {}
     wanted = labels.get("approved")
     if isinstance(wanted, str) and wanted.strip() and fold(wanted) not in {fold(n) for n in issue.get("labels") or []}:

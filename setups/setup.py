@@ -495,6 +495,31 @@ def test_github(api_url, repo, token):
         return False, f"HTTP {e.status} {hint}".strip() if e.status else str(e)
 
 
+def test_github_board(api_url, token, board):
+    """Reads the board and its status field. Returns (ok, message): the columns found, or why it failed."""
+    import github_api
+    import github_issues_client as gic
+    url = github_api.graphql_url_for(api_url)
+    name = f"{board['owner']}/projects/{board['number']}"
+    try:
+        data = github_api.graphql(None, token, gic.GQL_PROJECT, {"owner": board["owner"], "number": board["number"]},
+                                  timeout=20, url=url)
+        project = ((data.get("repositoryOwner") or {}).get("projectV2")) or {}
+        if not project.get("id"):
+            return False, f"board {name} not found, or the token cannot see it (Projects permission of its owner)"
+        data = github_api.graphql(None, token, gic.GQL_FIELD, {"project": project["id"], "field": board["status_field"]},
+                                  timeout=20, url=url)
+        field = ((data.get("node") or {}).get("field")) or {}
+        if not isinstance(field.get("options"), list):
+            return False, f"the board {name} has no single-select field '{board['status_field']}'"
+        columns = ", ".join(str(o.get("name")) for o in field["options"])
+        return True, f"board '{project.get('title')}' reached; columns of {field.get('name')}: {columns}"
+    except github_api.GitHubApiError as e:
+        if "INSUFFICIENT_SCOPES" in (e.detail or "") or "not accessible" in str(e).lower():
+            return False, f"the token has no Projects permission on {name} (read; write to move the status)"
+        return False, str(e)
+
+
 def configure_github(company, args, targeted):
     """GitHub Issues of ONE company (tracker = github): repository and token. False only when the connection test fails."""
     import github_issues_client as gic
@@ -506,6 +531,19 @@ def configure_github(company, args, targeted):
     repo = (args.github_repo if targeted else None) or gh.get("repo") or ""
     api_url = (args.github_api_url if targeted else None) or gh.get("api_url") or ""
     token = (args.github_token if targeted else None) or gh.get("token") or os.environ.get(env_token) or ""
+    project = getattr(args, "github_project", None) if targeted else None
+    current = gh.get("project") if isinstance(gh.get("project"), dict) else {}
+    if project is None and current.get("number") is None and not args.non_interactive:
+        project = ask(f"[{label}] GitHub Projects board of the cards (https://github.com/orgs/<owner>/projects/<n>; "
+                      "Enter = none, the statuses are labels)", default="") or ""
+    if project is not None:
+        board = gic.parse_board(project) if str(project).strip().lower() not in ("", "none", "-") else None
+        if str(project).strip().lower() not in ("", "none", "-") and not board:
+            print(f"setup: invalid board for {label}: {project} (use the URL https://github.com/orgs/<owner>/projects/<n>)",
+                  file=sys.stderr)
+            return False
+        current = dict(board, status_field=current.get("status_field") or None) if board else {"owner": "", "number": "", "status_field": None}
+        gh["project"] = current
     if not repo and gh.get("repo") is None:
         repo = ask(f"[{label}] Repository of the issues (owner/name; Enter = the origin remote of each project)",
                    non_interactive=args.non_interactive) or ""
@@ -515,12 +553,23 @@ def configure_github(company, args, targeted):
         return False
     if parsed and parsed[0] and parsed[0] != "github.com" and not api_url:
         api_url = f"https://{parsed[0]}/api/v3"
+    if api_url and not str(api_url).strip().lower().startswith("https://"):
+        print(f"setup: invalid GitHub API address for {label}: {api_url} (it must be https://; the token would travel in "
+              "clear text)", file=sys.stderr)
+        return False
     repo = parsed[1] if parsed else ""
     if not token:
         step("Create a fine-grained token with the permission Issues (read and write) of the repository; the same token "
              "opens the pull requests of jarvis-sdlc (Contents and Pull requests)")
         token = ask(f"[{label}] GitHub token (not shown while typing)", secret=True, non_interactive=args.non_interactive) or ""
     gh.update({"repo": repo or "", "api_url": api_url or None})
+    board = gic.parse_board(gh.get("project"))
+    if board and not board["owner"]:
+        if not repo:
+            print(f"setup: the board of {label} needs its owner (github.project.owner) when the repository comes from "
+                  "the origin of each project", file=sys.stderr)
+            return False
+        board["owner"] = repo.split("/")[0]
     if not token:
         step(f"[{label}] no GitHub token - reading the issues through the API is unavailable (the GitHub MCP or the gh CLI "
              f"of the tool, or the pasted content, still apply). Later: python setups/setup.py --company {cid} --tracker github")
@@ -534,6 +583,13 @@ def configure_github(company, args, targeted):
         print(f"setup: the GitHub test of {label} failed ({msg}). Nothing was written for this company; fix it and run again (or use --skip-test).", file=sys.stderr)
         return False
     step(f"[{label}] GitHub: {msg}")
+    if board and not args.skip_test:
+        ok, msg = test_github_board(api_url.rstrip("/") if api_url else "https://api.github.com", token, board)
+        if not ok:
+            print(f"setup: the board test of {label} failed ({msg}). Nothing was written for this company; fix it and "
+                  "run again (or use --skip-test).", file=sys.stderr)
+            return False
+        step(f"[{label}] GitHub Projects: {msg} - map the statuses of the flow in sdlc.github_status")
     store = gh.get("store_token")
     if store is None and not args.non_interactive:
         answer = ask(f"[{label}] Also keep the token in the configuration file? (it stays in plain text) y/N", default="n")
@@ -1092,7 +1148,9 @@ def show(cfg):
             gh = c["github"]
             print(f"      {'':<12} cards=GitHub Issues repo={gh['repo'] or '(origin of the project)'} "
                   f"token={mask(c['_github_token'])} ({gh['token_source'] or 'missing: ' + gh['token_env']})"
-                  + (f" api={gh['api_url']}" if gh['api_url'] else ""))
+                  + (f" api={gh['api_url']}" if gh['api_url'] else "")
+                  + (f" board={gh['project']['owner'] or '(owner of repo)'}/projects/{gh['project']['number']}"
+                     f" field={gh['project']['status_field']}" if gh.get('project') else ""))
     gj = jc.global_jev(cfg)
     print(f"  jev       /jarvis router (root block): {jc.jev_label(gj)} key={mask(gj['_key'])}")
     for c in comps:
@@ -1198,6 +1256,8 @@ def main(argv=None):
     p.add_argument("--github-repo", default=None, help="repository of the issues of the company of --company (owner/name; empty = the origin of each project)")
     p.add_argument("--github-api-url", default=None, help="REST API of a GitHub Enterprise Server (https://<host>/api/v3)")
     p.add_argument("--github-token", default=None, help="prefer to omit it and type it at the secure prompt")
+    p.add_argument("--github-project", default=None, help="GitHub Projects board of the cards of --company "
+                                                            "(https://github.com/orgs/<owner>/projects/<n>; none = labels)")
     # jev (per company; the root block, of the router, with --jev-global)
     p.add_argument("--jev-global", action="store_true", help="target of the JEV operations = the root `jev` block (/jarvis router), not a company")
     p.add_argument("--jev-api-key", default=None, help="TypeSafe API key (prefer to omit it and type it at the secure prompt)")
@@ -1212,7 +1272,7 @@ def main(argv=None):
         p.error("--tests-file goes with --enable tests")
     if (args.jira_base_url or args.jira_email or args.jira_token or args.company_name or args.company_group is not None
             or args.company_artifacts_dir or args.company_projects_root or args.tracker or args.github_repo
-            or args.github_api_url or args.github_token) and not args.company:
+            or args.github_api_url or args.github_token or args.github_project) and not args.company:
         p.error("--jira-*/--github-*/--tracker/--company-* require --company <id>")
     if (args.jev_api_key or args.jev_model or args.jev_shadow) and not (args.company or args.jev_global):
         p.error("--jev-* require --company <id> (the company's JEV) or --jev-global (the JEV of the /jarvis router)")

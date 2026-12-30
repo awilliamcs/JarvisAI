@@ -93,19 +93,23 @@ SDLC = {
         "blocking": None,    # levels that send the PR back to the fix; null = ["High"]
         "independent_tool": None,  # true = the review runs on a provider that wrote no code of the card; null = any provider
     },
-    "intake": {           # picks the cards in Jira and reads the answers written on them (sdlc_run.py intake); run it on
+    "intake": {           # picks the cards in Jira (or on the GitHub board of a company with tracker = github) and reads
+                          # the answers written on them (sdlc_run.py intake); run it on
                           # a schedule: setups/windows/schedule-intake.ps1, or the jarvis-sdlc-intake workflow
         "enabled": None,      # null/false = off: a card only starts by a command (Slack, the workflow, the terminal)
         "max_per_run": None,  # new cards picked in one execution; null = 1
-        "prefix": None,       # how a comment addressed to the flow starts; null = @jarvis
+        "prefix": None,       # how a comment addressed to the flow starts; null = @jarvis (on GitHub, /jarvis)
         "approval": None,     # "comment" = an approver comments `@jarvis ok`; "column" = an approver moves the card to
-                              # jira_status.approved; null = comment
-        "responders": None,   # Atlassian account ids allowed to answer on the card; null/[] = anybody who can comment
-        "approvers": None,    # {"<Atlassian account id>": "<name as in approvers>"}: who approves is checked by the
-                              # account, never by the display name (jira_client.py user <e-mail> prints the id)
+                              # jira_status.approved (github_status.approved, on GitHub); null = comment
+        "responders": None,   # Atlassian account ids (GitHub logins) allowed to answer on the card; null/[] = anybody
+                              # who can comment (on GitHub, only the owners, members and collaborators of the repository)
+        "approvers": None,    # {"<Atlassian account id | GitHub login>": "<name as in approvers>"}: who approves is
+                              # checked by the account, never by the display name (jira_client.py user <e-mail> prints the id)
         "rules": [            # a card is picked only when it meets the three criteria of one rule, never fewer
             # {"board": "<URL of the board>", "assignee": "<e-mail | account id | me>", "column": "<column of the board>",
             #  "jql": "<extra filter, optional>", "root": "<local folder of the repository of these cards>"}
+            # GitHub: {"assignee": "<login | me>", "column": "<column of the company's board>", "root": "..."} - the
+            # board is github.project, and only the issues of the company's repository are picked
         ],
     },
     "jira_status": {      # names of the statuses of the company's board (exactly as in Jira); null = no transition
@@ -116,7 +120,16 @@ SDLC = {
         "blocked": None,
         "done": None,
     },
-    "github_labels": {    # tracker = github: label of each status on the issue (the previous one is removed on each change)
+    "github_status": {    # tracker = github with a board (github.project): column of each status (exactly as on the
+        "picked": None,       # board); null = no move. With a board the labels below are not used
+        "approved": None,     # set here, the run also requires the issue in this column
+        "in_progress": None,
+        "in_review": None,
+        "blocked": None,
+        "done": None,         # done always closes the issue
+    },
+    "github_labels": {    # tracker = github without a board: label of each status on the issue (the previous one is removed on each change)
+        "picked": None,       # null = no label (the intake reads boards: a company without one has no intake)
         "approved": None,     # null = jarvis:approved; false = no label. Set here, the run also requires it on the issue
         "in_progress": None,  # null = jarvis:in-progress
         "in_review": None,    # null = jarvis:in-review
@@ -138,6 +151,11 @@ COMPANY = {
     "github": {           # tracker = github: the repository of the issues (documents/github-issues.md)
         "repo": None,         # owner/name; null = the origin remote of the project's repository
         "api_url": None,      # GitHub Enterprise Server: https://<host>/api/v3; null = from the host of repo / origin
+        "project": {          # GitHub Projects board of the cards; null number = no board (the statuses are labels)
+            "owner": None,        # organization or user of the board; null = owner of repo
+            "number": None,       # https://github.com/orgs/<owner>/projects/<number>
+            "status_field": None, # single-select field of the columns; null = Status
+        },
         "token": None,        # filled in when store_token = true (fine-grained token with Issues of the repository)
         "store_token": None,  # false: the token stays only in the JARVIS_GITHUB_TOKEN_<ID> variable; null = the setup asks
     },

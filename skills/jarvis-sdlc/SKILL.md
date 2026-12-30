@@ -2,12 +2,12 @@
 name: jarvis-sdlc
 description: Jarvis IA unattended SDLC flow - takes one Jira card through the jarvis-dev flow without a terminal, driven by a Python orchestrator (sdlc_run.py) that calls an LLM tool (Claude Code, Codex, Copilot, Antigravity) one stage at a time and runs the same deterministic gates of jarvis-dev between stages. Planning (Constitution, Specify, Plan) keeps people in the loop - every doubt becomes a question to a person - and development only starts after a named approver gives the OK; from there Tasks, Execute, Validation, the acceptance tests, push and Delivery run without questions. Use to plan a card with the team, record an approval, run or resume the unattended development of an approved card, or see its status. Triggers - "jarvis-sdlc", "sdlc plan", "sdlc run", "sdlc status", "roda o card sem intervenção", "run the card unattended", "aprova o card", "approve the card". Do not use for interactive development with one confirmation per stage (use jarvis-dev) or for system documentation (use jarvis-docs).
 metadata:
-  version: "2.17"
+  version: "2.18"
 ---
 
 # jarvis-sdlc - one card (Jira or GitHub issue) through the flow, without a terminal
 
-**Version:** 2.17
+**Version:** 2.18
 
 Request: $ARGUMENTS
 
@@ -28,7 +28,7 @@ This skill does not conduct the flow: the orchestrator does. Your part is to run
 | See where a card is | `python3 <jarvis-root>/scripts/sdlc_run.py status <KEY> --company <id> --root <repository>` |
 | Pick the cards of the company's board and read the answers written on the cards that stopped (the intake) | `python3 <jarvis-root>/scripts/sdlc_run.py intake --company <id>` (every company with the intake on: `--all`; one card: `--key <KEY>`; nothing done, only shown: `--dry-run`) |
 
-The company is mandatory in every command: the Jira credentials and the artifacts directory are per company. This flow reaches Jira through the REST API with the company's token, never through the Atlassian MCP of the tool (its scripts run on a runner, with no signed-in user): do not offer the MCP as a substitute for a missing token here. **Cards in GitHub Issues:** for a company with `tracker = "github"` the card is an issue, key `GH-<number>` (`#123`, `owner/repo#123` and the issue URL are accepted and become `GH-123`); it is read and moved with the company's token (`JARVIS_GITHUB_TOKEN_<ID>`), the statuses are labels (`sdlc.github_labels`) and `close` closes the issue. A label or a comment on the issue never approves a card: only `approve`, with a person of `sdlc.approvers`. When the person did not name it, list the companies with `python3 <jarvis-root>/scripts/jarvis_company.py list --root <repository>` and ask which one.
+The company is mandatory in every command: the Jira credentials and the artifacts directory are per company. This flow reaches Jira through the REST API with the company's token, never through the Atlassian MCP of the tool (its scripts run on a runner, with no signed-in user): do not offer the MCP as a substitute for a missing token here. **Cards in GitHub Issues:** for a company with `tracker = "github"` the card is an issue, key `GH-<number>` (`#123`, `owner/repo#123` and the issue URL are accepted and become `GH-123`); it is read and moved with the company's token (`JARVIS_GITHUB_TOKEN_<ID>`), the statuses are the columns of the company's GitHub Projects board (`github.project`, `sdlc.github_status`) or, without a board, labels (`sdlc.github_labels`), and `close` closes the issue. A column, a label or a comment on the issue never approves a card: only `approve`, with a person of `sdlc.approvers`. The intake of such a company reads its board: a rule names the assignee (login or `me`) and the column, only the comments of the repository's owners, members and collaborators count, the approvers are GitHub logins and the prefix is `/jarvis`. When the person did not name it, list the companies with `python3 <jarvis-root>/scripts/jarvis_company.py list --root <repository>` and ask which one.
 
 ## Rules
 

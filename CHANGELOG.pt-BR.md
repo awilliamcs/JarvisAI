@@ -6,6 +6,49 @@ Versões do Jarvis IA. A fonte única da versão é o arquivo [`VERSION`](VERSIO
 `python setups/bump_version.py <nova>` (grava `VERSION`, `.claude-plugin/plugin.json`, as SKILL.md e os READMEs e abre a
 seção aqui e no [CHANGELOG.md](CHANGELOG.md)) e reinstale com `python setups/setup.py --non-interactive`. `/jarvis version` mostra a versão instalada.
 
+## [2.18] - 2026-12-30
+
+**Quadros do GitHub Projects, escrita em issues do GitHub e chamadas ao GitHub mais seguras.** Uma empresa cujos cards
+são issues do GitHub pode planejar num quadro do GitHub Projects: os status do fluxo são as colunas dele, o intake pega
+issues dali, e os agentes que escrevem stories e pré-refinam tarefas também trabalham com issues. Guia:
+[github-issues.md](documents/pt-BR/github-issues.md).
+
+- **O quadro de uma empresa.** `companies[].github.project` diz o quadro - a URL dele, ou `owner`, `number` e
+  `status_field` (padrão `Status`) - e `sdlc.github_status` liga cada status do fluxo (`picked`, `approved`,
+  `in_progress`, `in_review`, `blocked`, `done`) a uma coluna. O status de um card passa a ser a coluna dele, lida e
+  movida pela API GraphQL ao lado do endereço REST da empresa (GitHub Enterprise incluído); sem quadro, as labels de
+  `sdlc.github_labels` funcionam como antes, e `done` sempre fecha a issue. Uma issue fora do quadro, uma coluna que o
+  quadro não tem ou um token sem a permissão Projects é um erro claro, e o fluxo nunca coloca sozinho uma issue que já
+  existe num quadro. Um quadro que não pode ser lido não esconde a issue: o card volta com o motivo, e o gate de entrada
+  o recusa com esse motivo.
+- **Gate de entrada.** Com quadro, o `card_ready.py` exige a coluna `github_status.approved` em vez da label; continua
+  nunca sendo uma aprovação sozinha.
+- **Setup.** `--github-project <URL>` (ou a pergunta do setup interativo) configura o quadro, confere e lista as
+  colunas; `--github-project none` tira o quadro. O `github_issues_client.py board` também mostra o quadro.
+- **Escrever issues.** O `github_issues_client.py create` abre uma issue no repositório da empresa (ou `--repo`, no
+  mesmo GitHub) e a coloca no quadro; uma falha ali não desfaz a issue. O `update` muda título, corpo, responsáveis ou
+  estado, e adiciona ou tira labels uma a uma, nunca as substituindo.
+- **Agentes nas issues do GitHub.** Para uma empresa cujos cards são issues do GitHub, `jira-story`,
+  `pre-refinement-dev`, `pre-refinement-qa`, `design-feasibility` e `e2e-qa` recebem uma issue como tarefa. Eles leem
+  pelo MCP do GitHub, pelo `gh` no repositório da empresa ou pelo cliente, e escrevem só pelo cliente com o token da
+  empresa - nunca pelo MCP nem pelo `gh`, que escrevem como quem está autenticado. Publicar continua exigindo o "sim"
+  do usuário. O roteador os despacha para uma issue de uma empresa assim.
+- **Intake num quadro do GitHub.** O `sdlc_run.py intake` lê o quadro da empresa: uma regra diz o responsável (um
+  login, ou `me`) e a coluna, e só issues abertas do repositório da empresa são pegas. Respostas, aprovações e novas
+  tentativas vêm só de owners, members e collaborators do repositório, os aprovadores são logins do GitHub, e o
+  prefixo padrão é `/jarvis` (`@jarvis` mencionaria um usuário do GitHub com esse nome). A aprovação pela coluna lê
+  quem moveu o card no campo `Status` do quadro e ignora os movimentos dos workflows do próprio quadro. O workflow do
+  intake precisa do `JARVIS_PR_TOKEN` com a permissão Projects do dono do quadro.
+- **Chamadas ao GitHub mais seguras.** O token só vai por https e só para o host dele: um endereço que não é
+  `https://` é recusado antes de qualquer requisição, e um redirecionamento para outro host ou para http é recusado em
+  vez de seguido. Toda mensagem de erro mascara as credenciais de uma URL, os parâmetros sensíveis da query e os tokens
+  do GitHub, e uma referência de issue colada com `usuario:token@` é entendida sem elas. Isso também vale para o
+  `open_pr.py` e o `ci_status.py`.
+- **Não aproveitado da proposta:** um modo sem empresa que recorre a `GITHUB_TOKEN` / `GH_TOKEN` / `gh auth token`,
+  chaves para itens de rascunho de um quadro, e Jira e GitHub juntos numa empresa.
+- Nada disto foi exercitado contra um GitHub real: os testes usam um GitHub falso (REST e GraphQL), e os tipos
+  GraphQL foram conferidos no schema público.
+
 ## [2.17] - 2026-12-30
 
 **Paradas do card que dizem o que fazer, e um painel que resiste a tentativas de adivinhar o token.** Correções

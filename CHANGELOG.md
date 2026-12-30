@@ -6,6 +6,47 @@ Versions of Jarvis IA. The single source of the version is the [`VERSION`](VERSI
 `python setups/bump_version.py <new>` (writes `VERSION`, `.claude-plugin/plugin.json`, the SKILL.md files and the READMEs
 and opens the section here and in [CHANGELOG.pt-BR.md](CHANGELOG.pt-BR.md)) and reinstall with `python setups/setup.py --non-interactive`. `/jarvis version` shows the installed version.
 
+## [2.18] - 2026-12-30
+
+**GitHub Projects boards, writing GitHub issues and safer GitHub requests.** A company whose cards are GitHub issues can
+plan on a GitHub Projects board: the statuses of the flow are its columns, the intake picks issues from it, and the
+agents that write stories and pre-refine tasks work on issues too. Guide: [github-issues.md](documents/github-issues.md).
+
+- **The board of a company.** `companies[].github.project` names the board - its URL, or `owner`, `number` and
+  `status_field` (default `Status`) - and `sdlc.github_status` maps each status of the flow (`picked`, `approved`,
+  `in_progress`, `in_review`, `blocked`, `done`) to a column. The status of a card is then its column, read and moved
+  through the GraphQL API next to the company's REST address (GitHub Enterprise included); without a board the labels
+  of `sdlc.github_labels` work as before, and `done` always closes the issue. An issue that is not on the board, a
+  column the board does not have or a token without the Projects permission is a clear error, and the flow never adds
+  an existing issue to a board on its own. A board that cannot be read does not hide the issue: the card comes back
+  with the reason, and the entry gate refuses it with that reason.
+- **Entry gate.** With a board, `card_ready.py` requires the column `github_status.approved` instead of the label;
+  still never an approval by itself.
+- **Setup.** `--github-project <URL>` (or the question of the interactive setup) configures the board, checks it and
+  lists its columns; `--github-project none` removes it. `github_issues_client.py board` shows the board too.
+- **Writing issues.** `github_issues_client.py create` opens an issue in the company's repository (or `--repo`, on the
+  same GitHub) and adds it to the board; a failure there does not undo the issue. `update` changes the title, the
+  body, the assignees or the state, and adds or removes labels one by one, never replacing them.
+- **Agents on GitHub issues.** For a company whose cards are GitHub issues, `jira-story`, `pre-refinement-dev`,
+  `pre-refinement-qa`, `design-feasibility` and `e2e-qa` take an issue as their task. They read it through the GitHub
+  MCP, `gh` on the company's repository or the client, and write only through the client with the company's token -
+  never through the MCP or `gh`, which write as whoever is signed in. Publishing still needs the user's yes. The router
+  dispatches them for an issue of such a company.
+- **Intake on a GitHub board.** `sdlc_run.py intake` reads the company's board: a rule names the assignee (a login, or
+  `me`) and the column, and only open issues of the company's repository are picked. Answers, approvals and retries
+  come only from the repository's owners, members and collaborators, the approvers are GitHub logins, and the prefix
+  defaults to `/jarvis` (`@jarvis` would mention a GitHub user of that name). The approval by column reads who moved
+  the card on the board's `Status` field and ignores the moves of the board's own workflows. The intake workflow needs
+  `JARVIS_PR_TOKEN` with the Projects permission of the board's owner.
+- **Safer GitHub requests.** The token goes only over https and only to its host: an address that is not `https://`
+  is refused before any request, and a redirect to another host or to http is refused instead of followed. Every error
+  message masks the credentials of a URL, the sensitive query parameters and GitHub tokens, and an issue reference
+  pasted with `user:token@` is understood without them. This also covers `open_pr.py` and `ci_status.py`.
+- **Not taken from the proposal:** a mode without a company falling back to `GITHUB_TOKEN` / `GH_TOKEN` / `gh auth
+  token`, keys for draft items of a board, and Jira and GitHub together in one company.
+- Nothing of this was exercised against a real GitHub: the tests use a fake GitHub (REST and GraphQL), and the GraphQL
+  types were checked against the public schema.
+
 ## [2.17] - 2026-12-30
 
 **Stops of a card that say what to do, and a dashboard that resists guessing.** Fixes found while documenting 2.16.

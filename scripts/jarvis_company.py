@@ -21,6 +21,11 @@ companies in the "companies" block:
       "github": {                         # only with tracker = "github": the repository of the issues
         "repo": "acme/orders",            # owner/name; empty = the origin remote of the project's repository
         "api_url": null,                  # GitHub Enterprise Server: https://<host>/api/v3 (null = from the host of repo)
+        "project": {                      # optional: the GitHub Projects board of the cards (null = statuses as labels)
+          "owner": "acme",                # organization or user that owns the board (empty = owner of repo)
+          "number": 5,                    # https://github.com/orgs/acme/projects/5
+          "status_field": "Status"        # single-select field of the columns (default Status)
+        },
         "token": "",                      # filled in when store_token = true (permission: Issues of the repository)
         "store_token": true               # false: the token stays only in the variable JARVIS_GITHUB_TOKEN_ACME
       },
@@ -225,9 +230,11 @@ def normalize_github(raw, company_id):
         token, source = env_token, f"variable {env_name}"
     else:
         token, source = "", None
+    import github_issues_client as gic
     block = {
         "repo": str(gh.get("repo") or "").strip(),
         "api_url": str(gh.get("api_url") or "").strip().rstrip("/"),
+        "project": gic.parse_board(gh.get("project")),
         "store_token": gh.get("store_token", True) is not False,
         "token_env": env_name,
         "token_source": source,
@@ -646,7 +653,9 @@ def github_label(c):
     gh = c["github"]
     repo = gh["repo"] or "origin of the project"
     token = gh["token_source"] or f"token missing ({gh['token_env']})"
-    return f"{repo} · {token}" + (f" · {gh['api_url']}" if gh["api_url"] else "")
+    board = gh.get("project")
+    board_text = (f" · board {board['owner'] or '(owner of repo)'}/projects/{board['number']}" if board else "")
+    return f"{repo} · {token}" + (f" · {gh['api_url']}" if gh["api_url"] else "") + board_text
 
 
 def _token_label(c):
