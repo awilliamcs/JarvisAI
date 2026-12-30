@@ -87,6 +87,7 @@ import artifacts_sync  # noqa: E402
 import card_notify  # noqa: E402
 import card_ready  # noqa: E402
 import dashboard_client  # noqa: E402
+import git_guard  # noqa: E402
 import open_pr  # noqa: E402
 import slack_notify  # noqa: E402
 import sdlc_result as sr  # noqa: E402
@@ -132,9 +133,15 @@ ACCEPTANCE_STOPS = ("acceptance-invalid", "acceptance-rounds")
 # more round (or one more wait); an answer that starts with "proceed" hands the pull request over as it is
 CI_STOPS = ("ci-red", "ci-pending", "ci-none")
 BASE_CONFLICT_STOP = "base-conflict"
+PR_MERGED_STOP = "pr-merged"     # the card's pull request was merged during an agent stage (git_guard.py R1)
+MAIN_MOVED_STOP = "main-moved"   # an agent stage put the card's work into main/master (git_guard.py): never retried
 ANSWER_MAX = 4000   # characters of one answer: it is repeated in the prompt of every stage that follows
 # the last `result=` word of push_feature.py -> (stop, what a person has to fix). None of them is unlocked by an answer.
 PUSH_STOPS = {
+    "FORBIDDEN": ("push-forbidden", "The card's branch is main or master. Jarvis never commits, merges nor pushes straight "
+                                    "into main/master, whatever the answer: put the card's commits on a branch of its own."),
+    "WRONG_ACCOUNT": ("push-account", "The remote of the repository does not belong to one of the company's owners "
+                                      "(pr.owners): a wrong remote or a wrong company. Fix the remote or the configuration."),
     "PROTECTED": ("push-protected", "The card's branch is a protected one (main, master, develop, development, release/*, "
                                     "hotfix/* or the default branch of the remote) and the flow never publishes to it: put "
                                     "the card's commits on a branch of its own."),
@@ -165,7 +172,8 @@ class Context:
         self.sdlc_dir = sdlc_dir
         self.artifacts_dir = artifacts_dir  # project folder of the artifacts: outside the repository, the stages write to it
         self.cfg = cfg or {}
-        self.block = card_ready.sdlc_block(self.cfg, company)
+        import pr_settings   # the sdlc block with the merged pull request settings (company pr > sdlc.pr)
+        self.block = pr_settings.effective_block(self.cfg, company)
         self.worktree_block = card_ready.company_block(self.cfg, company, "worktree")  # inherited by sdlc.worktree: null
         self.tool = (tool or agent_driver.default_tool(self.cfg)).lower()
         self.tool_forced = bool(tool)  # --tool on the command line wins over agents.roles for every stage
@@ -528,7 +536,7 @@ REPORTED_EVENTS = ("stage_start", "stage_end", "approved")   # what moves the ca
 class Orchestrator:
     def __init__(self, ctx, agent=run_agent, gate=run_gate, jira=jira_move, out=print, notify=None, branch=None, comment=None,
                  report=None, acceptance=acceptance_applies, memory_search=None, memory_write=None, cleanup=None,
-                 memory_up=None, ci=ci_applies, notice=None):
+                 memory_up=None, ci=ci_applies, notice=None, merged=None):
         if memory_search is None or memory_write is None:
             import memory_bridge
             memory_search = memory_search or memory_bridge.query
@@ -549,6 +557,7 @@ class Orchestrator:
         # puts the repository on the card's branch (or the card in its worktree, returning its folder); raises on failure
         self.branch = branch or (lambda: None)
         self.cleanup = cleanup or (lambda: None)      # after `close`: removes the card's worktree; returns its outcome
+        self.merged = merged or (lambda: [])          # merged pull requests of the card's branch (git_guard R1); never raises
 
     def _session(self, segment, fn):
         """One execution of a segment: the start message, the work, the end message - whatever the outcome."""
@@ -1036,6 +1045,8 @@ class Orchestrator:
                 url = re.search(r"\burl=(\S+)", output or "")
                 if kind == "pr" and url:
                     result["pr_url"] = url.group(1)
+                    urls = re.search(r"\burls=(\S+)", output or "")   # one pull request per target of the company
+                    result["pr_urls"] = urls.group(1).split(",") if urls else [url.group(1)]
                 sr.save(ctx.sdlc_dir, result)
                 return None
             if kind == "push" and re.search(r"^result=CONFLICT\b", output or "", re.M):
@@ -1065,11 +1076,28 @@ class Orchestrator:
             if os.path.isfile(ctx.stage_file):
                 os.remove(ctx.stage_file)
             sr.save(ctx.sdlc_dir, result)
+            guard = git_guard.snapshot(ctx.root)   # main/master before the tool runs: it has no hooks to stop a merge
+            merged_before = set(self.merged()) if result.get("pr_url") else set()
             try:
                 run = self.agent(build_prompt(kind, ctx, attempt, feedback, context=context), kind, ctx)
             except agent_driver.DriverError as e:  # the tool cannot be started: nothing a new attempt would fix
                 close("failed")
                 return self._finish(result, sr.FAILED, stop="tool-unavailable", error=str(e))
+            touched = git_guard.moved(ctx.root, guard)
+            merged = sorted(set(self.merged()) - merged_before) if result.get("pr_url") else []
+            if merged:   # the pull request is a person's to merge: a stage that merged it fails the card
+                close("failed")
+                self._event(event="pr_merged", stage=stage, urls=merged)
+                return self._finish(result, sr.FAILED, stop=PR_MERGED_STOP,
+                                    error=f"stage {stage}: the card's pull request was merged ({', '.join(merged)}). Jarvis "
+                                          "never merges a pull request - its merge is always a person's: a person looks.")
+            if touched:   # the tool put the card's work straight into main/master: a person looks, no new attempt
+                close("failed")
+                self._event(event="main_moved", stage=stage, refs=[r for r, _, _ in touched])
+                return self._finish(result, sr.FAILED, stop=MAIN_MOVED_STOP,
+                                    error=f"stage {stage}: main/master received the card's work outside a pull request "
+                                          f"({git_guard.describe(touched)}). Jarvis never merges, commits nor pushes into "
+                                          "main/master: a person has to undo it and decide how to go on.")
             entry["reduced"] = sorted(set(entry.get("reduced") or []) | set(run.get("reduced") or []))
             entry["tool"] = run.get("tool") or entry["tool"]
             if run.get("provider"):
@@ -1170,8 +1198,9 @@ class Orchestrator:
                 return code
         if segment == "plan":
             return self._finish(result, sr.AWAITING_APPROVAL, stage=None)
-        url = result.get("pr_url")
-        self.jira(self.ctx, "in_review", f"Development finished. Pull request: {url}" if url else None)
+        urls = result.get("pr_urls") or ([result["pr_url"]] if result.get("pr_url") else [])
+        self.jira(self.ctx, "in_review", (f"Development finished. Pull request: {urls[0]}" if len(urls) == 1 else
+                                          "Development finished. Pull requests: " + ", ".join(urls)) if urls else None)
         self._memory_publish()
         return self._finish(result, sr.DONE, stage=None)
 
@@ -1731,6 +1760,18 @@ def make_comment(ctx):
     return comment
 
 
+def make_merged(ctx):
+    """Merged pull requests of the card's branch (git_guard R1): [] offline or when the forge cannot be read."""
+    def merged():
+        if ctx.offline:
+            return []
+        try:
+            return open_pr.merged_prs(ctx.root, ctx.block, ctx.company)
+        except open_pr.PrError:
+            return []
+    return merged
+
+
 def pending_limit(plan_dir):
     """Keys of the cards that stopped with no subscription nor API key left (the ones a scheduled retry resumes)."""
     keys = []
@@ -1845,7 +1886,7 @@ def main(argv=None):
             ctx.dashboard_url = dashboard_client.card_url(central, ctx.company, ctx.key)
         report = make_report(ctx)
         orch = Orchestrator(ctx, notify=make_notify(ctx), branch=make_branch(ctx), cleanup=make_cleanup(ctx),
-                            comment=make_comment(ctx), report=report, notice=make_notice(ctx))
+                            comment=make_comment(ctx), report=report, notice=make_notice(ctx), merged=make_merged(ctx))
         try:
             with CardLock(ctx.sdlc_dir):
                 record_thread(ctx)

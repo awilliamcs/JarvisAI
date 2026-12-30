@@ -277,7 +277,8 @@ and DeepSeek has none. For unattended runs the providers recommend API keys or s
 each subscription before using it on a runner. Details per tool: [setups/github/README.md](../setups/github/README.md).
 
 **Branch protection.** Protect the default branch (pull request required, at least one human review). The flow
-never merges, and this makes sure nobody else's automation does either.
+never merges and never writes into `main`/`master`, and this makes sure nobody else's automation does either. Set
+`pr.owners` and `pr.account` of the company, so that a token or a remote of another account stops the card.
 
 <p align="right"><a href="#top">↑ top</a></p>
 

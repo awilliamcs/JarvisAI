@@ -22,6 +22,7 @@ A guide to what needs to be done, once per machine, to use the `jarvis` and `jar
 - [4e. Guardrails per company - optional](#4e-guardrails-per-company---optional)
 - [4f. Acceptance tests per company - optional](#4f-acceptance-tests-per-company---optional)
 - [4g. Worktrees and CI before the pull request - optional](#4g-worktrees-and-ci-before-the-pull-request---optional)
+- [4h. Pull request per company - optional](#4h-pull-request-per-company---optional)
 - [5. Restart terminal and editor](#5-restart-terminal-and-editor)
 - [6. Check the setup](#6-check-the-setup)
 - [7. Commit hook (optional)](#7-commit-hook-optional)
@@ -119,6 +120,7 @@ Two steps also have a script of their own: [`setups/install.py`](#2-install-skil
 | 4e | Guardrails per company (rules of every stage of `jarvis-dev` and `jarvis-sdlc`) | No (never a gate) | edit `companies[].guardrails` in the usage file |
 | 4f | Acceptance tests per company (the project runs and the scenarios of the feature are executed before the push) | No (without it the stage does not exist) | `setup.py --enable tests --company <id>` → `companies[].tests` + the tests file + `JARVIS_TEST_<ID>_<NAME>` |
 | 4g | Worktrees and CI before the pull request (one worktree per feature; the CI of the published commit) | No (both on by default) | edit `companies[].worktree` and `companies[].ci` in the usage file |
+| 4h | Pull request per company (account, owners, target branches, the company's pull request agent) | No (on by default on GitHub) | edit `companies[].pr` and `companies[].custom_agents.pull_request` in the usage file |
 | 5 | Restart terminal and editor | Yes, after 3 and 4 | - |
 | 6 | Check the setup | Recommended | `setup.py --show` + `jarvis_paths.py` |
 | 7 | `commit-msg` hook | No | [Commit hook](#7-commit-hook-optional) |
@@ -338,7 +340,7 @@ Security and privacy: the key is stored in plain text, like the Jira token; `lis
 
 ## 4d. Custom agents per company - optional
 
-Each company may point to one agent of its own for the end of **Execute**, **Validation** and **Entrega** (full and compact flows) - no other stage accepts one. Edit the company's block in the usage file (it applies on the next run; the setup does not ask):
+Each company may point to one agent of its own for the end of **Execute**, **Validation** and **Entrega** (full and compact flows) - no other stage accepts one. The `pull_request` key is another kind of agent, the rules of the company's pull requests ([4h](#4h-pull-request-per-company---optional)). Edit the company's block in the usage file (it applies on the next run; the setup does not ask):
 
 ```json
 "companies": [
@@ -436,7 +438,7 @@ Both are on by default; these blocks of the company only adjust them (they apply
 ```
 
 - **One worktree per feature.** At the start of the Execute, `worktree.py ensure <ID>` puts the feature's branch in a folder of its own outside the repository (`<repository>-worktrees/<ID>` by default), and every command of the feature runs there: several sessions and features run at the same time without sharing a tree. A new worktree has only what git carries: `copy` lists the files it also needs (env files of local development, copied from the main checkout, never overwriting) and `setup` the command that installs its dependencies (a text, or one per repository: `{"loja": "npm ci", "*": "uv sync"}`; a setup that fails is a warning). `enabled: false` = the feature runs in the repository itself. Either way each working folder has a lock: the gates, the commit check and the push refuse to work for another feature in a folder whose lock is held. `worktree.py list` shows the worktrees and who holds each; `worktree.py prune --dry-run` lists the ones that are done.
-- **CI of the published commit.** After the push, `ci_status.py wait <ID>` reads the checks and commit statuses of the commit that was published (GitHub; the token is the company's GitHub token, else `gh auth token`). Red stops and asks; no CI for the commit (a workflow that only runs on pull requests) is said in the summary. `required: true` makes a commit with no CI stop `jarvis-sdlc`; `ignore` leaves checks out by name; `merged_build: true` runs the Build also on the merge with the base before the push, as the pull request's CI would.
+- **CI of the published commit.** After the push, `ci_status.py wait <ID>` reads the checks and commit statuses of the commit that was published (GitHub; the token is only the company's - [4h](#4h-pull-request-per-company---optional) -, never the GitHub CLI's login). Red stops and asks; no CI for the commit (a workflow that only runs on pull requests) is said in the summary. `required: true` makes a commit with no CI stop `jarvis-sdlc`; `ignore` leaves checks out by name; `merged_build: true` runs the Build also on the merge with the base before the push, as the pull request's CI would.
 - **Pre-PR Coverage.** Every `tasks.md` maps each CI step of a pull request (Lint, Typecheck, Build, Tests) to the part of its Build command that runs it, so the Build that passes locally is the one the CI runs ([tasks.md](../skills/jarvis-dev/references/tasks.md#pre-pr-coverage)).
 
 | Command | What it does |
@@ -444,6 +446,30 @@ Both are on by default; these blocks of the company only adjust them (they apply
 | `python scripts/worktree.py status --root <folder>` | Who holds the lock of a folder |
 | `python scripts/worktree.py list --root <repository>` | The worktrees of the repository: branch, lock, uncommitted changes, whether the branch is in the base |
 | `python scripts/ci_status.py status <ID> --company acme --root <repository>` | The CI of the published commit, read once |
+
+## 4h. Pull request per company - optional
+
+At the end of the Entrega (and of the compact flow) the flow opens the feature's pull request on GitHub; it never merges it. The company's `pr` block adjusts it, and its pull request agent, when there is one, wins over the block (it applies on the next run; the setup does not ask):
+
+```json
+"companies": [
+  { "id": "acme", ...,
+    "pr": { "enabled": null, "base": null, "draft": null, "account": "acme-bot", "owners": ["acme"], "token": null },
+    "custom_agents": { "pull_request": "agents/acme-pull-request.md" } }
+]
+```
+
+- `enabled: false` turns the pull request off (the push and the documents stay); `null` = on. `base` = the target branch (null = the remote's default branch); `draft: true` = always a draft, never marked ready.
+- **The account.** `token` (or the company's `github.token`, or the variable `JARVIS_GITHUB_TOKEN_<ID>`) is the only token used; `GITHUB_TOKEN`/`GH_TOKEN` only on a CI runner, never the GitHub CLI's login. `owners` lists the owners the remote may belong to, and `account` the login the token must be: a remote or a token of another account stops the push and the pull request with `WRONG_ACCOUNT`. Without `account`, the token must be able to push to the repository.
+- **The pull request agent** (`custom_agents.pull_request`): the frontmatter gives `branch` and `targets` (one pull request per target branch, with `labels`, `reviewers`, `draft` and `title`), and the body the rules of the text. A model ready to copy: [setups/pull-request-agent.example.md](../setups/pull-request-agent.example.md). A missing or invalid file stops the flow, never a silent fallback.
+- **Above everything:** no merge, approval or auto-merge, and no commit, merge or push into `main`/`master`, whatever an agent or the configuration says. The skills carry a hook (`git_guard.py hook`) that denies those commands.
+
+```bash
+python scripts/jarvis_company.py pr-agent acme                         # 0 = ok · 1 = none · 3 = file missing · 4 = invalid
+python scripts/pr_agent.py show agents/acme-pull-request.md            # the branch, the targets and the rules, as read
+python scripts/open_pr.py check <ID> --company acme --root <repository> # ON / OFF and why
+python setups/setup.py --show                                          # "pr" line, per company
+```
 
 <p align="right"><a href="#top">↑ top</a></p>
 

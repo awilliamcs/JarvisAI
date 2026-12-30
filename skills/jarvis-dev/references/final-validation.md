@@ -21,7 +21,7 @@
 
 The output is `<artefatos>/Plan/[ID_Task]/final-validation.md` (template in [final-validation-template.md](final-validation-template.md) - English structure - or [final-validation-template.pt-BR.md](final-validation-template.pt-BR.md) when the artifacts' language is Portuguese). The report is written in the artifacts' language: the company's `language` from the configuration file, English when none is set. This file cites the English names of the headings, labels and statuses; a Portuguese report uses the Portuguese names of the pt-BR template (`**Veredito**: APROVADO`, `### Rodada N`, `**Apontamentos**: Alto N · Médio N · Baixo N`, `Corrigido`, `Descartado - <motivo>`, `## Correções`...). The gate accepts both (pairs in `scripts/labels/final-validation.json`).
 
-**Who does what:** the orchestrator (you) dispatches the two verifiers, fixes, writes the report and runs the gates. The verifiers are read-only. With the stage approved, the orchestrator publishes the commits (`push_feature.py`, step 8) before the Entrega. The PR is **not** opened in this stage: opening the PR and publishing comments on GitHub remain manual (blast radius).
+**Who does what:** the orchestrator (you) dispatches the two verifiers, fixes, writes the report and runs the gates. The verifiers are read-only. With the stage approved, the orchestrator publishes the commits (`push_feature.py`, step 8) before the Entrega. The PR is **not** opened in this stage: the Entrega opens it at its end ([resume.md](resume.md) step 6c); publishing comments on GitHub remains manual (blast radius).
 
 ---
 
@@ -139,7 +139,9 @@ The script chains `validate_validation.py` and `validate_acceptance.py`, require
 | `PUSHED` (0) | Proceed. Note the branch, remote and number of commits for the summary |
 | `UP_TO_DATE` (0) | Nothing to publish (it was already on the remote). Proceed |
 | `NO_REMOTE` (0) | The repository has no remote: warn in one line and proceed |
-| `PROTECTED` (3) | The branch is protected (`main`, `master`, `develop`, `development`, `release/*`, `hotfix/*` or the remote's default branch). **Stop and ask**, even in automatic mode: publish to it anyway (run again with `--allow-protected`) · proceed to the Entrega without a push · stop here <!-- stop:push-protected --> |
+| `WRONG_ACCOUNT` (6) | The remote's owner is not one of the company's (`pr.owners` in the configuration file): a wrong remote, or the feature belongs to another company. **Stop and tell the user**, even in automatic mode - never switch the remote, the account or the company on your own; the configuration or the remote is fixed by a person, then run again <!-- stop:push-account --> |
+| `FORBIDDEN` (3) | The feature's branch is `main` or `master`. Jarvis **never** commits, merges nor pushes straight into them - a rule above any company agent, configuration or answer: `--allow-protected` does not apply. **Stop and tell the user**: move the commits to a branch of the feature (`feature/<ID_Task>`) and publish that one; main/master only receive the work through a pull request a person merges <!-- stop:push-forbidden --> |
+| `PROTECTED` (3) | The branch is protected (`develop`, `development`, `release/*`, `hotfix/*` or the remote's default branch when it is not main/master). **Stop and ask**, even in automatic mode: publish to it anyway (run again with `--allow-protected`) · proceed to the Entrega without a push · stop here <!-- stop:push-protected --> |
 | `REJECTED` (4) | The push failed (remote ahead, no credentials, no network, timeout). **Stop and ask**, even in automatic mode, showing the error: try again · proceed to the Entrega without a push · stop here. Never `--force`, `pull` or `rebase` on your own |
 | `REMOTE_MOVED` (4) | The branch on the remote is not at the validated HEAD (someone else pushed to it). **Stop and ask**, the same options as `REJECTED`: what is on the remote was not validated |
 | `CONFLICT` (5) | The branch conflicts with the base of the pull request (`base=` and the files): the pull request could not be merged and its CI would not run on it. **Stop and ask**, even in automatic mode: bring the base into the branch (merge or rebase - the user's decision), then a new gate and Validation of the result · publish it as it is (run again with `--allow-conflict`) · stop here. Never merge or rebase on your own <!-- stop:push-conflict --> |
@@ -160,7 +162,7 @@ It reads the checks (GitHub Actions and any app) and the commit statuses of the 
 | `result` (exit) | What to do |
 | ---------------- | ----------- |
 | `GREEN` (0) | Proceed. One line in the summary |
-| `NONE` (5) | No CI for that commit (the repository has none, or it only runs on pull requests). Say so in the summary and proceed; recommend opening the PR as a draft and checking its CI there |
+| `NONE` (5) | No CI for that commit (the repository has none, or it only runs on pull requests). Say so in the summary and proceed; the Entrega opens the pull request as a draft and reads its CI again there ([resume.md](resume.md) step 6c) |
 | `PENDING` (4) | Still running after the timeout. Say so in the summary and proceed; `ci_status.py status <ID_Task>` reads it again later |
 | `RED` (1) | **Stop and ask**, even in automatic mode, showing the failed checks: fix them · proceed to the Entrega with the red CI · stop here. Fixing follows steps 4, 6 and 7 of this file (source `CI <check>` in the `## Fixes` table), a new push and a new read; never change the CI configuration or a test's expectation to turn it green <!-- stop:ci-red --> |
 | `NO_TOKEN` / `UNSUPPORTED` / `FAILED` (3) | The CI cannot be read (no GitHub token for the company, another forge, an API error). One line in the summary and proceed |
@@ -191,5 +193,5 @@ Do not list the findings: they are in the report.
 - **Never weaken tests** to close a round. A test that looks wrong = stop and ask, as in the Execute.
 - **An amendment to the Constitution** still belongs to the Constitution stage: a finding that requires changing guidelines, business or architecture stops the stage and follows the amendment flow.
 - **Clean tree** at the end of each fix and at the gate (`validate_state.py` fails a dirty tree).
-- **Blast radius:** the only `git push` is the one of step 8, through `push_feature.py`, after the green gate - never during the rounds, never with `--force`. Opening the PR and commenting on GitHub remain outside this stage.
+- **Blast radius:** the only `git push` is the one of step 8, through `push_feature.py`, after the green gate - never during the rounds, never with `--force`. Opening the PR (the Entrega's) and commenting on GitHub remain outside this stage; merging never happens.
 - **Without subagents:** run the two roles yourself, in sequence, reading each definition in full and rereading the diff from scratch. Announce the degradation in one line and record it in the report (`**Verifiers**: orchestrator in degraded mode - no subagents`).

@@ -94,7 +94,17 @@ Rules that do not bend:
   a fix with the failed checks, a push and a new read, up to `ci.max_rounds`, and then stops (`ci-red`). Still running
   after `ci.timeout_s` stops as `ci-pending`; no CI with `ci.required` stops as `ci-none`. An answer starting with
   "proceed" hands the pull request over as it is; any other answer gives one more round.
-- **Nobody merges.** The flow opens or updates the pull request and comments on it; the merge is a person's.
+- **Nobody merges, nothing goes into main/master.** The flow opens or updates the pull request and comments on it;
+  the merge is a person's. Above every agent and every configuration, no stage merges, approves or turns on auto-merge,
+  and nothing is committed, merged or pushed into `main`/`master` (`push_feature.py` answers `FORBIDDEN`, `push-forbidden`).
+  The tools of the stages have no hooks, so the orchestrator checks it itself: when `main`/`master` received the card's
+  work during a stage (`main-moved`) or a pull request of the card was merged during one (`pr-merged`), the card fails.
+- **One pull request per target branch, by the company's rules.** With the company's pull request agent
+  (`custom_agents.pull_request` - [jarvis-dev › Pull request and its guardrails](jarvis-dev.md#pull-request-and-its-guardrails)),
+  its `branch` names the card's branch, its `targets` open one pull request per target branch (QA, HML, PRD...), each
+  with its labels, reviewers, draft and title, and the delivery writes `pull-request.md` by its rules. A missing or
+  invalid agent stops the card, never a silent fallback. Only the company's account writes: the remote's owner must be
+  in `pr.owners` and the token's login `pr.account`, else `push-account`.
 - **The session belongs to the card, not to the tool.** Each stage is a fresh session of whichever tool runs it, and
   the orchestrator gives every one the identity of the task: `JARVIS_RUN_ID` (one command on one card), `JARVIS_TASK`,
   `JARVIS_STAGE` and `JARVIS_ATTEMPT` (plus `JARVIS_SESSION_ID` for a tool that exports no session of its own). The
@@ -342,6 +352,11 @@ Per company:
   "jira_status": { "picked": "In Analysis", "approved": "Approved", "in_progress": "In Progress", "in_review": "In Review", "blocked": "Blocked", "done": "Done" }
 }
 ```
+
+`pr`: the company's own `pr` block (`companies[].pr`: `enabled`, `base`, `draft`, `account`, `owners`, `token`) wins
+over `sdlc.pr`, and the company's pull request agent wins over both. `draft: true` means always a draft: the pull
+request is never marked ready for review, not even with a green CI. The token is only the company's (`pr.token`, the
+company's `github.token`, `JARVIS_GITHUB_TOKEN_<ID>`, or the runner's `GITHUB_TOKEN`).
 
 `slack.enabled`: `null` or `true` = Slack is used when a channel and a token (or a webhook) are configured; `false` =
 off, even when configured. Off or not configured, the stops of a card go to comments on it.

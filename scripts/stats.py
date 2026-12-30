@@ -3938,6 +3938,18 @@ def _merge_jev(parts):
     return acc
 
 
+def pull_requests_of(project_dir, task):
+    """The pull requests the flow opened for the feature (Plan/<ID_Task>/pull-requests.json, written by open_pr.py):
+    [{base, url, number, draft, always_draft, result}]; [] when none was opened."""
+    try:
+        with open(os.path.join(project_dir, "Plan", task, "pull-requests.json"), encoding="utf-8") as f:
+            rows = json.load(f).get("pull_requests")
+    except (OSError, ValueError, AttributeError, TypeError):
+        return []
+    keep = ("base", "url", "number", "draft", "always_draft", "result")
+    return [{k: r.get(k) for k in keep} for r in rows if isinstance(r, dict) and r.get("url")] if isinstance(rows, list) else []
+
+
 def aggregate_task(store, project, project_dir, task, t_now=None):
     """Aggregates the sessions of a feature into Resume/<ID_Task>/statistics.json and statistics.md (same schema as a session).
 
@@ -4150,6 +4162,9 @@ def aggregate_task(store, project, project_dir, task, t_now=None):
         agg["custom_agents"] = custom_agents
     if guardrails:
         agg["guardrails"] = guardrails
+    prs = pull_requests_of(project_dir, task)
+    if prs:
+        agg["pull_requests"] = prs
     history = read_stats(store.history, []) or []
     agg["forecast"] = forecast(agg, history, project, t_now)
     agg["progress"] = progress(agg, history, project)

@@ -3,9 +3,10 @@ name: jarvis
 description: Jarvis IA - router for the team of specialist agents (development, infrastructure, database, business, design and tools). The user names the agent ("use postgres-dba", "usa o postgres-dba", "@python-engineer", "design team", "time de design") or Jarvis picks one, dispatches, coordinates and consolidates the delivery. Use when someone calls "jarvis", asks "which agent solves this", "call agent X", "put a team together for this" ("qual agente resolve isso", "chama o agente X", "monta um time pra isso"), or on a technical/product request that benefits from a specialist. `general-summary [company]` (or `resumo_geral`) opens the overall summary (time, tokens, cost) of the jarvis-dev features of one company. Triage of a code change - a small adjustment (up to three files, one sentence) goes through the compact flow (`quick` - Specify, Tasks, Execute, Validation, one question); a feature with spec, tasks and verification belongs to the jarvis-dev skill.
 argument-hint: "[agent | quick | dev | docs | agents | general-summary [company] | version] <request>"
 metadata:
-  version: "2.18"
+  version: "2.19"
 # Hooks, active only while the skill is in use: RTK (rtk_bridge.py, in <jarvis-root>/scripts = this skill's ../../scripts, with
-# `rtk.enabled: true` in the configuration file) and the statistics dashboard (stats.py, in the background) of the compact
+# `rtk.enabled: true` in the configuration file), the rules no agent overrides (git_guard.py: never merge a pull request,
+# never commit, merge or push into main/master) and the statistics dashboard (stats.py, in the background) of the compact
 # flow (`/jarvis quick`), which this skill runs without activating jarvis-dev - the same hooks as the flow's; without an
 # open run they record nothing. Details: README (RTK section) and ../jarvis-dev/references/statistics.md.
 hooks:
@@ -15,6 +16,9 @@ hooks:
         - type: command
           command: 'for d in "${CLAUDE_SKILL_DIR}/../.." "${CLAUDE_PLUGIN_ROOT}" "${CLAUDE_PLUGIN_ROOT}/../.." "__JARVIS_BASE__"; do if [ -f "$d/scripts/rtk_bridge.py" ]; then python3 "$d/scripts/rtk_bridge.py" hook; break; fi; done; true'
           timeout: 5
+        - type: command
+          command: 'for d in "${CLAUDE_SKILL_DIR}/../.." "${CLAUDE_PLUGIN_ROOT}" "${CLAUDE_PLUGIN_ROOT}/../.." "__JARVIS_BASE__"; do if [ -f "$d/scripts/git_guard.py" ]; then python3 "$d/scripts/git_guard.py" hook; break; fi; done; true'
+          timeout: 10
     - matcher: "AskUserQuestion"
       hooks:
         - type: command
@@ -64,7 +68,7 @@ hooks:
 
 # Jarvis IA - Agent Router
 
-**Version:** 2.18
+**Version:** 2.19
 
 Take the request, pick the right specialist, deliver the result. The user picks the agent whenever they want; when they do not, you pick for them. A request that changes code goes through the [Triage](#triage---three-lanes): direct lane (an agent), compact flow (`quick`) or full flow (`jarvis-dev`).
 
@@ -131,7 +135,7 @@ Every request **that changes code of the repository** takes one of three lanes. 
 | Lane | When | What runs |
 | ---- | ---- | --------- |
 | **Direct** (agents) | The repository's code does not change: question, analysis, review, estimate, diagram, document, Jira comment, pre-refinement, test plan, data set | The agent(s) of the catalog, as in Steps 1-4. No run, no gate, no commit |
-| **Compact** (`quick`) | Code changes **and all of these hold**: up to 3 files · one logical change describable in one sentence · 1-3 tasks · no new component, service, endpoint family, integration, queue, external call or migration · no sensitive surface (auth, authorization, secrets, PII, upload, payments) · not a Jira epic · the user did not ask for spec, plan, tasks or Entrega documents | `<skill-dir>/../jarvis-dev/references/quick.md`: run + dashboard, company, Constitution digest, inline spec, `tasks.md`, per-task cycle with gate and commit, Validation (business + code review, 2 rounds), push. One question |
+| **Compact** (`quick`) | Code changes **and all of these hold**: up to 3 files · one logical change describable in one sentence · 1-3 tasks · no new component, service, endpoint family, integration, queue, external call or migration · no sensitive surface (auth, authorization, secrets, PII, upload, payments) · not a Jira epic · the user did not ask for spec, plan, tasks or Entrega documents | `<skill-dir>/../jarvis-dev/references/quick.md`: run + dashboard, company, Constitution digest, inline spec, `tasks.md`, per-task cycle with gate and commit, Validation (business + code review, 2 rounds), push, pull request (by the company's pull request agent when there is one; never a merge). One question |
 | **Full** (`jarvis-dev`) | Everything else that changes code: several files or components, something new, ambiguity, a sensitive surface, a card with several deliverables, or the user's request for the flow or its documents | The `jarvis-dev` skill, from the Constitution |
 
 Documenting a whole system (As-Is, To-Be, migration documentation, its update or publication) does not change code and is not a lane of this triage: it goes to the `jarvis-docs` skill (`/jarvis docs`), independent of the three lanes - the code may later be developed through any of them.

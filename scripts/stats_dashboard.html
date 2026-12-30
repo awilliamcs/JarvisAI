@@ -940,6 +940,10 @@
 "Report": "Relatório",
 "custom agent": "agente personalizado",
 "guardrails of the company": "guardrails da empresa",
+"Pull requests": "Pull requests",
+"the merge is always a person's": "o merge é sempre de uma pessoa",
+"always a draft": "sempre rascunho",
+"draft": "rascunho",
 "guardrail": "guardrail",
 "Models and gates": "Modelos e gates",
 "Model": "Modelo",
@@ -1558,6 +1562,16 @@
   const CA_PILL = { PASS: "done", WARN: "warn", FAIL: "fail", MISSING: "skipped" };
   // Guardrails da empresa (guardrails no arquivo de configuração): a checagem roda depois do gate de saída de CADA etapa
   // (stats.py › custom_agent_runs kind="guardrail"). Mesmo bloco, com o rótulo próprio, antes dos agentes personalizados.
+  // Pull requests abertos pelo fluxo (Plan/<ID_Task>/pull-requests.json, gravado por open_pr.py): um por branch de
+  // destino, na etapa da Entrega (no fluxo compacto, que não tem Entrega, na Validation). O merge é sempre de uma
+  // pessoa: o painel só mostra o link.
+  function prBlock(t, key) {
+    const prs = key === (t.profile === "quick" ? "validation" : "resume") ? (t.pull_requests || []) : [];
+    if (!prs.length) return "";
+    return `<div class="dhead" style="margin-top:14px"><b>${T("Pull requests")}</b><span class="muted">${T("the merge is always a person's")}</span></div>
+      <dl class="dl">${prs.map((p) => `<div><dt>${esc(p.base || "-")}</dt><dd><a href="${esc(p.url)}" target="_blank" rel="noopener">#${esc(String(p.number || "?"))}</a>${p.always_draft ? ` <span class="muted">${T("always a draft")}</span>` : p.draft ? ` <span class="muted">${T("draft")}</span>` : ""}</dd></div>`).join("")}</dl>`;
+  }
+
   function customBlock(t, key) {
     return extraBlock(t, t.guardrails, key, T("guardrails of the company")) + extraBlock(t, t.custom_agents, key, T("custom agent of the company"));
   }
@@ -1888,6 +1902,7 @@
       </dl>
       ${s.verifier ? verifierBlock(s.verifier, t) : ""}
       ${customBlock(t, s.key)}
+      ${prBlock(t, s.key)}
       ${agentsChart(subs, d, ls)}
     </div>`;
   }

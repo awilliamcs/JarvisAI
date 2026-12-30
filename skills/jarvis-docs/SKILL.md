@@ -3,9 +3,9 @@ name: jarvis-docs
 description: Jarvis IA documentation flow - documents a whole system, independently of how it is developed. Modes - `as-is` (what exists today, reverse-engineered from the code with `path:line` evidence - the context base before a migration, e.g. monolith → microservices), `to-be` (the target design - architecture, domain, decisions, contracts, migration plan, one specification and one runbook per service - and its traceability to the As-Is), `sync` (updates only the packages the code changed since the last stamp, after jarvis-dev or any development) and `publish` (Local or Confluence - always asked). Asks for the company (language and Atlassian credentials per company), runs Scope → Tasks (one task per document of the run, tracked on the dashboard) → Generation (specialist agents per package, Discovery first) → Verification (gate + independent docs-verifier) → Approval → Publication, one confirmation per stage. Documents outside the repository in `docs.dir`, versioned per run, in the configured language (English by default). Triggers - "document the system", "documentação do sistema", "as-is", "to-be", "documenta o monolito", "documentação de migração", "migration documentation", "reverse engineering", "engenharia reversa", "update the documentation", "atualiza a documentação", "publish the documentation", "publica no Confluence", "jarvis-docs". Do not use for one feature (use jarvis-dev), end-user guides (technical-writer) or the project memory (project-memory-keeper).
 argument-hint: "[company <id>] <as-is | to-be | sync | publish | status | version> [packages D1,D4 | service <name>] [request]"
 metadata:
-  version: "2.18"
-# Hooks for the statistics dashboard (stats.py, `docs` profile), for the dashboard link on questions (ask-link) and for RTK
-# (rtk_bridge.py), active only while the skill is in use - the same hooks as jarvis-dev. The scripts live in
+  version: "2.19"
+# Hooks for the statistics dashboard (stats.py, `docs` profile), for the dashboard link on questions (ask-link), for RTK
+# (rtk_bridge.py) and for the rules no agent overrides - never merge, never main/master (git_guard.py), active only while the skill is in use - the same hooks as jarvis-dev. The scripts live in
 # <jarvis-root>/scripts (shared by the skills); each command tests the candidate roots in order: the skill's ../.., the
 # plugin root, the plugin root's ../.. (outside a plugin, CLAUDE_PLUGIN_ROOT is this skill's directory) and the
 # installation base.
@@ -16,6 +16,9 @@ hooks:
         - type: command
           command: 'for d in "${CLAUDE_SKILL_DIR}/../.." "${CLAUDE_PLUGIN_ROOT}" "${CLAUDE_PLUGIN_ROOT}/../.." "__JARVIS_BASE__"; do if [ -f "$d/scripts/rtk_bridge.py" ]; then python3 "$d/scripts/rtk_bridge.py" hook; break; fi; done; true'
           timeout: 5
+        - type: command
+          command: 'for d in "${CLAUDE_SKILL_DIR}/../.." "${CLAUDE_PLUGIN_ROOT}" "${CLAUDE_PLUGIN_ROOT}/../.." "__JARVIS_BASE__"; do if [ -f "$d/scripts/git_guard.py" ]; then python3 "$d/scripts/git_guard.py" hook; break; fi; done; true'
+          timeout: 10
     - matcher: "AskUserQuestion"
       hooks:
         - type: command
@@ -65,7 +68,7 @@ hooks:
 
 # Jarvis IA - System documentation
 
-**Version:** 2.18
+**Version:** 2.19
 
 Document a whole system from its code - what exists (As-Is) and what is designed and delivered (To-Be) - with evidence, IDs that trace from one to the other, and a publication that is only a repository for the documents.
 

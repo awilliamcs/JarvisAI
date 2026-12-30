@@ -8,6 +8,7 @@ Rode: python3 scripts/tests/test_ci_status.py
 
 import json
 import os
+import re
 import sys
 import tempfile
 import unittest
@@ -42,6 +43,10 @@ class FakeForgeApi:
     def __call__(self, req, timeout=None):
         url, method = req.full_url, req.get_method()
         body = json.loads(req.data.decode("utf-8")) if req.data else None
+        if url.endswith("/user"):    # identity check before a write: kept out of `calls`
+            return FakeResponse({"login": "jarvis-bot"})
+        if re.search(r"/repos/[^/]+/[^/?]+$", url):
+            return FakeResponse({"permissions": {"push": True}})
         self.calls.append((method, url, body))
         if url.endswith("/graphql"):
             return FakeResponse({"data": {"markPullRequestReadyForReview": {"pullRequest": {"number": 8, "isDraft": False}}}})
@@ -150,10 +155,12 @@ class SettingsAndTokenTest(unittest.TestCase):
         s = ci_status.settings({"enabled": False, "timeout_s": "60", "max_rounds": 0, "required": True, "ignore": ["x/*", ""]})
         self.assertEqual((s["enabled"], s["timeout_s"], s["max_rounds"], s["required"], s["ignore"]), (False, 60, 2, True, ["x/*"]))
 
-    def test_token_do_gh_quando_nao_ha_variavel(self):
+    def test_nunca_o_login_do_gh_nem_o_generico_fora_de_ci(self):
         class Out:
             returncode, stdout = 0, "gho_cli\n"
-        self.assertEqual(ci_status.token_for({}, "acme", "github.com", env={}, run=lambda *a, **k: Out()), "gho_cli")
+        self.assertEqual(ci_status.token_for({}, "acme", "github.com", env={}, run=lambda *a, **k: Out()), "")
+        self.assertEqual(ci_status.token_for({}, "acme", "github.com", env={"GITHUB_TOKEN": "g"}), "")
+        self.assertEqual(ci_status.token_for({}, "acme", "github.com", env={"GITHUB_TOKEN": "g", "CI": "1"}), "g")
         self.assertEqual(ci_status.token_for({}, "acme", "github.com", env={"JARVIS_GITHUB_TOKEN_ACME": "t"}), "t")
 
 

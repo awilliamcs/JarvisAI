@@ -112,6 +112,9 @@ def branch_name(pattern, key):
     name = pattern.replace("{key}", str(key))
     if git(".", "check-ref-format", "--branch", name)[0] != 0:
         raise WorktreeError("FAILED", f"'{name}' is not a valid branch name")
+    import git_guard
+    if git_guard.is_forbidden(name):
+        raise WorktreeError("FAILED", git_guard.forbidden_message(name))
     return name
 
 
@@ -515,9 +518,17 @@ def prune(root, folder_setting=None, dry_run=False, log=print):
 def company_settings(company_id, config=None):
     import card_ready
     import jarvis_company
-    _, cfg, _ = jarvis_company.load(config)
+    import pr_settings
+    path, cfg, _ = jarvis_company.load(config)
     company = jarvis_company.resolve(company_id, config)
-    return settings(card_ready.company_block(cfg, company["id"], "worktree"))
+    found = settings(card_ready.company_block(cfg, company["id"], "worktree"))
+    # the company's pull request agent decides the branch name, above worktree.branch (pr_settings.py); an agent that
+    # cannot be read stops here - its rules win over the configuration, so the flow never falls back to it in silence
+    agent = pr_settings.agent(cfg, company["id"], os.path.dirname(path))
+    if agent and agent["errors"]:
+        raise WorktreeError("AGENT_INVALID", "the company's pull request agent cannot be used: " + "; ".join(agent["errors"]))
+    found["branch"] = pr_settings.branch_pattern(cfg, company["id"], found["branch"], os.path.dirname(path))
+    return found
 
 
 def finish(code, result, **fields):
@@ -579,6 +590,9 @@ def main(argv=None):
         except jarvis_company.ConfigError as e:
             print(f"worktree.py: {e}", file=sys.stderr)
             return 2
+        except WorktreeError as e:
+            print(f"worktree.py: {e}", file=sys.stderr)
+            return finish(3, e.result)
         if args.action == "prune":
             removed = prune(root, cfg["dir"], args.dry_run)
             return finish(0, "PRUNED", removed=len(removed), dry_run="yes" if args.dry_run else None)

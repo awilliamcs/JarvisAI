@@ -329,13 +329,23 @@ class TestPushFeature(unittest.TestCase):
         with self.assertRaises(RuntimeError):
             git(self.remote, "rev-parse", "--verify", "refs/heads/feature/nn-1")
 
-    def test_branch_protegida_para_e_so_publica_com_autorizacao(self):
+    def test_main_nunca_e_publicada(self):
         git(self.repo, "remote", "add", "origin", self.remote)  # continua na main
+        for extra in ((), ("--allow-protected",)):           # git_guard R2: nem com autorização
+            rc, last, _ = self.push(*extra)
+            self.assertEqual(rc, 3)
+            self.assertTrue(last.startswith("result=FORBIDDEN"), last)
+        with self.assertRaises(RuntimeError):
+            git(self.remote, "rev-parse", "--verify", "refs/heads/main")
+
+    def test_branch_protegida_para_e_so_publica_com_autorizacao(self):
+        git(self.repo, "remote", "add", "origin", self.remote)
+        git(self.repo, "checkout", "-q", "-b", "develop")
         rc, last, _ = self.push()
         self.assertEqual(rc, 3)
         self.assertTrue(last.startswith("result=PROTECTED"), last)
         with self.assertRaises(RuntimeError):
-            git(self.remote, "rev-parse", "--verify", "refs/heads/main")
+            git(self.remote, "rev-parse", "--verify", "refs/heads/develop")
         rc, last, out = self.push("--allow-protected")
         self.assertEqual(rc, 0, out)
         self.assertTrue(last.startswith("result=PUSHED"), last)

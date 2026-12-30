@@ -1,21 +1,28 @@
 #!/usr/bin/env python3
 """
-open_pr.py - the branch and the pull request of one card in jarvis-sdlc.
+open_pr.py - the branch and the pull request of one card in jarvis-sdlc, and the pull request of a jarvis-dev feature.
 
   branch <KEY>   before the development: puts the repository on the card's own branch (created from the remote's
                  default branch, or checked out when it already exists). Development never happens on a protected
                  branch, so `push_feature.py` can publish without asking.
-  open <KEY>     after the Delivery: opens the pull request of the card's branch with the text of `pull-request.md`
-                 (first heading = title, the rest = description). A pull request already open for the branch is
-                 updated instead of duplicated. Only from the commit push_feature.py published (push.json). With the
+  open <KEY>     after the Delivery: opens one pull request per target of the card's branch (the targets of the
+                 company's pull request agent, else `pr.base` - pr_settings.py) with the text of `pull-request.md`
+                 (first heading = title - or the target's title template -, the rest = description), with the target's
+                 labels and reviewers. A pull request already open for the branch and target is updated instead of
+                 duplicated. A target with `draft: true` stays a draft. Only from the commit push_feature.py published (push.json). With the
                  CI check on (`companies[].ci.enabled`, the default), it is opened as a draft: ci_status.py marks it
-                 ready for review when the checks of that commit are green.
+                 ready for review when the checks of that commit are green. The pull requests go to
+                 <artifacts>/Plan/<KEY>/pull-requests.json (base, url, number, draft), read by the dashboard.
+  check <KEY>    whether the flow opens the pull request: `result=ON bases=<targets> [agent=<name>]`, or `result=OFF
+                 reason=...` (pr.enabled = false, no remote, a forge other than GitHub). A broken pull request agent
+                 exits with AGENT_INVALID. jarvis-dev asks it before the Entrega: ON makes pull-request.md mandatory.
   worktree <KEY> with worktrees on: the card's branch in a worktree of its own, outside the repository
                  (`<dir>/<KEY>`), so several cards run on one machine and the main checkout is never switched. A new
                  worktree gets the company's `worktree.copy` files and runs its `worktree.setup`.
   worktree-remove <KEY>  after the card is closed: removes its worktree when nothing is uncommitted (the branch stays).
 
-It never merges, never approves and never pushes: the review of the pull request is a person's.
+It never merges, never approves, never turns on auto-merge and never pushes (git_guard.py R1): the review and the merge
+of the pull request are a person's.
 
 Configuration (`companies[].sdlc`):
   branch      name of the card's branch; `{key}` is the card (null = feature/{key})
@@ -27,18 +34,24 @@ Configuration (`companies[].sdlc`):
                     set), whose checkout is already the card's alone
   worktree.dir      folder of the worktrees; relative = from the parent of the repository (null = the company's
                     `worktree.dir`, else <repository>-worktrees)
-  pr.token    token of the forge; without it, the variable JARVIS_GITHUB_TOKEN_<ID> of the company and then the
-              GITHUB_TOKEN / GH_TOKEN the runner gives to the repository being built
+  pr.token    token of the forge; without it, the variable JARVIS_GITHUB_TOKEN_<ID> of the company and, only on a CI
+              runner, the GITHUB_TOKEN / GH_TOKEN the runner gives to the repository being built
+  (the company's `pr` block holds the same keys and wins over `sdlc.pr` - pr_settings.py)
 
 Forge: GitHub (github.com and GitHub Enterprise), through the REST API. Another forge exits with `result=UNSUPPORTED`.
 
 Usage:
   python3 <jarvis-root>/scripts/open_pr.py branch <KEY> --company <id> --root <repository>
   python3 <jarvis-root>/scripts/open_pr.py open   <KEY> --company <id> --root <repository>
+  python3 <jarvis-root>/scripts/open_pr.py check  <KEY> --company <id> --root <repository>
   python3 <jarvis-root>/scripts/open_pr.py worktree <KEY> --company <id> --root <repository>
 
-Exit code: 0 ok (`result=CREATED|EXISTING|MAIN|OPENED|UPDATED|DISABLED|REMOVED|KEPT|NONE`) · 3 cannot proceed (`DIRTY`, `NO_TOKEN`,
-`UNSUPPORTED`, `NO_TEXT`, `NOT_PUSHED`, `FAILED`) · 2 configuration.
+Account: before writing on the forge, the repository's owner must be one of `pr.owners` (when set) and the token's login
+`pr.account` (when set; without it, the token must be able to push to the repository) - else `result=WRONG_ACCOUNT`.
+The token is only the company's (pr_settings.py); GITHUB_TOKEN / GH_TOKEN only on a CI runner.
+
+Exit code: 0 ok (`result=CREATED|EXISTING|MAIN|OPENED|UPDATED|DISABLED|REMOVED|KEPT|NONE|ON|OFF`) · 3 cannot proceed (`DIRTY`, `NO_TOKEN`,
+`UNSUPPORTED`, `NO_TEXT`, `NOT_PUSHED`, `WRONG_ACCOUNT`, `AGENT_INVALID`, `FAILED`) · 2 configuration.
 """
 
 import argparse
@@ -51,6 +64,7 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 if HERE not in sys.path:
     sys.path.insert(0, HERE)
 
+import git_guard  # noqa: E402
 import github_api  # noqa: E402
 import worktree  # noqa: E402
 from github_api import REMOTE_RE, api_base, parse_remote  # noqa: E402,F401  (kept importable from here)
@@ -66,13 +80,24 @@ class PrError(Exception):
         self.result = result
 
 
+def agent_check(block):
+    """The company's pull request agent must be usable when it is configured (pr_settings.py): PrError AGENT_INVALID."""
+    import pr_settings
+    errors = pr_settings.agent_errors(block)
+    if errors:
+        raise PrError("AGENT_INVALID", "the company's pull request agent cannot be used: " + "; ".join(errors))
+
+
 def branch_name(block, key):
+    agent_check(block)
     pattern = str(block.get("branch") or "").strip() or DEFAULT_BRANCH
     name = pattern.replace("{key}", key)
     if "{key}" not in pattern:
         raise PrError("FAILED", f"sdlc.branch = '{pattern}' has no {{key}}: every card needs its own branch")
     if git(".", "check-ref-format", "--branch", name)[0] != 0:
         raise PrError("FAILED", f"'{name}' is not a valid branch name (sdlc.branch)")
+    if git_guard.is_forbidden(name):
+        raise PrError("FAILED", git_guard.forbidden_message(name))
     return name
 
 
@@ -200,8 +225,10 @@ def remove_worktree(root, block, key, company=None):
 
 
 def split_text(text):
-    """(title, body) of pull-request.md: the first heading is the title, the rest the description."""
-    lines = text.replace("\r\n", "\n").split("\n")
+    """(title, body) of pull-request.md: the first heading is the title, the rest the description. The frontmatter of the
+    file (created_at, updated_at, task) is the flow's metadata and never goes to the forge."""
+    text = re.sub(r"\A\ufeff?\s*---[ \t]*\n.*?\n---[ \t]*(?:\n|\Z)", "", text.replace("\r\n", "\n"), count=1, flags=re.S)
+    lines = text.split("\n")
     for i, line in enumerate(lines):
         if line.strip():
             if line.lstrip().startswith("#"):
@@ -210,14 +237,71 @@ def split_text(text):
     return "", text.strip()
 
 
-def token_for(block, company_id, env=None):
+def token_source(block, company_id, env=None):
+    """(token, source) of the forge. Only the company's token - `pr.token` (also the company's `github.token`,
+    pr_settings.py) or JARVIS_GITHUB_TOKEN_<ID> -, and the generic GITHUB_TOKEN / GH_TOKEN only on a CI runner, where it
+    is the runner's token for the repository being built. Never another company's, never the GitHub CLI's login: a token
+    of the wrong account would act on the company's repository in someone else's name. source: file | company-variable |
+    runner | None."""
     env = os.environ if env is None else env
     pr = block.get("pr") if isinstance(block.get("pr"), dict) else {}
     own = "JARVIS_GITHUB_TOKEN_" + re.sub(r"[^A-Z0-9]", "_", str(company_id).upper())
-    for value in (pr.get("token"), env.get(own), env.get("GITHUB_TOKEN"), env.get("GH_TOKEN")):
-        if str(value or "").strip():
-            return str(value).strip()
-    return ""
+    if str(pr.get("token") or "").strip():
+        return str(pr["token"]).strip(), "file"
+    if str(env.get(own) or "").strip():
+        return str(env[own]).strip(), "company-variable"
+    if under_ci(env):
+        for name in ("GITHUB_TOKEN", "GH_TOKEN"):
+            if str(env.get(name) or "").strip():
+                return str(env[name]).strip(), "runner"
+    return "", None
+
+
+def token_for(block, company_id, env=None):
+    return token_source(block, company_id, env)[0]
+
+
+def check_owner(block, owner):
+    """Account rule: the repository's owner must be one of the company's (`pr.owners`), when set."""
+    pr = block.get("pr") if isinstance(block.get("pr"), dict) else {}
+    import pr_settings
+    owners = pr_settings.owners_list(pr.get("owners"))
+    if owners and str(owner or "").lower() not in owners:
+        raise PrError("WRONG_ACCOUNT", f"the repository belongs to '{owner}', not to one of the company's owners "
+                                       f"({', '.join(owners)} - pr.owners): wrong remote or wrong company")
+
+
+def verify_account(host, owner, repo, token, source, block, opener=None):
+    """Before writing on the forge: the repository's owner is the company's (pr.owners) and the token is of the
+    company's account - its login is `pr.account`, or, with no account configured, it can push to the repository. The
+    runner's token (source runner) belongs to the repository being built and is not checked further. Returns the login
+    (None for the runner's token); PrError WRONG_ACCOUNT otherwise."""
+    check_owner(block, owner)
+    if source == "runner":
+        return None
+    pr = block.get("pr") if isinstance(block.get("pr"), dict) else {}
+    base = api_base(host)
+    try:
+        user = github_api.request(base, token, "GET", "/user", None, opener) or {}
+    except github_api.GitHubApiError as e:
+        raise PrError("WRONG_ACCOUNT", f"could not tell whose token this is (GET /user: {e}): the flow does not write on "
+                                       "the forge with an account it cannot identify")
+    login = str(user.get("login") or "")
+    expected = str(pr.get("account") or "").strip()
+    if expected:
+        if login.lower() != expected.lower():
+            raise PrError("WRONG_ACCOUNT", f"the token belongs to '{login or '?'}', not to the company's account "
+                                           f"'{expected}' (pr.account): set the company's own token")
+        return login
+    try:
+        data = github_api.request(base, token, "GET", f"/repos/{owner}/{repo}", None, opener) or {}
+    except github_api.GitHubApiError as e:
+        raise PrError("WRONG_ACCOUNT", f"the account '{login or '?'}' cannot read {owner}/{repo} ({e}): wrong token")
+    perms = data.get("permissions") if isinstance(data.get("permissions"), dict) else None
+    if perms is not None and not (perms.get("push") or perms.get("admin") or perms.get("maintain")):
+        raise PrError("WRONG_ACCOUNT", f"the account '{login or '?'}' cannot push to {owner}/{repo}: wrong token "
+                                       "(set pr.account to name the company's account)")
+    return login
 
 
 class GitHub:
@@ -232,9 +316,9 @@ class GitHub:
             raise PrError("FAILED", f"the forge {e}".replace(f"/repos/{self.owner}/{self.repo}", "", 1))
 
     def open_or_update(self, head, base, title, body, draft=False, details=None):
-        """(OPENED | UPDATED, url). One pull request per branch: an open one is updated. `details`, when given, is filled
-        with what the CI check needs: number, head_sha, node_id, draft."""
-        query = urllib.parse.urlencode({"head": f"{self.owner}:{head}", "state": "open"})
+        """(OPENED | UPDATED, url). One pull request per branch and target: an open one is updated. `details`, when given,
+        is filled with what the CI check needs: number, head_sha, node_id, draft."""
+        query = urllib.parse.urlencode({"head": f"{self.owner}:{head}", "base": base, "state": "open"})
         existing = self.request("GET", f"/pulls?{query}") or []
         if existing:
             number = existing[0]["number"]
@@ -244,6 +328,24 @@ class GitHub:
         created = self.request("POST", "/pulls", {"title": title, "head": head, "base": base, "body": body, "draft": bool(draft)})
         _details(details, created or {}, {})
         return "OPENED", (created or {}).get("html_url")
+
+
+    def decorate(self, number, labels=(), reviewers=(), team_reviewers=()):
+        """Labels and reviewers of one pull request. Returns the warnings: a label or a reviewer the forge refuses (a
+        reviewer who is the author, a team the token cannot see) never undoes the pull request."""
+        warnings = []
+        if labels:
+            try:
+                self.request("POST", f"/issues/{number}/labels", {"labels": list(labels)})
+            except PrError as e:
+                warnings.append(f"labels {', '.join(labels)} not applied: {e}")
+        if reviewers or team_reviewers:
+            try:
+                self.request("POST", f"/pulls/{number}/requested_reviewers",
+                             {"reviewers": list(reviewers), "team_reviewers": list(team_reviewers)})
+            except PrError as e:
+                warnings.append(f"reviewers not requested: {e}")
+        return warnings
 
 
 def _details(target, pr, fallback):
@@ -265,9 +367,11 @@ def comment(root, block, company_id, text, opener=None, env=None):
     parsed = parse_remote(git(root, "remote", "get-url", remote)[1]) if remote else None
     if not parsed:
         raise PrError("UNSUPPORTED", "the repository has no remote in a form this script knows")
-    token = token_for(block, company_id, env)
+    token, source = token_source(block, company_id, env)
     if not token:
-        raise PrError("NO_TOKEN", "no token to comment on the pull request (sdlc.pr.token, JARVIS_GITHUB_TOKEN_<ID> or GITHUB_TOKEN)")
+        raise PrError("NO_TOKEN", "no token to comment on the pull request (pr.token, JARVIS_GITHUB_TOKEN_<ID>, or "
+                                  "GITHUB_TOKEN on a CI runner)")
+    verify_account(parsed[0], parsed[1], parsed[2], token, source, block, opener)
     hub = GitHub(parsed[0], parsed[1], parsed[2], token, opener)
     query = urllib.parse.urlencode({"head": f"{parsed[1]}:{head}", "state": "open"})
     existing = hub.request("GET", f"/pulls?{query}") or []
@@ -277,8 +381,107 @@ def comment(root, block, company_id, text, opener=None, env=None):
     return "COMMENTED"
 
 
+def merged_prs(root, block, company_id, opener=None, env=None):
+    """URLs of the pull requests of the current branch that are merged (git_guard.py R1: the flow never merges one, so a
+    merged one after an agent stage means a tool did it). [] when there is none; PrError when the forge cannot be read."""
+    head = git(root, "rev-parse", "--abbrev-ref", "HEAD")[1]
+    remote, _ = pick_remote(root, head, None)
+    parsed = parse_remote(git(root, "remote", "get-url", remote)[1]) if remote else None
+    if not parsed:
+        raise PrError("UNSUPPORTED", "the repository has no remote in a form this script knows")
+    token = token_for(block, company_id, env)
+    if not token:
+        raise PrError("NO_TOKEN", "no token to read the pull requests")
+    hub = GitHub(parsed[0], parsed[1], parsed[2], token, opener)
+    query = urllib.parse.urlencode({"head": f"{parsed[1]}:{head}", "state": "closed"})
+    return [p.get("html_url") or str(p.get("number")) for p in (hub.request("GET", f"/pulls?{query}") or [])
+            if p.get("merged_at")]
+
+
+def render_title(template, title, key, base):
+    """The title of one target: its template ({title}, {key}, {base}) or the heading of pull-request.md."""
+    if not template:
+        return title
+    return template.replace("{title}", title).replace("{key}", str(key or "")).replace("{base}", str(base or ""))
+
+
+def wanted(root, block):
+    """(True, "") when the flow opens the pull request of the feature: `pr.enabled` is not false and the repository has a
+    GitHub remote. (False, reason) otherwise - another forge is left out, the push and the documents stay. A broken
+    pull request agent raises PrError AGENT_INVALID: it never silently turns the pull request off."""
+    pr = block.get("pr") if isinstance(block.get("pr"), dict) else {}
+    if pr.get("enabled") is False:
+        return False, "pr.enabled = false in the company's configuration"
+    agent_check(block)
+    head = git(root, "rev-parse", "--abbrev-ref", "HEAD")[1]
+    remote, _ = pick_remote(root, head, None)
+    if not remote:
+        return False, "the repository has no remote"
+    parsed = parse_remote(git(root, "remote", "get-url", remote)[1])
+    if not parsed or "github" not in parsed[0]:
+        return False, f"the forge of {parsed[0] if parsed else 'the remote'} is not supported (GitHub only)"
+    return True, ""
+
+
+def wanted_for(company_id, root, config=None):
+    """wanted() for a company, loading its configuration: (on, reason, block). Raises PrError AGENT_INVALID; a
+    configuration that cannot be read counts as off (the gates that call this have their own configuration check)."""
+    import jarvis_company
+    import pr_settings
+    try:
+        _, cfg, _ = jarvis_company.load(config)
+        company = jarvis_company.resolve(company_id, config)
+    except jarvis_company.ConfigError as e:
+        return False, f"configuration: {e}", {}
+    block = pr_settings.effective_block(cfg, company["id"])
+    on, reason = wanted(os.path.abspath(root), block)
+    return on, reason, block
+
+
+PRS_FILE = "pull-requests.json"
+
+
+def write_prs(plan_dir, key, found):
+    """<artifacts>/Plan/<ID_Task>/pull-requests.json: the pull requests the flow opened or updated, for the dashboard
+    and the closing message. Never a reason to fail."""
+    import datetime
+    import json
+    try:
+        import file_lock
+        rows = [{k: p.get(k) for k in ("base", "url", "number", "draft", "always_draft", "result")} for p in found]
+        data = {"key": key, "ts": datetime.datetime.now().isoformat(timespec="seconds"), "pull_requests": rows}
+        os.makedirs(plan_dir, exist_ok=True)
+        file_lock.atomic_write(os.path.join(plan_dir, PRS_FILE), json.dumps(data, indent=2) + "\n")
+    except Exception:  # noqa: BLE001
+        pass
+
+
+def read_prs(plan_dir):
+    """The pull requests recorded by write_prs ([{base, url, number, draft, always_draft, result}]); [] when none."""
+    import json
+    try:
+        with open(os.path.join(plan_dir, PRS_FILE), encoding="utf-8") as f:
+            rows = json.load(f).get("pull_requests")
+    except (OSError, ValueError, AttributeError):
+        return []
+    return [r for r in rows if isinstance(r, dict)] if isinstance(rows, list) else []
+
+
 def open_pr(root, block, company_id, key, text, opener=None, env=None, pushed=None, draft=None, details=None):
-    """Opens (or updates) the pull request of the card's branch. Returns (result, url).
+    """The first target of open_all, as (result, url), with `details` of that pull request - for the callers that know a
+    single pull request."""
+    found = open_all(root, block, company_id, key, text, opener, env, pushed, draft)
+    if not found:
+        return "DISABLED", None
+    if details is not None:
+        details.update({k: v for k, v in found[0].items() if k in ("number", "head_sha", "node_id", "draft", "url", "account")})
+    return found[0]["result"], found[0]["url"]
+
+
+def open_all(root, block, company_id, key, text, opener=None, env=None, pushed=None, draft=None):
+    """Opens (or updates) one pull request per target of the card's branch (pr_settings.py: the targets of the company's
+    pull request agent, else `pr.base`). Returns [{base, result, url, number, head_sha, node_id, draft, account,
+    warnings}] in the order of the targets; [] when the pull request is turned off.
 
     pushed: the push.json of the feature (push_feature.py) - the pull request is only opened from the commit that was
     validated and published: HEAD must still be that commit, and the pull request's head must be it too.
@@ -286,7 +489,8 @@ def open_pr(root, block, company_id, key, text, opener=None, env=None, pushed=No
     are green). details: filled with number, head_sha, node_id, draft and url."""
     pr = block.get("pr") if isinstance(block.get("pr"), dict) else {}
     if pr.get("enabled") is False:
-        return "DISABLED", None
+        return []
+    agent_check(block)
     title, body = split_text(text or "")
     if not title or not body:
         raise PrError("NO_TEXT", "pull-request.md has no title (first heading) or no description: the Delivery did not generate it")
@@ -295,10 +499,12 @@ def open_pr(root, block, company_id, key, text, opener=None, env=None, pushed=No
     if not remote:
         raise PrError("UNSUPPORTED", "the repository has no remote to open a pull request on")
     default = remote_default_branch(root, remote)
-    base = str(pr.get("base") or "").strip() or default
-    if not base:
-        raise PrError("FAILED", "could not tell the target branch: fill in sdlc.pr.base")
-    if head == base or is_protected(head, default):
+    import pr_settings
+    targets = pr.get("targets") or pr_settings.default_targets(pr)
+    bases = [str(t.get("base") or "").strip() or default for t in targets]
+    if not all(bases):
+        raise PrError("FAILED", "could not tell the target branch: fill in pr.base (or the targets of the pull request agent)")
+    if head in bases or is_protected(head, default) or git_guard.is_forbidden(head):
         raise PrError("FAILED", f"the repository is on '{head}', not on the card's branch: there is nothing to open a pull request from")
     if git(root, "rev-parse", "--verify", "--quiet", f"refs/remotes/{remote}/{head}")[0] != 0 or \
             git(root, "rev-list", "--count", f"{remote}/{head}..HEAD")[1] not in ("0", ""):
@@ -313,16 +519,30 @@ def open_pr(root, block, company_id, key, text, opener=None, env=None, pushed=No
     if pushed and pushed.get("sha") and pushed["sha"] != local:
         raise PrError("NOT_PUSHED", f"HEAD ({local[:12]}) is not the commit that was validated and published "
                                     f"({pushed['sha'][:12]}): run the Validation and the push again")
-    token = token_for(block, company_id, env)
+    token, source = token_source(block, company_id, env)
     if not token:
-        raise PrError("NO_TOKEN", "no token to open the pull request (sdlc.pr.token, JARVIS_GITHUB_TOKEN_<ID> or GITHUB_TOKEN)")
-    info = {} if details is None else details
-    as_draft = pr.get("draft") is True if draft is None else bool(draft)
-    result = GitHub(host, owner, repo, token, opener).open_or_update(head, base, title, body, as_draft, info)
-    if pushed and info.get("head_sha") and info["head_sha"] != pushed.get("sha"):
-        raise PrError("FAILED", f"the pull request's head is {info['head_sha'][:12]}, not the validated commit "
-                                f"{pushed['sha'][:12]}: someone moved the branch - a person decides")
-    return result
+        raise PrError("NO_TOKEN", "no token to open the pull request (pr.token, JARVIS_GITHUB_TOKEN_<ID>, or GITHUB_TOKEN "
+                                  "on a CI runner)")
+    account = verify_account(host, owner, repo, token, source, block, opener)
+    hub = GitHub(host, owner, repo, token, opener)
+    found = []
+    for target, base in zip(targets, bases):
+        # draft: the target's own (true = always, false = never); else the caller's (the CI check opens it as a draft
+        # and marks it ready when the checks are green); else pr.draft
+        if target.get("draft") is not None:
+            as_draft = bool(target["draft"])
+        else:
+            as_draft = pr.get("draft") is True if draft is None else bool(draft)
+        info = {}
+        result, url = hub.open_or_update(head, base, render_title(target.get("title"), title, key, base), body, as_draft, info)
+        if pushed and info.get("head_sha") and info["head_sha"] != pushed.get("sha"):
+            raise PrError("FAILED", f"the pull request's head is {info['head_sha'][:12]}, not the validated commit "
+                                    f"{pushed['sha'][:12]}: someone moved the branch - a person decides")
+        warnings = hub.decorate(info.get("number"), target.get("labels") or [], target.get("reviewers") or [],
+                                target.get("team_reviewers") or []) if info.get("number") else []
+        found.append(dict(info, base=base, result=result, url=url, account=account, warnings=warnings,
+                          always_draft=target.get("draft") is True))
+    return found
 
 
 def main(argv=None):
@@ -330,7 +550,7 @@ def main(argv=None):
     import jarvis_company
     import jarvis_paths as jp
     p = argparse.ArgumentParser(prog="open_pr.py", description="Branch and pull request of one card in jarvis-sdlc.")
-    p.add_argument("action", choices=("branch", "open", "worktree", "worktree-remove"))
+    p.add_argument("action", choices=("branch", "open", "check", "worktree", "worktree-remove"))
     p.add_argument("key")
     jp.add_arguments(p)
     p.add_argument("--config", default=None, help=argparse.SUPPRESS)
@@ -346,7 +566,8 @@ def main(argv=None):
     except jarvis_company.ConfigError as e:
         print(f"open_pr: {e}", file=sys.stderr)
         return 2
-    block = card_ready.sdlc_block(cfg, company["id"])
+    import pr_settings
+    block = pr_settings.effective_block(cfg, company["id"])
     trees = card_ready.company_block(cfg, company["id"], "worktree")
     root = os.path.abspath(args.root)
     try:
@@ -361,6 +582,16 @@ def main(argv=None):
         if args.action == "worktree-remove":
             print(f"result={remove_worktree(root, block, args.key, trees)}")
             return 0
+        if args.action == "check":
+            on, reason = wanted(root, block)
+            if not on:
+                print(f"result=OFF reason={reason}")
+                return 0
+            pr = block.get("pr") if isinstance(block.get("pr"), dict) else {}
+            bases = [str(t.get("base") or "").strip() or "(default branch)" for t in pr.get("targets") or [{}]]
+            agent = (pr.get("agent") or {}).get("name")
+            print(f"result=ON bases={','.join(bases)}" + (f" agent={agent}" if agent else ""))
+            return 0
         path = jp.from_args(args, "open_pr").doc(args.key, "pull-request")
         text = ""
         if os.path.isfile(path):
@@ -373,11 +604,23 @@ def main(argv=None):
         # when they are green (ci_status.py ready) - a person never gets a pull request whose CI is red
         import ci_status
         ci_on = ci_status.settings(card_ready.company_block(cfg, company["id"], "ci"))["enabled"]
-        details = {}
-        result, url = open_pr(root, block, company["id"], args.key, text, pushed=pushed,
-                              draft=True if ci_on and ci_status.github_remote(root) else None, details=details)
-        extra = "".join(f" {k}={details[k]}" for k in ("number", "head_sha", "draft") if details.get(k) is not None)
-        print(f"result={result}" + (f" url={url}" if url else "") + extra)
+        found = open_all(root, block, company["id"], args.key, text, pushed=pushed,
+                         draft=True if ci_on and ci_status.github_remote(root) else None)
+        if not found:
+            print("result=DISABLED")
+            return 0
+        write_prs(paths.task(args.key), args.key, found)
+        for pr_ in found:
+            print(f"  {pr_['result'].lower()}: {pr_['base']} <- {pr_.get('url') or '?'}"
+                  + (" (draft)" if pr_.get("draft") else "") + (" (always a draft)" if pr_.get("always_draft") else ""))
+            for w in pr_["warnings"]:
+                print(f"  WARN  {w}")
+        first = found[0]
+        result = "OPENED" if any(p["result"] == "OPENED" for p in found) else "UPDATED"
+        extra = "".join(f" {k}={first[k]}" for k in ("number", "head_sha", "draft", "account") if first.get(k) is not None)
+        urls = ",".join(p["url"] for p in found if p.get("url"))
+        print(f"result={result}" + (f" url={first['url']}" if first.get("url") else "") + extra
+              + (f" urls={urls} count={len(found)}" if len(found) > 1 else ""))
         return 0
     except PrError as e:
         print(f"open_pr: {e}", file=sys.stderr)

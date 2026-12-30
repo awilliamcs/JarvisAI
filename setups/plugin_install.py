@@ -467,7 +467,7 @@ def codex_plugin_hooks():
     def handler(script, **extra):
         return dict({"type": "command", "command": f'python3 "${{PLUGIN_ROOT}}/scripts/{script}" hook codex',
                      "commandWindows": f'python "${{PLUGIN_ROOT}}/scripts/{script}" hook codex'}, **extra)
-    hooks = {"PreToolUse": [{"matcher": "Bash", "hooks": [handler("rtk_bridge.py", timeout=5)]}]}
+    hooks = {"PreToolUse": [{"matcher": "Bash", "hooks": [handler("rtk_bridge.py", timeout=5), handler("git_guard.py", timeout=10)]}]}
     for event in legacy.CODEX_STATS_EVENTS:
         group = {"hooks": [handler("stats.py", timeout=30, **{"async": True})]}
         hooks[event] = [dict({"matcher": "Bash"}, **group)] if event == "PostToolUse" else [group]

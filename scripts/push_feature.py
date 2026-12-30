@@ -15,11 +15,14 @@ What it does, in this order:
   2. Checks the repository: HEAD on a branch (not detached), clean working tree, and no other feature holding the
      lock of the working folder (worktree.py); the lock is freed once the feature is published.
   3. No remote configured: warns, `result=NO_REMOTE`, exits with 0 (nothing to publish).
-  4. Protected branch (main, master, develop, development, release/*, hotfix/* or the remote's
-     default branch): does NOT publish, `result=PROTECTED`, exits with 3 - the orchestrator stops
-     and asks; with the user's answer, it runs again with --allow-protected.
-  5. The merge with the base of the pull request (`--base-branch`, else `sdlc.pr.base` of the company, else the
-     remote's default branch; fetched first) is computed without touching any tree (`git merge-tree`): a conflict is
+  3b. The remote's owner is not one of the company's (`pr.owners`, pr_settings.py): does NOT publish,
+     `result=WRONG_ACCOUNT`, exits with 6 - a remote of another organization is a wrong remote or a wrong company.
+  4. main or master: NEVER publishes, `result=FORBIDDEN`, exits with 3 - not even with --allow-protected (a rule of
+     Jarvis above any company agent or answer: git_guard.py). Another protected branch (develop, development,
+     release/*, hotfix/* or the remote's default branch): does NOT publish, `result=PROTECTED`, exits with 3 - the
+     orchestrator stops and asks; with the user's answer, it runs again with --allow-protected.
+  5. The merge with the base of EACH pull request (`--base-branch`, else one per target of the company's pull request
+     agent or `pr.base` - pr_settings.py -, else the remote's default branch; fetched first) is computed without touching any tree (`git merge-tree`): a conflict is
      `result=CONFLICT`, exits with 5, with the conflicted files - the orchestrator stops and asks (the flow never
      merges nor rebases on its own; `--allow-conflict` publishes anyway, only with the user's decision). With
      `companies[].ci.merged_build` true and the base ahead, the Build also runs on that merge
@@ -41,14 +44,15 @@ Usage:
                                               [--root DIR] [--project NAME] [--company ID] [--base DIR]
 
   --remote           Target remote (default: the one of the branch's upstream; else `origin`; else the only remote).
-  --allow-protected  Publishes even to a protected branch - only after the user authorises that branch.
+  --allow-protected  Publishes even to a protected branch - only after the user authorises that branch. Never main/master.
   --dry-run          Shows what would be published and does not publish.
   --no-chain         Does not run the Validation gate nor the acceptance tests gate first (for tests; in the flow, never).
   --unattended       No person at the keyboard: passed on to the acceptance tests gate.
 
-The last line is always `result=<PUSHED|UP_TO_DATE|NO_REMOTE|DRY_RUN|PROTECTED|REJECTED|REMOTE_MOVED|CONFLICT|BLOCKED> ...`.
+The last line is always `result=<PUSHED|UP_TO_DATE|NO_REMOTE|DRY_RUN|WRONG_ACCOUNT|FORBIDDEN|PROTECTED|REJECTED|REMOTE_MOVED|CONFLICT|BLOCKED> ...`.
 Exit codes: 0 published / nothing to publish, 1 precondition not met, 2 usage error,
-3 protected branch, 4 push failed or the remote branch is not at the validated commit, 5 conflict with the base.
+3 main/master (FORBIDDEN) or protected branch, 4 push failed or the remote branch is not at the validated commit, 5 conflict with the base,
+6 the remote's owner is not the company's (WRONG_ACCOUNT).
 """
 
 import argparse
@@ -60,6 +64,7 @@ import subprocess
 import sys
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import git_guard  # noqa: E402
 import jarvis_paths as jp  # noqa: E402
 
 for _stream in (sys.stdout, sys.stderr):
@@ -187,26 +192,66 @@ def _confirm_remote(args, root, remote, branch, result, ahead=None):
 
 
 def _company_blocks(args):
-    """(sdlc block, ci block) of the company of --company; ({}, {}) without one."""
+    """(sdlc block with the merged pr settings, ci block) of the company of --company; ({}, {}) without one."""
     if not getattr(args, "company", None):
         return {}, {}
     try:
         import card_ready
         import jarvis_company
+        import pr_settings
         _, cfg, _ = jarvis_company.load(getattr(args, "config", None))
         company = jarvis_company.resolve(args.company, getattr(args, "config", None))
-        return card_ready.sdlc_block(cfg, company["id"]), card_ready.company_block(cfg, company["id"], "ci")
+        return pr_settings.effective_block(cfg, company["id"]), card_ready.company_block(cfg, company["id"], "ci")
     except Exception:  # noqa: BLE001
         return {}, {}
 
 
-def _check_base(args, root, remote):
-    """Step 5: the branch merges with the base of the pull request (and, with ci.merged_build, the Build passes on the
-    merge). None to go on, or the exit of the script."""
-    import worktree
-    sdlc, ci = _company_blocks(args)
+def _wrong_owner(args, root, remote):
+    """Account rule (pr_settings.py): the remote's owner must be one of the company's `pr.owners`, when set. The reason,
+    or None."""
+    sdlc, _ = _company_blocks(args)
+    if not (sdlc.get("pr") or {}).get("owners"):
+        return None
+    try:
+        import github_api
+        import open_pr
+        parsed = github_api.parse_remote(git(root, "remote", "get-url", remote)[1])
+        if not parsed:
+            return f"the address of `{remote}` is not in a form this script knows: its owner cannot be checked against pr.owners"
+        open_pr.check_owner(sdlc, parsed[1])
+    except Exception as e:  # noqa: BLE001 - PrError carries the reason
+        return str(e)
+    return None
+
+
+def _bases(args, sdlc):
+    """Target branches of the pull requests (None = the remote's default branch): --base-branch, else one per target of the
+    company's pull request agent or configuration (pr_settings.py), without repeats."""
+    if args.base_branch:
+        return [args.base_branch]
     pr = sdlc.get("pr") if isinstance(sdlc.get("pr"), dict) else {}
-    base_ref = worktree.base_ref_for(root, args.base_branch or str(pr.get("base") or "").strip() or None)
+    found = []
+    for t in pr.get("targets") or [{"base": str(pr.get("base") or "").strip() or None}]:
+        base = (t.get("base") if isinstance(t, dict) else None) or None
+        if base not in found:
+            found.append(base)
+    return found or [None]
+
+
+def _check_base(args, root, remote):
+    """Step 5: the branch merges with the base of EACH pull request (one per target) and, with ci.merged_build, the Build
+    passes on each merge. None to go on, or the exit of the script."""
+    sdlc, ci = _company_blocks(args)
+    for base in _bases(args, sdlc):
+        code = _check_one_base(args, root, base, ci)
+        if code is not None:
+            return code
+    return None
+
+
+def _check_one_base(args, root, base, ci):
+    import worktree
+    base_ref = worktree.base_ref_for(root, base)
     if not base_ref:
         return None
     worktree.fetch_base(root, base_ref, timeout=min(args.timeout, 120))
@@ -255,7 +300,7 @@ def main(argv=None):
     p = argparse.ArgumentParser(prog="push_feature.py", description="Publishes the feature's commits after the Validation is approved.")
     p.add_argument("target", help="Task ID (Jira key or slug) or the Plan/<ID_Task> directory")
     p.add_argument("--remote", default=None, help="Target remote (default: the upstream's, else origin)")
-    p.add_argument("--allow-protected", action="store_true", help="Publishes to a protected branch (only with the user's authorisation for that branch)")
+    p.add_argument("--allow-protected", action="store_true", help="Publishes to a protected branch (only with the user's authorisation for that branch; never main/master)")
     p.add_argument("--dry-run", action="store_true", help="Shows what would be published and does not publish")
     p.add_argument("--no-chain", action="store_true", help="Does not chain the Validation gate nor the acceptance tests gate")
     p.add_argument("--unattended", action="store_true", help="No person at the keyboard (passed on to the acceptance tests gate)")
@@ -312,6 +357,19 @@ def main(argv=None):
         print(f"  ERROR remote {'`' + args.remote + '` does not exist' if args.remote else 'ambiguous'} (remotes: {', '.join(remotes)}) - pass --remote <name>")
         return finish(2, "BLOCKED", motivo="remoto")
 
+    import pr_settings
+    invalid = pr_settings.agent_errors(_company_blocks(args)[0])
+    if invalid:
+        print("  ERROR the company's pull request agent cannot be used: " + "; ".join(invalid) + " - its rules decide the "
+              "targets of the pull request; fix the agent file and run again")
+        return finish(1, "BLOCKED", motivo="pr-agent")
+    wrong = _wrong_owner(args, root, remote)
+    if wrong:
+        print(f"  ERROR {wrong}")
+        return finish(6, "WRONG_ACCOUNT", branch=branch, remote=remote, head=head)
+    if git_guard.is_forbidden(branch):
+        print(f"  ERROR {git_guard.forbidden_message(branch)} - --allow-protected does not apply")
+        return finish(3, "FORBIDDEN", branch=branch, remote=remote, head=head)
     if is_protected(branch, remote_default_branch(root, remote)) and not args.allow_protected:
         print(f"  WARN  `{branch}` is a protected branch - a direct push to it needs the user's authorisation (--allow-protected)")
         return finish(3, "PROTECTED", branch=branch, remote=remote, head=head)
