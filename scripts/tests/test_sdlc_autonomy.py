@@ -17,6 +17,7 @@ SCRIPTS = os.path.dirname(HERE)
 sys.path.insert(0, SCRIPTS)
 sys.path.insert(0, HERE)
 
+import autonomous_decisions  # noqa: E402
 import card_notify  # noqa: E402
 import decisions_log  # noqa: E402
 import jarvis_company as jc  # noqa: E402
@@ -336,6 +337,97 @@ class DecisionsLogAutonomousTest(unittest.TestCase):
                 decisions_log.main(["list", plan, "--by", "autonomo"])
             self.assertIn("q1", out.getvalue())
             self.assertNotIn("q2", out.getvalue())
+
+
+class PublishedDecisionsTest(unittest.TestCase):
+    ENTRIES = [{"stage": "Execute", "question": "Dates: ISO | local?", "decision": "ISO", "by": "autonomous", "ts": "t1"},
+               {"stage": "CI", "question": "CI still red", "decision": "proceed: handed over", "by": "autonomous", "ts": "t2"}]
+
+    def test_secao_do_pull_request(self):
+        text = "# Export\n\nWhat it does.\n"
+        out = autonomous_decisions.with_section(text, self.ENTRIES, "pt-BR")
+        self.assertTrue(out.startswith("# Export\n\nWhat it does.\n\n<!-- jarvis:autonomous-decisions -->"))
+        self.assertIn("## Decisões autônomas", out)
+        self.assertIn("| Execute | Dates: ISO \\| local? | ISO |", out)
+        again = autonomous_decisions.with_section(out, self.ENTRIES[:1], "en")   # replaced, never repeated
+        self.assertEqual(again.count(autonomous_decisions.START), 1)
+        self.assertIn("## Autonomous decisions", again)
+        self.assertNotIn("handed over", again)
+        self.assertEqual(autonomous_decisions.with_section(out, [], "en"), text)   # none left: taken out
+
+    def test_comentario_do_card(self):
+        text = autonomous_decisions.card_text(self.ENTRIES, "en", ["https://gh/pull/8"])
+        self.assertEqual(text.splitlines()[0], "[jarvis-sdlc] Autonomous decisions")
+        self.assertIn("- Execute: Dates: ISO \\| local? → ISO", text)
+        self.assertIn("Pull request: https://gh/pull/8", text)
+
+
+class PublishedDecisionsRunTest(unittest.TestCase):
+    def setUp(self):
+        self.tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(self.tmp.cleanup)
+        self.dir = os.path.join(self.tmp.name, "Plan", "NN-1", "sdlc")
+        self.posted = []
+
+    def make(self, script=None, gates=None, cfg=None, ci=False):
+        ctx = sdlc_run.Context("NN-1", "acme", self.tmp.name, self.dir, cfg=cfg or config(), tool="claude")
+        self.tool, self.gates = FakeTool(script), gates or FakeGates()
+        return sdlc_run.Orchestrator(ctx, agent=self.tool, gate=self.gates, out=lambda *_: None, jira=lambda *a, **k: None,
+                                     acceptance=lambda c: False, ci=lambda c: ci, decisions_comment=self.posted.append)
+
+    def developed(self, orch):
+        orch.plan()
+        orch.approve("Maria Souza", "https://x/p1")
+        return orch.run(CARD)
+
+    def test_card_recebe_um_comentario_com_as_decisoes(self):
+        orch = self.make({"execute": [dict(ASK_FORMAT)]})
+        self.assertEqual(self.developed(orch), 0)
+        self.assertEqual(len(self.posted), 1)
+        self.assertTrue(self.posted[0].startswith("[jarvis-sdlc] Autonomous decisions"))
+        self.assertIn("Dates in the export: ISO or local? → ISO", self.posted[0])
+        self.assertEqual([g[0] for g in self.gates.calls].count("open_pr.py"), 1)   # opened with them: no refresh
+
+    def test_sem_decisao_nada_e_publicado(self):
+        orch = self.make()
+        self.assertEqual(self.developed(orch), 0)
+        self.assertEqual(self.posted, [])
+
+    def test_decisao_depois_do_pull_request_reescreve_a_descricao(self):
+        cfg = config()
+        cfg["companies"][0]["ci"] = {"max_rounds": 1}
+        class PrGates(CiGates):
+            def __call__(self, argv, ctx):
+                if argv[0] == "open_pr.py":
+                    self.calls.append(argv)
+                    return 0, "result=OPENED url=https://gh/pull/8 number=8"
+                return super().__call__(argv, ctx)
+        orch = self.make(gates=PrGates(["RED", "RED"]), cfg=cfg, ci=True)
+        self.assertEqual(self.developed(orch), 0)
+        self.assertEqual([g[0] for g in self.gates.calls].count("open_pr.py"), 2)   # opened, then refreshed
+        self.assertIn("Pull request: https://gh/pull/8", self.posted[0])
+        self.assertIn("CI", self.posted[0])
+        self.assertIn("--draft", [g for g in self.gates.calls if g[0] == "open_pr.py"][-1])
+
+
+class AutonomousNoticesTest(unittest.TestCase):
+    RESULT = {"key": "NN-1", "status": sr.DONE, "stages": [], "pr_url": "https://gh/pull/8",
+              "autonomous_decisions": [{"stage": "ci", "stop": "ci-red", "decision": "proceed"}],
+              "open_items": ["the CI is still red after 2 fix round(s)"]}
+
+    def test_mensagem_final_conta_as_decisoes(self):
+        text = slack_notify.end_text(self.RESULT, "pt-BR")
+        self.assertIn("Decisões autônomas do desenvolvimento: 1", text)
+        self.assertIn("Em aberto, o pull request segue como rascunho:* the CI is still red", text)
+        self.assertNotIn("autônomas", slack_notify.end_text(dict(self.RESULT, autonomous_decisions=[], open_items=[]), "pt-BR"))
+
+    def test_painel_conta_as_decisoes(self):
+        import sdlc_dashboard
+        with tempfile.TemporaryDirectory() as data:
+            store = sdlc_dashboard.Store(data)
+            self.assertEqual(store.ingest({"kind": "sdlc", "company": "acme", "key": "NN-1", "result": self.RESULT})[0], 200)
+            card = store.card_list()["cards"][0]
+            self.assertEqual((card["autonomous"], card["open_items"]), (1, 1))
 
 
 if __name__ == "__main__":

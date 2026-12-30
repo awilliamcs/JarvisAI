@@ -68,6 +68,8 @@
     "Tool": "Ferramenta", "Summary": "Resumo", "Stages": "Etapas", "Last events": "Últimos eventos", "Question waiting for an answer": "Pergunta aguardando resposta",
     "Error": "Erro", "Approval": "Aprovação", "Open the flow (time, tokens, cost)": "Abrir o fluxo (tempo, tokens, custo)", "updated": "atualizado",
     "started": "iniciado", "command": "comando", "stopped at": "parou em", "Reduced": "Reduzido", "Without a red": "Sem red", "finding(s)": "achado(s)", "accepted by": "aceito por", "Gate": "Gate", "Review": "Revisão",
+    "Autonomous decisions": "Decisões autônomas", "autonomous decision(s)": "decisão(ões) autônoma(s)", "Decision": "Decisão", "Question": "Pergunta",
+    "Left open - the pull request stays a draft": "Em aberto - o pull request segue como rascunho",
     "disconnected - trying again…": "sem conexão - tentando de novo…", "Approved by": "Aprovado por", "Pull request": "Pull request",
     "RUNNING": "EM EXECUÇÃO", "DONE": "CONCLUÍDO", "FAILED": "FALHOU", "NEEDS_INPUT": "AGUARDA RESPOSTA", "AWAITING_APPROVAL": "AGUARDA APROVAÇÃO",
     "done": "concluída", "failed": "falhou", "running": "em execução", "pending": "pendente", "skipped": "pulada", "needs_input": "aguarda resposta",
@@ -115,7 +117,7 @@
       onclick: () => { selected = { company: c.company, key: c.key }; history.replaceState(null, "", `?company=${encodeURIComponent(c.company)}&card=${encodeURIComponent(c.key)}`); renderList(); loadDetail(); },
     },
       el("span", { class: "row" }, el("span", { class: "key" }, c.key), badge(c.status)),
-      el("span", { class: "muted" }, [c.company, c.stage, c.tool].filter(Boolean).join(" · ")),
+      el("span", { class: "muted" }, [c.company, c.stage, c.tool, c.autonomous ? `${c.autonomous} ${T("autonomous decision(s)")}` : null].filter(Boolean).join(" · ")),
       el("span", { class: "muted" }, `${T("updated")} ${ago(c.updated_at, c.received)}`),
     ))));
   }
@@ -134,6 +136,15 @@
     if (approval && approval.approver) nodes.push(el("div", { class: "muted" }, `${T("Approved by")} ${approval.approver}${approval.at ? ` · ${approval.at}` : ""}`));
     const pr = safeUrl(r.pr && (r.pr.url || r.pr.html_url));
     if (pr) nodes.push(el("div", null, el("a", { href: pr, target: "_blank", rel: "noopener noreferrer" }, T("Pull request"))));
+    const decided = r.autonomous_decisions || [];
+    if (decided.length) {
+      nodes.push(el("h3", null, T("Autonomous decisions")));
+      nodes.push(el("table", null,
+        el("thead", null, el("tr", null, ...[T("Stage"), T("Question"), T("Decision")].map((h) => el("th", null, h)))),
+        el("tbody", null, ...decided.map((d) => el("tr", null, el("td", null, d.stage || ""), el("td", null, d.question || d.stop || ""),
+          el("td", null, d.decision || "", d.open ? el("div", { class: "muted" }, d.open) : null))))));
+    }
+    if ((r.open_items || []).length) nodes.push(el("div", { class: "note" }, `${T("Left open - the pull request stays a draft")}: ${r.open_items.join("; ")}`));
     if (detail.project) nodes.push(el("div", null, el("a", { href: `/flow?task=${encodeURIComponent(`${detail.project}/${detail.key}`)}` }, T("Open the flow (time, tokens, cost)"))));
     nodes.push(el("h3", null, T("Stages")));
     nodes.push(el("table", null,

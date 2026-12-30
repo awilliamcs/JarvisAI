@@ -64,6 +64,8 @@ TEXTS = {
         "reduced": "Ran in reduced mode", "not_ready": "The card is not ready for development",
         "api_key": ":money_with_wings: Ran on an API key (billed per use)",
         "dev_defaults": "Development decisions taken as assumptions in the planning - the OK approves them and the development follows them",
+        "autonomous": "Autonomous decisions of the development: {n} - listed in the pull request and on the card",
+        "open_items": "Left open, the pull request stays a draft",
     },
     "pt": {
         "start": ":arrow_forward: *{key}*{summary} - iniciando {what} ({tool})",
@@ -78,6 +80,8 @@ TEXTS = {
         "reduced": "Rodou em modo reduzido", "not_ready": "O card não está pronto para o desenvolvimento",
         "api_key": ":money_with_wings: Rodou em API key (cobrança por uso)",
         "dev_defaults": "Decisões de desenvolvimento tomadas como premissa no planejamento - o OK as aprova e o desenvolvimento as segue",
+        "autonomous": "Decisões autônomas do desenvolvimento: {n} - listadas no pull request e no card",
+        "open_items": "Em aberto, o pull request segue como rascunho",
     },
 }
 
@@ -230,6 +234,10 @@ def end_text(result, language="en", dashboard_url=None):
         lines += [f"• {d.get('id')}: {d.get('question')} → {d.get('answer')}" for d in result["dev_defaults"]]
     if status in ("FAILED", "LIMIT") and result.get("error"):
         lines.append(f"*{t['reason']}:* " + str(result["error"]).strip().splitlines()[0][:400])
+    if result.get("autonomous_decisions"):   # decisions the development took without asking (run decisions autonomous)
+        lines.append(t["autonomous"].format(n=len(result["autonomous_decisions"])))
+    if result.get("open_items"):
+        lines.append(f"*{t['open_items']}:* " + "; ".join(result["open_items"])[:600])
     ran = [s for s in result.get("stages") or [] if s.get("status") in ("done", "failed", "needs_input") and s.get("seconds")]
     if ran:
         lines.append(f"{t['stages']}: " + " · ".join(f"{s['name']} {_duration(s['seconds'])}" for s in ran))

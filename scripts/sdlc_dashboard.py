@@ -245,6 +245,7 @@ class Store:
             out.append({"company": record["company"], "key": record["key"], "project": record.get("project"),
                         "status": r.get("status"), "stage": r.get("stage"), "command": r.get("command"), "tool": r.get("tool"),
                         "stop": r.get("stop"), "question": question.get("text"), "started_at": r.get("started_at"),
+                        "autonomous": len(r.get("autonomous_decisions") or []), "open_items": len(r.get("open_items") or []),
                         "updated_at": r.get("updated_at"), "received": record.get("received"),
                         "stages": [{"name": s.get("name"), "status": s.get("status")} for s in r.get("stages") or []
                                    if isinstance(s, dict)]})

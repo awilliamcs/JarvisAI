@@ -84,6 +84,7 @@ if HERE not in sys.path:
 import agent_driver  # noqa: E402
 import agent_pool  # noqa: E402
 import artifacts_sync  # noqa: E402
+import autonomous_decisions  # noqa: E402
 import card_notify  # noqa: E402
 import card_ready  # noqa: E402
 import dashboard_client  # noqa: E402
@@ -603,7 +604,7 @@ REPORTED_EVENTS = ("stage_start", "stage_end", "approved")   # what moves the ca
 class Orchestrator:
     def __init__(self, ctx, agent=run_agent, gate=run_gate, jira=jira_move, out=print, notify=None, branch=None, comment=None,
                  report=None, acceptance=acceptance_applies, memory_search=None, memory_write=None, cleanup=None,
-                 memory_up=None, ci=ci_applies, notice=None, merged=None):
+                 memory_up=None, ci=ci_applies, notice=None, merged=None, decisions_comment=None):
         if memory_search is None or memory_write is None:
             import memory_bridge
             memory_search = memory_search or memory_bridge.query
@@ -625,6 +626,8 @@ class Orchestrator:
         self.branch = branch or (lambda: None)
         self.cleanup = cleanup or (lambda: None)      # after `close`: removes the card's worktree; returns its outcome
         self.merged = merged or (lambda: [])          # merged pull requests of the card's branch (git_guard R1); None = unreadable
+        # one comment on the card with the decisions the run took by itself, kept up to date (upsert); never raises
+        self.decisions_comment = decisions_comment or (lambda text: None)
 
     def _session(self, segment, fn):
         """One execution of a segment: the start message, the work, the end message - whatever the outcome."""
@@ -693,6 +696,37 @@ class Orchestrator:
         sr.save(ctx.sdlc_dir, result)
         self._event(event="autonomous_decision", stage=stage, stop=stop, open=bool(open_item))
         return record
+
+    def _decisions_signature(self):
+        try:
+            return autonomous_decisions.signature(autonomous_decisions.entries(getattr(self.ctx, "task_dir", None)))
+        except Exception:  # noqa: BLE001 - an unreadable log only means the description is refreshed once more
+            return None
+
+    def _publish_decisions(self, result):
+        """The decisions the run took by itself (by autonomous in the question log, recorded by a stage or by the
+        orchestrator), told where people look: the pull request's description is rewritten when one came after it was
+        opened (a CI or a review round), and one comment on the card lists them all - updated, never repeated. Never
+        stops the card: a refused publication is an event."""
+        ctx = self.ctx
+        try:
+            found = autonomous_decisions.entries(getattr(ctx, "task_dir", None))
+        except Exception as e:  # noqa: BLE001
+            self._event(event="autonomous_decisions_error", error=f"{type(e).__name__}: {e}"[:200])
+            return
+        if not found:
+            return
+        sig = autonomous_decisions.signature(found)
+        if result.get("pr_url") and result.get("pr_decisions") != sig:
+            code, _ = self.gate(gate_commands("pr", ctx, result)[0], ctx)
+            self._event(event="pr_refresh", reason="autonomous decisions", exit=code)
+            if code == 0:
+                result["pr_decisions"] = sig
+        if result.get("decisions_comment") != sig:
+            urls = result.get("pr_urls") or ([result["pr_url"]] if result.get("pr_url") else [])
+            if self.decisions_comment(autonomous_decisions.card_text(found, getattr(ctx, "language", "en"), urls)) is not False:
+                result["decisions_comment"] = sig
+        sr.save(ctx.sdlc_dir, result)
 
     def _finish(self, result, status, **fields):
         result.update(status=status, **fields)
@@ -1202,6 +1236,8 @@ class Orchestrator:
             close("done" if ok else "failed", gate=gate)
             if ok:
                 url = re.search(r"\burl=(\S+)", output or "")
+                if kind == "pr":   # the description carries the autonomous decisions recorded up to now
+                    result["pr_decisions"] = self._decisions_signature()
                 if kind == "pr" and url:
                     result["pr_url"] = url.group(1)
                     urls = re.search(r"\burls=(\S+)", output or "")   # one pull request per target of the company
@@ -1405,6 +1441,7 @@ class Orchestrator:
             # the development decisions the planning took as assumptions go with the request for the OK: they are what
             # the development applies without asking
             return self._finish(result, sr.AWAITING_APPROVAL, stage=None, dev_defaults=dev_defaults(self.ctx))
+        self._publish_decisions(result)
         urls = result.get("pr_urls") or ([result["pr_url"]] if result.get("pr_url") else [])
         self.jira(self.ctx, "in_review", (f"Development finished. Pull request: {urls[0]}" if len(urls) == 1 else
                                           "Development finished. Pull requests: " + ", ".join(urls)) if urls else None)
@@ -1584,6 +1621,7 @@ class Orchestrator:
                 current["closed"] = True
                 self.jira(ctx, None, f"Agent review finished after {n} round(s): no {' / '.join(levels)} finding left. "
                                      f"The pull request is waiting for a person's review.")
+                self._publish_decisions(result)
                 return self._finish(result, sr.DONE, stage=None)
             listing = "; ".join(f"{f.get('file')}:{f.get('line') or '?'} {f.get('title')}" for f in blocking)[:900]
             if accepted:
@@ -1595,6 +1633,7 @@ class Orchestrator:
                         f"open, accepted by {by}: {listing}. The pull request is waiting for a person's review.")
                 self.comment(note)
                 self.jira(ctx, None, note)
+                self._publish_decisions(result)
                 return self._finish(result, sr.DONE, stage=None)
             if n >= max_rounds and self._autonomous("review"):
                 self._decide(result, f"review-{n}", "review-rounds", f"After {n} review round(s) the pull request still "
@@ -2003,6 +2042,29 @@ def make_comment(ctx):
     return comment
 
 
+def make_decisions_comment(ctx, client_factory=None):
+    """The one comment on the card with the decisions the development took by itself (autonomous_decisions.py): its
+    first line is the marker, so a later publication rewrites it instead of adding another. Returns False when nothing
+    was written (offline, a refused comment - recorded as an event); never raises."""
+    def comment(text):
+        if ctx.offline:
+            return False
+        tracker = getattr(ctx, "tracker", "jira") or "jira"
+        try:
+            import card_source
+            if client_factory:
+                client = client_factory(ctx.company)
+            else:
+                _, client = card_source.client_for(ctx.company, root=ctx.root, ref=ctx.key, block=ctx.block, tracker=tracker)
+            comment_id, outcome = client.upsert_comment(ctx.key, text, text.splitlines()[0])
+            sr.append_jsonl(ctx.sdlc_dir, sr.EVENTS_FILE, {"event": "card_decisions", "outcome": outcome, "comment": comment_id})
+            return comment_id
+        except Exception as e:  # noqa: BLE001 - a side effect: the run goes on
+            sr.append_jsonl(ctx.sdlc_dir, sr.EVENTS_FILE, {"event": "card_decisions_error", "error": str(e)[:300]})
+            return False
+    return comment
+
+
 def make_merged(ctx):
     """Merged pull requests of the card's branch (git_guard R1): [] offline; None when the forge cannot be read (read
     twice) - the orchestrator then cannot confirm the pull request was not merged, and stops the card."""
@@ -2132,7 +2194,8 @@ def main(argv=None):
             ctx.dashboard_url = dashboard_client.card_url(central, ctx.company, ctx.key)
         report = make_report(ctx)
         orch = Orchestrator(ctx, notify=make_notify(ctx), branch=make_branch(ctx), cleanup=make_cleanup(ctx),
-                            comment=make_comment(ctx), report=report, notice=make_notice(ctx), merged=make_merged(ctx))
+                            comment=make_comment(ctx), report=report, notice=make_notice(ctx), merged=make_merged(ctx),
+                            decisions_comment=make_decisions_comment(ctx))
         try:
             with CardLock(ctx.sdlc_dir):
                 record_thread(ctx)
