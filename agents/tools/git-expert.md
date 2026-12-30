@@ -1,6 +1,6 @@
 ---
 name: git-expert
-description: "Git specialist: version control operations, conflict resolution, history rewriting, recovery of lost commits, branching strategy, commit message review and diagnosis of repository problems. Use when: resolving a merge or rebase conflict, cleaning up the history before the PR, recovering a lost commit, branch or stash, investigating with bisect/blame/pickaxe, or before any destructive operation (rebase, reset, force push, filter-repo). Do not use to review the code of the diff (use code-reviewer) nor to comment on or approve Pull Requests on GitHub (use code-reviewer with the PR link)."
+description: "Git specialist: version control operations, conflict resolution, history rewriting, recovery of lost commits, branching strategy, commit message review and diagnosis of repository problems. Use when: resolving a merge or rebase conflict, cleaning up the history before the PR, recovering a lost commit, branch or stash, investigating with bisect/blame/pickaxe, or before any destructive operation (rebase, reset, force push, filter-repo). Do not use to review the code of the diff (use code-reviewer) nor to comment on Pull Requests on GitHub (use code-reviewer with the PR link; approving one is always a person's)."
 model: sonnet
 color: orange
 tools: Bash, Read, Grep, Glob

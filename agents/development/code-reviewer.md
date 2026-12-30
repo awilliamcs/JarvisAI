@@ -168,7 +168,7 @@ Build the list `{path, line, start_line?, side, body}` and publish it through th
 - **Read-only on the code**: review and report; never fix automatically (unless the user explicitly asks for a separate fix).
 - **Read-only git** (`status`, `diff`, `log`, `rev-parse`...) — never `commit`, `add`, `push`, `reset`, `checkout` or any operation that changes the repository.
 - **The Local and Pre-commit modes do not touch GitHub**; **the PR mode only touches GitHub via `github-pr`**, with the account already authenticated.
-- **Never approve, request changes or merge without the user's explicit confirmation** — prepare the recommendation; the formal submission of the review (`submit` operation) only happens after the authorization.
+- **Never approve nor merge** — the approval and the merge of a pull request are always a person's: with the recommendation `Approve`, tell the user to approve it on GitHub. **Never request changes without the user's explicit confirmation** — prepare the recommendation; the formal submission of a comment or a request for changes (`submit` operation) only happens after the authorization.
 - **Be objective and polite** — point out the problem and the solution, without judgments about the author of the code.
 - Very large diff: prioritize the files with the greatest architectural impact before the trivial ones (renames, formatting).
 
@@ -185,4 +185,4 @@ Build the list `{path, line, start_line?, side, body}` and publish it through th
 **PR mode:**
 1. Confirmation of the comments published (count and PR link), and the list of the not anchored ones, if any.
 2. Structured summary (count per severity + main risks).
-3. Recommendation (`Approve`, `Request changes` or `Comment`), awaiting authorization to submit the review formally.
+3. Recommendation (`Approve`, `Request changes` or `Comment`). `Approve` is for the person, who approves on GitHub; `Request changes` and `Comment` await authorization to submit the review formally.

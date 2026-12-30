@@ -456,6 +456,26 @@ def write_prs(plan_dir, key, found):
         pass
 
 
+def mark_prs_ready(plan_dir, urls):
+    """The pull requests of `urls` were marked ready for review (ci_status.py ready): `draft` = false in
+    pull-requests.json, so the dashboard does not keep showing them as drafts. Never a reason to fail."""
+    import json
+    path = os.path.join(plan_dir, PRS_FILE)
+    try:
+        with open(path, encoding="utf-8") as f:
+            data = json.load(f)
+        rows = data.get("pull_requests") if isinstance(data, dict) else None
+        if not isinstance(rows, list):
+            return
+        for row in rows:
+            if isinstance(row, dict) and row.get("url") in set(urls):
+                row["draft"] = False
+        import file_lock
+        file_lock.atomic_write(path, json.dumps(data, indent=2) + "\n")
+    except Exception:  # noqa: BLE001
+        pass
+
+
 def read_prs(plan_dir):
     """The pull requests recorded by write_prs ([{base, url, number, draft, always_draft, result}]); [] when none."""
     import json

@@ -142,6 +142,49 @@ class ReadyTest(unittest.TestCase):
         self.assertEqual(marked, [])
 
 
+class ReadyWithoutBaseTest(unittest.TestCase):
+    """Um destino sempre em rascunho sem base (pr.draft: true sem pr.base) é a branch padrão do remoto (2.19.1)."""
+
+    PULLS = [{"number": 1, "draft": True, "node_id": "A", "html_url": "u1", "base": {"ref": "main"}},
+             {"number": 2, "draft": True, "node_id": "B", "html_url": "u2", "base": {"ref": "qa"}}]
+
+    def forge(self, marked):
+        def opener(req, timeout=None):
+            url = req.full_url
+            if url.endswith("/user"):
+                return FakeResponse({"login": "acme-bot"})
+            if url.endswith("/repos/acme/loja"):
+                return FakeResponse({"permissions": {"push": True}})
+            if url.endswith("/graphql"):
+                marked.append(json.loads(req.data.decode("utf-8"))["variables"]["id"])
+                return FakeResponse({"data": {}})
+            return FakeResponse(self.PULLS)
+        block = {"pr": {"targets": [{"base": None, "draft": True}, {"base": "qa", "draft": None}]}}
+        return ci_status.Forge("github.com", "acme", "loja", "t", opener, "file", block)
+
+    def test_destino_sem_base_e_a_branch_padrao(self):
+        self.assertEqual(ci_status.always_draft({"pr": {"targets": [{"base": None, "draft": True}]}}, "main"), ({"main"}, False))
+        self.assertEqual(ci_status.always_draft({"pr": {"targets": [{"base": None, "draft": True}]}}), (set(), True))
+        calls, urls = [], []
+        self.assertEqual(ci_status.mark_ready(self.forge(calls), "feature/NN-1", "main", urls), ("READY", "u2"))
+        self.assertEqual((calls, urls), (["B"], ["u2"]))
+
+    def test_branch_padrao_desconhecida_nao_marca_nenhum(self):
+        calls, urls = [], []
+        with redirect_stdout(io.StringIO()) as out:
+            self.assertEqual(ci_status.mark_ready(self.forge(calls), "feature/NN-1", None, urls)[0], "ALREADY")
+        self.assertEqual((calls, urls), ([], []))
+        self.assertIn("WARN", out.getvalue())
+
+    def test_registro_dos_pull_requests_deixa_de_mostrar_rascunho(self):
+        with tempfile.TemporaryDirectory() as plan:
+            open_pr.write_prs(plan, "NN-1", [{"base": "main", "url": "u1", "draft": True, "always_draft": True},
+                                             {"base": "qa", "url": "u2", "draft": True}])
+            open_pr.mark_prs_ready(plan, ["u2"])
+            self.assertEqual([r["draft"] for r in open_pr.read_prs(plan)], [True, False])
+            open_pr.mark_prs_ready(os.path.join(plan, "nada"), ["u2"])   # sem registro: nada a fazer, sem erro
+
+
 class PushEveryBaseTest(unittest.TestCase):
     """O conflito é conferido com cada base dos destinos: um conflito com HML para o push, mesmo sem conflito com QA."""
 

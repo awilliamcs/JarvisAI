@@ -150,7 +150,7 @@ Summary of each agent in the project: what it does, when to use it, what it deli
   - **Pre-commit**: only the stage (`git diff --staged`), with a structured return by level High/Medium/Low. Used in direct requests; `jarvis-dev` does not review the stage per task (the code review happens in Validation, with `feature-code-reviewer`).
   - **PR** (with a `https://github.com/<owner>/<repo>/pull/<n>` link or a reference to the PR): PR diff fetched and commented inline through the `github-pr` connector.
 - **Use when:** "review my changes before opening the PR", "review https://github.com/org/repo/pull/142".
-- **Delivers:** `file:line` findings with severity and suggestion, summary and recommendation (`Ready for PR`/`Adjust before the PR` in Local mode; `Approve`/`Request changes`/`Comment` in PR mode). Submitting the formal review requires explicit authorization.
+- **Delivers:** `file:line` findings with severity and suggestion, summary and recommendation (`Ready for PR`/`Adjust before the PR` in Local mode; `Approve`/`Request changes`/`Comment` in PR mode). `Approve` is for the person, who approves on GitHub - Jarvis never approves; submitting a comment or a request for changes requires explicit authorization.
 - **Not for:** in-depth security audit (use `security-specialist`).
 - **Works with:** `github-pr` (PR mode), `security-specialist` (when the diff touches a sensitive surface).
 
@@ -443,14 +443,14 @@ Summary of each agent in the project: what it does, when to use it, what it deli
 - **Does:** Git - repository diagnosis, conflict resolution, history rewriting (squash, fixup, split), recovery through reflog/fsck, branch strategy, commit messages, bisect/blame/pickaxe, `.gitattributes`, hooks, submodules and checkout problems in CI. Follows the conventions the repository already uses. Destructive operations only with explicit authorization, always with a restore point and `--force-with-lease`.
 - **Use when:** merge or rebase conflict, "clean up the history before the PR", "I deleted the branch", "I undid the wrong reset", "in which commit did this break?", before a force push.
 - **Delivers:** diagnosis, plan with the commands, risk and how to revert, verification; whatever was not authorized comes back as a plan to approve.
-- **Not for:** reviewing the code of the diff or commenting on or approving PRs (use `code-reviewer`).
+- **Not for:** reviewing the code of the diff or commenting on PRs (use `code-reviewer`); approving one is always a person's.
 - **Works with:** `code-reviewer` (after cleaning up the history), `security-specialist` (secret found in the history).
 
 ### github-pr
 
 - **Internal** - used by `code-reviewer` in PR mode; it is not called directly by the `jarvis` router.
-- **Does:** the single GitHub access layer of the review agents, through `gh` with the account already authenticated: identifies the PR by link/number, fetches metadata, diff and files at the PR's version, publishes inline comments and submits the formal review (the latter only with authorization). Does not analyze code and never does checkout, push or merge.
-- **Delivers:** status (`OK`, `GITHUB_UNAVAILABLE`, `PR_NOT_FOUND`, `AUTHORIZATION_REQUIRED`) + data of the operation.
+- **Does:** the single GitHub access layer of the review agents, through `gh` with the account already authenticated: identifies the PR by link/number, fetches metadata, diff and files at the PR's version, publishes inline comments and submits the formal review - a comment, or a request for changes only with authorization. Does not analyze code and never does checkout, push, merge nor approval: approving a pull request is always a person's.
+- **Delivers:** status (`OK`, `GITHUB_UNAVAILABLE`, `PR_NOT_FOUND`, `AUTHORIZATION_REQUIRED`, `NOT_ALLOWED`) + data of the operation.
 
 ### jira-history
 
