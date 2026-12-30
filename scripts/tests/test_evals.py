@@ -11,6 +11,7 @@ import subprocess
 import sys
 import tempfile
 import unittest
+from unittest import mock
 from contextlib import redirect_stderr, redirect_stdout
 
 HERE = os.path.dirname(os.path.abspath(__file__))
@@ -316,6 +317,77 @@ class RunTest(Base):
         self.addCleanup(shutil.rmtree, kept, True)
         with open(os.path.join(kept, "output.txt"), encoding="utf-8") as f:
             self.assertEqual(f.read(), REPORT_OK)
+
+
+class CompareTest(Base):
+    """Mesmos casos em vários modelos: o modelo em uso sempre roda, nada vai para o ledger, a sugestão nunca é aplicada."""
+
+    COST = {"opus": 0.9, "sonnet": 0.3, "haiku": 0.1}
+
+    def setUp(self):
+        super().setUp()
+        other = os.path.join(self.root, "evals", "agents", "finds-zero-2")
+        write(os.path.join(other, "case.json"), case_json(trials=3))
+        write(os.path.join(other, "overlay", "app", "calc.py"), "def mean(xs):\n    return sum(xs) / len(xs)\n")
+        write(os.path.join(self.case_dir, "case.json"), case_json(trials=3))
+
+    def model_runner(self, weak=("haiku",)):
+        def run(tool, prompt, **kwargs):
+            model = (((kwargs.get("cfg") or {}).get("agents") or {}).get("tools") or {}).get(tool, {}).get("models", {}).get(kwargs.get("role"))
+            self.calls.append({"model": model, "role": kwargs.get("role")})
+            return {"tool": tool, "ok": True, "exit": 0, "text": REPORT_OK if model in weak else REPORT_FIX,
+                    "usage": {"cost_usd": self.COST.get(model, 0.5)}, "limit": False, "timeout": False, "seconds": 2.0, "stderr": ""}
+        return run
+
+    def compare(self, *extra, runner=None):
+        with mock.patch.object(ev, "user_config", return_value={}):
+            return self.main("compare", "--models", "sonnet,haiku", "--max-cost-usd", "100", *extra,
+                             runner=runner or self.model_runner())
+
+    def test_roda_o_modelo_em_uso_e_sugere_o_mais_barato_que_mede_igual(self):
+        code, out = self.compare()
+        self.assertEqual(code, 0, out)
+        self.assertEqual(sorted({c["model"] for c in self.calls}), ["haiku", "opus", "sonnet"])  # opus = frontmatter
+        self.assertIn("reviewer: sonnet measured at least as well as opus for 67% less per trial", out)
+        with open(re.search(r"report=(\S+)", out).group(1), encoding="utf-8") as f:
+            report = json.load(f)
+        rows = {r["model"]: r for r in report["rows"]}
+        self.assertTrue(rows["opus"]["baseline"])
+        self.assertEqual((rows["haiku"]["pass_rate"], rows["haiku"]["found_rate"]), (0.0, 0.0))
+        self.assertEqual((rows["sonnet"]["cases"], rows["sonnet"]["trials"]), (2, 6))
+        self.assertEqual(ev.load_ledger(self.layout)["cases"], {})
+
+    def test_modelo_mais_barato_pior_nao_e_sugerido(self):
+        code, out = self.compare(runner=self.model_runner(weak=("haiku", "sonnet")))
+        self.assertIn("reviewer: keep opus: no cheaper model measured as well", out)
+
+    def test_poucos_casos_ou_tentativas_nao_sugerem(self):
+        _, out = self.compare("--case", "finds-zero")
+        self.assertIn("not enough evidence", out)
+        _, out = self.compare("--trials", "1")
+        self.assertIn("not enough evidence", out)
+
+    def test_modelo_configurado_pela_pessoa_e_a_base(self):
+        cfg = {"agents": {"tools": {"claude": {"models": {"reviewer": "sonnet"}}}}}
+        with mock.patch.object(ev, "user_config", return_value=cfg):
+            code, out = self.main("compare", "--models", "haiku", "--max-cost-usd", "100", runner=self.model_runner())
+        self.assertEqual(sorted({c["model"] for c in self.calls}), ["haiku", "sonnet"])
+        self.assertIn("sonnet*", out)
+
+    def test_teto_de_custo_obrigatorio_e_respeitado(self):
+        with self.assertRaises(SystemExit), redirect_stderr(io.StringIO()):
+            ev.main(["--jarvis-root", self.root, "compare", "--models", "haiku"])
+        with mock.patch.object(ev, "user_config", return_value={}):
+            code, out = self.main("compare", "--models", "sonnet,haiku", "--max-cost-usd", "1", runner=self.model_runner())
+        self.assertEqual(code, 2)
+        self.assertIn("result=PARTIAL", out)
+
+    def test_with_model_nao_mexe_no_original_nem_no_juiz(self):
+        cfg = {"agents": {"tools": {"claude": {"models": {"judge": "opus"}}}}}
+        forced = ev.with_model(cfg, "claude", "reviewer", "haiku")
+        self.assertEqual(forced["agents"]["tools"]["claude"]["models"], {"judge": "opus", "reviewer": "haiku"})
+        self.assertNotIn("reviewer", cfg["agents"]["tools"]["claude"]["models"])
+        self.assertEqual(ev.with_model(cfg, "claude", "reviewer", ev.DEFAULT_MODEL), cfg)
 
 
 class LedgerTest(Base):

@@ -31,6 +31,12 @@ Commands:
   evals_run.py list                         cases, with their set and their state in the ledger
   evals_run.py run [--suite S] [--case GLOB] [--stale] [--changed <git base>] [--trials N] [--tool T]
                    [--max-cost-usd X] [--baseline <report.json>] [--json <file>] [--keep]
+  evals_run.py compare --models M1,M2 --max-cost-usd X [--role R] [--suite S] [--case GLOB] [--trials N] [--tool T]
+                                            the same cases on several models (the one in use always runs too): pass
+                                            rate, planted defects found, invented findings, cost and time per role x
+                                            model, and the cheapest model that measured as well as the one in use. A
+                                            suggestion only: it never writes the ledger nor changes a configuration
+                                            (<state>/compare/<stamp>.json)
   evals_run.py gate                         exit 0 when every regression case has a valid pass
   evals_run.py capture <ID_Task> --company <id> --root <repository>
                                             signals of a real feature -> candidates of new cases, outside this
@@ -1157,6 +1163,183 @@ def cmd_candidates(layout, args):
     return 0
 
 
+# --------------------------------------------------------------------------- #
+# Compare: the same cases on several models, to choose the model of a role
+# --------------------------------------------------------------------------- #
+
+COMPARE_MIN_CASES = 2    # fewer cases than this for a role = not enough evidence for a suggestion
+COMPARE_MIN_TRIALS = 3   # trials per case below this = not enough evidence either
+DEFAULT_MODEL = "default"  # nothing configured: the tool's own choice
+
+
+def with_model(cfg, tool, role, model):
+    """A copy of the configuration with `model` forced for `role` on `tool` (DEFAULT_MODEL = no change). The judge and
+    every other role keep the person's own models."""
+    cfg = json.loads(json.dumps(cfg or {}))
+    if not model or model == DEFAULT_MODEL:
+        return cfg
+    tools_block = cfg.setdefault("agents", {}).setdefault("tools", {})
+    tcfg = tools_block.setdefault(tool, {})
+    if not isinstance(tcfg.get("models"), dict):
+        tcfg["models"] = {}
+    tcfg["models"][role] = model
+    return cfg
+
+
+def current_model(layout, case, tool, cfg):
+    """The model the role runs on today: the person's configuration, else the agent's frontmatter (Claude Code only),
+    else the tool's own choice."""
+    configured = agent_driver.model_for(agent_driver.tool_config(cfg or {}, tool) or {}, case["target"])
+    if configured:
+        return configured
+    if case["kind"] == "agent" and tool == "claude":
+        found = agent_file(layout, case["target"])
+        if found:
+            fm, _ = split_frontmatter(_read(found))
+            if fm.get("model") and fm.get("model") != "inherit":
+                return fm["model"]
+    return DEFAULT_MODEL
+
+
+def _grader_rate(results, kind):
+    """Share of the graders of one type that passed, over every trial that ran (None when the cases have none)."""
+    passed = total = 0
+    for r in results:
+        for t in r["trials"]:
+            if t.get("error"):
+                continue
+            for g in t.get("graders") or []:
+                if g["type"] == kind:
+                    total += 1
+                    passed += 1 if g["passed"] else 0
+    return round(passed / total, 3) if total else None
+
+
+def compare_rows(results, baselines):
+    """One row per role x model: what the cases measured on that model. results: [{"model", "role", **run_case}]."""
+    groups = {}
+    for r in results:
+        groups.setdefault((r["role"], r["model"]), []).append(r)
+    rows = []
+    for (role, model), rs in sorted(groups.items()):
+        ran = sum(r["ran"] for r in rs)
+        passed = sum(1 for r in rs for t in r["trials"] if not t.get("error") and t.get("passed"))
+        priced = [t for r in rs for t in r["trials"] if not t.get("error") and cost_of(t.get("usage")) > 0]
+        rows.append({
+            "role": role, "model": model, "baseline": baselines.get(role) == model,
+            "cases": len(rs), "complete": all(r["complete"] for r in rs), "trials": ran,
+            "min_trials": min((r["ran"] for r in rs), default=0),
+            "pass_rate": round(passed / ran, 3) if ran else 0.0,
+            "found_rate": _grader_rate(rs, "finding"), "clean_rate": _grader_rate(rs, "max_findings"),
+            "cost_per_trial": round(sum(cost_of(t.get("usage")) for t in priced) / len(priced), 4) if priced and len(priced) == ran else None,
+            "seconds_per_trial": round(sum(r["seconds"] for r in rs) / ran, 1) if ran else None,
+            "case_ids": [r["id"] for r in rs]})
+    return rows
+
+
+def _not_worse(row, base):
+    for key in ("pass_rate", "found_rate", "clean_rate"):
+        if base.get(key) is not None and (row.get(key) is None or row[key] < base[key]):
+            return False
+    return True
+
+
+def suggestion(role, rows, baseline):
+    """The cheapest model that measured at least as well as the one in use, or why there is no suggestion. Never applied:
+    the person decides."""
+    mine = [r for r in rows if r["role"] == role]
+    base = next((r for r in mine if r["model"] == baseline), None)
+    if base is None:
+        return {"role": role, "verdict": "no-baseline", "text": f"the model in use ({baseline}) did not run"}
+    if any(not r["complete"] for r in mine) or base["cases"] < COMPARE_MIN_CASES or any(r["min_trials"] < COMPARE_MIN_TRIALS for r in mine):
+        return {"role": role, "verdict": "insufficient",
+                "text": f"not enough evidence: at least {COMPARE_MIN_CASES} cases and {COMPARE_MIN_TRIALS} complete trials "
+                        f"per case on every model"}
+    if any(r["cost_per_trial"] is None for r in mine):
+        return {"role": role, "verdict": "no-cost", "text": "the tool did not report the cost of every trial - compare by hand"}
+    fit = sorted((r for r in mine if r is base or _not_worse(r, base)), key=lambda r: (r["cost_per_trial"], r["model"] != baseline))
+    best = fit[0]
+    if best is base:
+        return {"role": role, "verdict": "keep", "model": baseline,
+                "text": f"keep {baseline}: no cheaper model measured as well"}
+    saving = 1 - best["cost_per_trial"] / base["cost_per_trial"] if base["cost_per_trial"] else 0
+    return {"role": role, "verdict": "cheaper", "model": best["model"],
+            "text": f"{best['model']} measured at least as well as {baseline} for {saving:.0%} less per trial"}
+
+
+def _pct(value):
+    return "-" if value is None else f"{value:.2f}"
+
+
+def print_compare(rows, suggestions, out=print):
+    out(f"{'role':<26} {'model':<14} {'cases':<6} {'trials':<7} {'pass':<6} {'found':<6} {'clean':<6} {'$/trial':<9} s/trial")
+    for r in rows:
+        mark = "*" if r["baseline"] else " "
+        cost = "-" if r["cost_per_trial"] is None else "$" + format(r["cost_per_trial"], ".3f")
+        out(f"{r['role']:<26} {(r['model'] + mark):<14} {r['cases']:<6} {r['trials']:<7} {_pct(r['pass_rate']):<6} "
+            f"{_pct(r['found_rate']):<6} {_pct(r['clean_rate']):<6} {cost:<9} {r['seconds_per_trial'] or '-'}")
+    out("* = the model the role runs on today · found = planted defects found · clean = no invented finding")
+    for s in suggestions:
+        out(f"  {s['role']}: {s['text']}")
+
+
+def cmd_compare(layout, args, runner=None):
+    cfg = user_config()
+    tool = (args.tool or agent_driver.default_tool(cfg)).lower()
+    if tool not in agent_driver.tools():
+        print(f"evals_run: unknown tool: {tool} (use {', '.join(agent_driver.tools())})", file=sys.stderr)
+        return 3
+    models = [m.strip() for part in args.models for m in str(part).split(",") if m.strip()]
+    if not models:
+        print("evals_run: --models needs at least one model", file=sys.stderr)
+        return 3
+    cases = discover(layout)
+    broken = [c for c in cases if validate(layout, c)]
+    if broken:
+        print(f"evals_run: {len(broken)} case(s) are not well formed - run `evals_run.py check`", file=sys.stderr)
+        return 3
+    chosen = [c for c in select(layout, cases, argparse.Namespace(suite=args.suite, case=args.case, stale=False, changed=None), {})
+              if c["kind"] != "trigger" and (not args.role or any(fnmatch.fnmatch(c["target"], g) for g in args.role))]
+    if not chosen:
+        print("result=PASS cases=0 (nothing selected; trigger cases have no model to compare)")
+        return 0
+    baselines = {c["target"]: current_model(layout, c, tool, cfg) for c in chosen}
+
+    def progress(case, trials):
+        t = trials[-1]
+        print(f"  {case['id']} [{case['_model']}] trial {len(trials)}: "
+              f"{'did not run' if t.get('error') else 'pass' if t['passed'] else 'fail'}", flush=True)
+
+    results, spent, stopped = [], 0.0, False
+    for case in chosen:
+        role = case["target"]
+        for model in list(dict.fromkeys(models + [baselines[role]])):  # the model in use always runs, for the comparison
+            if spent >= args.max_cost_usd:
+                stopped = True
+                break
+            opts = {"tool": tool, "cfg": with_model(cfg, tool, role, model), "runner": runner or agent_driver.run,
+                    "trials": args.trials, "max_cost": args.max_cost_usd, "keep": False, "keep_failed": True,
+                    "progress": progress}
+            result = run_case(layout, dict(case, _model=model), opts, spent)
+            result.update(model=model, role=role)
+            results.append(result)
+            spent += result["cost_usd"]
+    rows = compare_rows(results, baselines)
+    suggestions = [suggestion(role, rows, baselines[role]) for role in sorted(baselines)]
+    report = {"at": now(), "version": jarvis_version(layout), "tool": tool, "models": models, "baselines": baselines,
+              "rows": rows, "suggestions": suggestions, "cost_usd": round(spent, 4), "stopped_by_ceiling": stopped,
+              "results": results}
+    stamp = os.path.join(layout.state, "compare", time.strftime("%Y%m%d-%H%M%S") + ".json")
+    _write_json(stamp, report)   # never the ledger: a forced model is not the release gate's pass
+    if args.json:
+        _write_json(os.path.abspath(args.json), report)
+    print_compare(rows, suggestions)
+    complete = not stopped and all(r["complete"] for r in results)
+    print(f"result={'OK' if complete else 'PARTIAL'} roles={len(baselines)} models={len({r['model'] for r in rows})} "
+          f"cost_usd={round(spent, 4)} report={stamp}")
+    return 0 if complete else 2
+
+
 def cmd_bake(layout, args):
     cfg = user_config()
     tool = (args.tool or agent_driver.default_tool(cfg)).lower()
@@ -1190,6 +1373,17 @@ def main(argv=None, runner=None):
     s.add_argument("--baseline", default=None, help="a previous report to compare the rates with (default: the ledger)")
     s.add_argument("--json", default=None, help="also writes the report to this file")
     s.add_argument("--keep", action="store_true", help="keeps the sandbox of every trial (a failed one is always kept)")
+    s = sub.add_parser("compare", help="runs the same cases on several models and suggests the model of each role "
+                                       "(never writes the ledger, never changes the configuration)")
+    s.add_argument("--models", action="append", required=True,
+                   help="models to compare, comma-separated (the model the role runs on today is always added)")
+    s.add_argument("--role", action="append", help="only the cases of this role (agent or stage name; glob); repeatable")
+    s.add_argument("--suite", action="append", help="only this suite (folder under evals/); repeatable")
+    s.add_argument("--case", action="append", help="only the cases whose id matches this glob; repeatable")
+    s.add_argument("--trials", type=int, default=None, help="trials per case and model (default: the case's own, 3)")
+    s.add_argument("--tool", default=None, help="LLM tool (default: agents.default, else claude)")
+    s.add_argument("--max-cost-usd", type=float, required=True, help="stops starting trials when the reported cost reaches it")
+    s.add_argument("--json", default=None, help="also writes the report to this file")
     for name, text in (("capture", "signals of a feature -> candidates of new cases, in the artifacts"),
                        ("candidates", "lists the candidates of a project")):
         s = sub.add_parser(name, help=text)
@@ -1210,6 +1404,8 @@ def main(argv=None, runner=None):
     try:
         if args.cmd == "run":
             return cmd_run(layout, args, runner)
+        if args.cmd == "compare":
+            return cmd_compare(layout, args, runner)
         return {"check": cmd_check, "list": cmd_list, "gate": cmd_gate, "capture": cmd_capture,
                 "candidates": cmd_candidates, "bake": cmd_bake}[args.cmd](layout, args)
     except EvalError as e:
