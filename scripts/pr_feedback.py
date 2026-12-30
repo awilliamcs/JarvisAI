@@ -28,6 +28,10 @@ runs while a feature is being developed.
   suggestion <id> --status applied|dismissed
                         closes a suggestion, after the person decided.
 
+jarvis-sdlc runs the same loop unattended: its intake (sdlc_intake.py) calls sweep(), which collects, dispatches the
+pr-feedback-analyst on the cheaper model of the tool (`agents.tools.<provider>.models["pr-feedback"]`, else haiku on
+Claude Code) and leaves the guideline suggestions pending for a person.
+
 The token is the company's own (open_pr.token_source: pr.token or JARVIS_GITHUB_TOKEN_<ID>, the runner's only on a CI
 runner) and the repository must belong to one of the company's owners (pr.owners) - never another company's
 credentials. GitHub only, as open_pr.py.
@@ -335,6 +339,84 @@ def record(project_dir, plan_dir, task, items, company=None):
             counts["candidates"] = evals_run.capture(project_dir, task, company=company)[0]
         except Exception:  # noqa: BLE001 - a candidate is never a reason to fail
             pass
+    return counts
+
+
+# --------------------------------------------------------------------------- #
+# sweep: the unattended loop of jarvis-sdlc (sdlc_intake.py)
+# --------------------------------------------------------------------------- #
+
+ANALYST_ROLE = "pr-feedback"
+ANALYST_AGENT = os.path.join(os.path.dirname(HERE), "agents", "tools", "pr-feedback-analyst.md")
+CHEAPER_MODELS = {"claude": "haiku"}   # classifying a few comments needs no large model
+
+
+def analyst_cfg(cfg):
+    """The configuration of the analyst's run: `agents.tools.<provider>.models["pr-feedback"]` when the person set it,
+    else the cheaper model of the provider's tool (CHEAPER_MODELS), else the tool's own model. A copy: `cfg` is kept."""
+    import copy
+    import agent_driver
+    out = copy.deepcopy(cfg if isinstance(cfg, dict) else {})
+    for provider in agent_driver.providers(out):
+        cheaper = CHEAPER_MODELS.get(agent_driver.driver_of(out, provider))
+        tcfg = agent_driver.tool_config(out, provider)
+        models = tcfg.get("models") if isinstance(tcfg.get("models"), dict) else {}
+        if not cheaper or str(models.get(ANALYST_ROLE) or "").strip():
+            continue
+        tools = out.setdefault("agents", {}).setdefault("tools", {})
+        entry = tools.setdefault(provider, {})
+        entry["models"] = dict(models, **{ANALYST_ROLE: cheaper})
+    return out
+
+
+def analyst_prompt(task, company, root, jarvis_root=None):
+    """The analyst's instructions (its agent file, without the frontmatter) and what this run is about."""
+    with open(ANALYST_AGENT, encoding="utf-8") as f:
+        text = f.read()
+    body = text.split("\n---", 1)[1] if text.startswith("---") and "\n---" in text else text
+    jarvis_root = (jarvis_root or os.path.dirname(HERE)).replace("\\", "/")
+    return (f"{body.strip()}\n\n## This run\n\n- `<jarvis-root>` = {jarvis_root}\n- ID_Task: {task}\n- Company id: {company}\n"
+            f"- Repository: {str(root).replace(chr(92), '/')}\n\nNobody is at the keyboard: run the process to the end, "
+            f"without asking anything, and return the summary.\n")
+
+
+def sweep(paths, company, block, root, runner, out=print, dry_run=False, opener=None, env=None):
+    """Collects the feedback of every feature of the project that still needs it and distills the new comments with
+    the pr-feedback-analyst. `runner(prompt, cwd, dirs)` runs the analyst once (agent_driver's record).
+
+    Returns {collected, distilled, failed, off, limit}. A suggestion for guidelines.md stays pending: only a person
+    decides whether the project memory changes."""
+    counts = {"collected": 0, "distilled": 0, "failed": 0, "off": False, "limit": False}
+    found = pending(paths.plan)
+    for task in found["collect"]:
+        if dry_run:
+            out(f"feedback: company={company} task={task} action=collect (dry run)")
+            continue
+        try:
+            result, _ = collect(paths.task(task), task, block, company, opener, env)
+        except Exception as e:  # noqa: BLE001 - one pull request the forge refused never stops the others
+            counts["failed"] += 1
+            out(f"feedback: company={company} task={task} collect=ERROR {e}")
+            continue
+        if result == "OFF":   # no token of the company: no other feature of it can be collected either
+            counts["off"] = True
+            out(f"feedback: company={company} result=OFF (no token of the company)")
+            break
+        counts["collected"] += result == "COLLECTED"
+    for task, n in pending(paths.plan)["distill"]:
+        if dry_run:
+            out(f"feedback: company={company} task={task} action=distill comments={n} (dry run)")
+            continue
+        run = runner(analyst_prompt(task, company, root), root, [paths.project_dir])
+        if run.get("limit"):
+            counts["limit"] = True
+            out(f"feedback: company={company} task={task} distill=LIMIT")
+            break
+        left = sum(1 for c in all_comments(_read_json(os.path.join(paths.task(task), FEEDBACK_FILE)))
+                   if c.get("status") != "distilled")
+        counts["distilled" if not left else "failed"] += 1
+        out(f"feedback: company={company} task={task} distill={'OK' if not left else 'INCOMPLETE'} comments={n} "
+            f"left={left} model={run.get('model') or 'default'}")
     return counts
 
 

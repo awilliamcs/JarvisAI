@@ -190,5 +190,74 @@ class RecordTest(Base):
         self.assertEqual(pf.read_suggestions(self.project)[0]["status"], "applied")
 
 
+class SweepTest(Base):
+    """A varredura agendada do jarvis-sdlc: coleta, destila com o modelo mais barato e deixa a sugestão pendente."""
+
+    def setUp(self):
+        super().setUp()
+        import jarvis_paths as jp
+        self.paths = jp.Paths(os.path.join(self.tmp, "artifacts"), "shop")
+        self.prompts, self.lines = [], []
+
+    def analyst(self, items):
+        """Um analista falso que grava a análise, como o agente faz, e devolve o registro do agent_driver."""
+        def runner(prompt, cwd, dirs):
+            self.prompts.append((prompt, cwd, dirs))
+            pf.record(self.project, self.plan, "NN-1", items)
+            return {"ok": True, "limit": False, "model": "haiku"}
+        return runner
+
+    def test_coleta_destila_e_deixa_a_sugestao_pendente(self):
+        items = [{"id": "inline-11", "category": "defect", "lesson": "An export never swallows an error: it raises it"},
+                 {"id": "review-21", "category": "convention", "lesson": "The logger of a module is named after the module",
+                  "guideline": "Name every logger after its module."},
+                 {"id": "inline-13", "category": "question"}, {"id": "general-33", "category": "praise"}]
+        counts = pf.sweep(self.paths, "acme", self.block, "/repo/shop", self.analyst(items), self.lines.append,
+                          opener=FakeGitHub(routes()), env={})
+        self.assertEqual((counts["collected"], counts["distilled"], counts["failed"]), (1, 1, 0))
+        prompt, cwd, dirs = self.prompts[0]
+        self.assertIn("# PR feedback analyst", prompt)
+        self.assertNotIn("model: haiku", prompt)   # the frontmatter stays out
+        self.assertIn("ID_Task: NN-1", prompt)
+        self.assertEqual((cwd, dirs), ("/repo/shop", [self.project]))
+        self.assertEqual(pf.read_suggestions(self.project)[0]["status"], "pending")
+        # merged and distilled: the next execution has nothing to do and calls nobody
+        counts = pf.sweep(self.paths, "acme", self.block, "/repo/shop", self.analyst([]), self.lines.append,
+                          opener=FakeGitHub(routes()), env={})
+        self.assertEqual((counts["collected"], counts["distilled"], len(self.prompts)), (0, 0, 1))
+
+    def test_analista_que_nao_registrou_fica_incompleto(self):
+        counts = pf.sweep(self.paths, "acme", self.block, "/repo", lambda p, c, d: {"ok": True}, self.lines.append,
+                          opener=FakeGitHub(routes()), env={})
+        self.assertEqual((counts["distilled"], counts["failed"]), (0, 1))
+        self.assertIn("distill=INCOMPLETE", self.lines[-1])
+
+    def test_sem_token_e_dry_run_nao_chamam_o_modelo(self):
+        counts = pf.sweep(self.paths, "acme", {"pr": {}}, "/repo", self.analyst([]), self.lines.append,
+                          opener=FakeGitHub(routes()), env={"GITHUB_TOKEN": "ghp_other"})
+        self.assertTrue(counts["off"])
+        fake = FakeGitHub(routes())
+        pf.sweep(self.paths, "acme", self.block, "/repo", self.analyst([]), self.lines.append, dry_run=True, opener=fake, env={})
+        self.assertEqual((self.prompts, fake.calls), ([], []))
+
+    def test_limite_de_uso_para_a_varredura(self):
+        counts = pf.sweep(self.paths, "acme", self.block, "/repo", lambda p, c, d: {"ok": False, "limit": True},
+                          self.lines.append, opener=FakeGitHub(routes()), env={})
+        self.assertTrue(counts["limit"])
+
+    def test_modelo_mais_barato_salvo_o_configurado(self):
+        import agent_driver
+        cfg = {"agents": {"tools": {"claude": {"models": {"default": "opus"}},
+                                    "codex": {"models": {"default": "gpt-5"}}}}}
+        run = pf.analyst_cfg(cfg)
+        self.assertEqual(agent_driver.model_for(agent_driver.tool_config(run, "claude"), pf.ANALYST_ROLE), "haiku")
+        self.assertEqual(agent_driver.model_for(agent_driver.tool_config(run, "codex"), pf.ANALYST_ROLE), "gpt-5")
+        self.assertEqual(cfg["agents"]["tools"]["claude"]["models"], {"default": "opus"})   # the person's config is kept
+        cfg["agents"]["tools"]["claude"]["models"]["pr-feedback"] = "sonnet"
+        run = pf.analyst_cfg(cfg)
+        self.assertEqual(agent_driver.model_for(agent_driver.tool_config(run, "claude"), pf.ANALYST_ROLE), "sonnet")
+        self.assertEqual(agent_driver.model_for(agent_driver.tool_config(pf.analyst_cfg({}), "claude"), pf.ANALYST_ROLE), "haiku")
+
+
 if __name__ == "__main__":
     unittest.main()

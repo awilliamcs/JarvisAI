@@ -246,9 +246,64 @@ class ConfigTest(IntakeCase):
         self.assertEqual(self.intake(FakeBoard(), "--key", "NN-1"), 2)
 
     def test_modelo_da_configuracao_tem_o_intake_e_o_status_picked(self):
-        self.assertEqual(set(ct.SDLC["intake"]), {"enabled", "max_per_run", "prefix", "approval", "responders", "approvers", "rules"})
+        self.assertEqual(set(ct.SDLC["intake"]), {"enabled", "max_per_run", "prefix", "approval", "responders", "approvers", "feedback",
+                                                     "rules"})
         self.assertIsNone(ct.SDLC["intake"]["enabled"])
         self.assertIn("picked", ct.SDLC["jira_status"])
+
+
+class FeedbackTest(IntakeCase):
+    """A varredura dos comentários de revisão das pull requests do fluxo, ao fim de cada execução do intake."""
+
+    def sweep_mock(self, result=None, error=None):
+        calls = []
+
+        def fake(paths, company, block, root, runner, out, dry_run=False, **kw):
+            calls.append((paths.plan, company, root, runner, dry_run))
+            if error:
+                raise error
+            return dict({"collected": 1, "distilled": 1, "failed": 0, "off": False, "limit": False}, **(result or {}))
+        return calls, mock.patch("pr_feedback.sweep", side_effect=fake)
+
+    def test_uma_varredura_por_projeto_com_o_analista_dado(self):
+        self.write(intake={"rules": [{"board": BOARD, "assignee": "me", "column": "Backlog", "root": self.repo},
+                                     {"board": BOARD, "assignee": "maria@acme.com", "column": "Backlog", "root": self.repo}]})
+        calls, patcher = self.sweep_mock()
+        analyst = object()
+        with patcher:
+            err = io.StringIO()
+            with redirect_stderr(err):
+                code = sdlc_intake.main(["--company", "acme"], run=self.fake_run, client_for=lambda c: FakeBoard(),
+                                        out=self.lines.append, analyst=analyst)
+        self.assertEqual(code, 0)
+        self.assertEqual([(company, root, runner) for _, company, root, runner, _ in calls], [("acme", self.repo, analyst)])
+        self.assertIn("feedback=1", self.lines[-1])
+
+    def test_desligada_pela_configuracao(self):
+        self.write(intake={"feedback": False})
+        calls, patcher = self.sweep_mock()
+        with patcher:
+            self.intake(FakeBoard())
+        self.assertEqual(calls, [])
+        self.assertIn("feedback=0", self.lines[-1])
+
+    def test_falha_da_varredura_nao_para_os_cards(self):
+        calls, patcher = self.sweep_mock(error=RuntimeError("forge down"))
+        with patcher:
+            self.assertEqual(self.intake(FakeBoard([issue("NN-1")])), 0)
+        self.assertEqual(self.commands(), [("plan", "NN-1")])
+        self.assertTrue(any("feedback: company=acme result=ERROR forge down" in line for line in self.lines))
+
+    def test_limite_de_uso_na_varredura_vira_limit(self):
+        _, patcher = self.sweep_mock(result={"limit": True, "distilled": 0})
+        with patcher:
+            self.assertEqual(self.intake(FakeBoard()), sdlc_intake.EXIT_LIMIT)
+
+    def test_dry_run_passa_adiante(self):
+        calls, patcher = self.sweep_mock()
+        with patcher:
+            self.intake(FakeBoard(), "--company", "acme", "--dry-run")
+        self.assertTrue(calls[0][4])
 
 
 class RepliesTest(IntakeCase):

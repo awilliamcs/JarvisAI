@@ -3,7 +3,7 @@
 sdlc_intake.py - the intake of jarvis-sdlc: picks the cards of a company in Jira, or on its GitHub Projects board, and
 sets going again the ones that stopped, without Slack and without anybody typing a command.
 
-One execution does two things, for one company or for every company that has the intake turned on:
+One execution does three things, for one company or for every company that has the intake turned on:
 
   1. New cards. Each rule of `companies[].sdlc.intake.rules` names a board (its URL), an assignee and a column of that
      board. A card is picked only when it is on that board, assigned to that person and in that column - the three
@@ -25,6 +25,12 @@ One execution does two things, for one company or for every company that has the
      `sdlc.approvers`), never by the display name. `intake.responders` limits who can answer; empty = anybody who can
      comment on the card. A comment is acted on once (its id is kept in <sdlc-dir>/intake.json).
 
+  3. The review of the pull requests the flow opened (`sdlc.intake.feedback`, on unless set to false). For each project
+     of the rules, pr_feedback.py collects the people's comments of the pull requests not yet merged or closed and the
+     pr-feedback-analyst - on the cheaper model of the tool: agents.tools.<provider>.models["pr-feedback"], else haiku
+     on Claude Code - turns the new ones into lessons. A suggestion for the project memory's guidelines.md stays
+     pending for a person (`/jarvis feedback`). A failure here never stops the cards.
+
 GitHub (`companies[].tracker = "github"`): the cards are the open issues of the company's repository on its board
 (`companies[].github.project`). A rule names the assignee (a login, or `me` = the account of the token) and the column
 of the board; its `board`, when given, must be the company's board, and `jql` does not apply. Only the comments of the
@@ -44,7 +50,8 @@ Usage:
   --key       only this card, with the same checks (the entry point of a Jira automation)
   --dry-run   prints what would be done; runs nothing and marks no comment as read
 
-Last line: `result=OK companies=<n> picked=<n> replanned=<n> answered=<n> approved=<n> resumed=<n> ignored=<n>`.
+Last line: `result=OK companies=<n> picked=<n> replanned=<n> answered=<n> approved=<n> resumed=<n> ignored=<n> feedback=<n>`
+(feedback = features whose new review comments were distilled).
 Exit code: 0 ok · 2 configuration · 3 the tracker refused or did not answer · 12 stopped at the usage limit.
 """
 
@@ -73,7 +80,7 @@ APPROVAL_MODES = ("comment", "column")
 APPROVE_WORDS = ("ok", "okay", "approve", "approved", "lgtm", "aprovar", "aprovado", "aprovo")
 RESUME_WORDS = ("resume", "retry", "retomar", "retome")
 REPLAN_WORDS = ("replan", "replanejar", "replaneje")
-COUNTERS = ("picked", "replanned", "answered", "approved", "resumed", "ignored")
+COUNTERS = ("picked", "replanned", "answered", "approved", "resumed", "ignored", "feedback")
 EXIT_LIMIT = 12
 
 
@@ -114,6 +121,7 @@ def settings(block, tracker=None):
             "responders": [_text(r) for r in (raw.get("responders") if isinstance(raw.get("responders"), list) else []) if _text(r)],
             "approvers": {_text(k): _text(v) for k, v in approvers.items() if _text(k) and _text(v)},
             "approved_status": approved[tracker] if tracker in approved else (approved["jira"] or approved["github"]),
+            "feedback": raw.get("feedback") is not False,
             "rules": rules}
 
 
@@ -268,8 +276,9 @@ def approving_move(history, status, since):
 # --------------------------------------------------------------------------- #
 
 class Intake:
-    def __init__(self, company, cfg, opts, run, client, out=print, paths_for=None):
+    def __init__(self, company, cfg, opts, run, client, out=print, paths_for=None, analyst=None):
         self.company, self.cfg, self.opts, self.run, self.client, self.out = company, cfg, opts, run, client, out
+        self.analyst = analyst  # runs the pr-feedback-analyst once; None = agent_driver with the credential pool
         self.id = company["id"]
         self.tracker = company.get("tracker") or "jira"
         self.block = card_ready.sdlc_block(cfg, self.id)
@@ -517,6 +526,50 @@ class Intake:
                 return
             root = self.root_of(rule)
             self.pick(rule, root, self.paths_for(root))
+        if self.conf["feedback"] and not self.limit:
+            self.feedback()
+
+    # -- the people's review comments of the pull requests the flow opened -- #
+
+    def _analyst(self):
+        """The runner of the pr-feedback-analyst: the cheaper model of the tool, with the same credential pool as the
+        stages (subscriptions by priority, then the API keys)."""
+        import agent_driver
+        import agent_pool
+        import pr_feedback
+        run_cfg = pr_feedback.analyst_cfg(self.cfg)
+        first = self.opts.tool or agent_driver.tool_for(self.cfg, pr_feedback.ANALYST_ROLE)
+        pool = agent_pool.Pool(self.cfg)
+        extra = {"AI_MEMORY_CAPTURE_OWNER": "automation", "AI_MEMORY_AUTO_HANDOFF": "off"}
+
+        def runner(prompt, cwd, dirs):
+            return agent_pool.run_with_pool(pool, prompt, first=first, cwd=cwd, cfg=run_cfg, role=pr_feedback.ANALYST_ROLE,
+                                            dirs=dirs, extra_env=extra)
+        return runner
+
+    def feedback(self):
+        """Collects the review comments of the pull requests the flow opened and distills them into lessons, once per
+        project. Never a reason to stop the intake: a failure is printed and the next execution tries again."""
+        import pr_feedback
+        import pr_settings
+        block = pr_settings.effective_block(self.cfg, self.id)
+        seen = set()
+        for rule in self.conf["rules"]:
+            root = self.root_of(rule)
+            paths = self.paths_for(root)
+            if os.path.normcase(paths.plan) in seen:
+                continue
+            seen.add(os.path.normcase(paths.plan))
+            try:
+                runner = self.analyst or self._analyst()
+                counts = pr_feedback.sweep(paths, self.id, block, root, runner, self.out, self.opts.dry_run)
+            except Exception as e:  # noqa: BLE001 - the feedback is a side loop: the cards always come first
+                self.out(f"feedback: company={self.id} result=ERROR {e}")
+                continue
+            self.counts["feedback"] += counts["distilled"]
+            if counts["limit"]:
+                self.limit = True
+                return
 
 
 # --------------------------------------------------------------------------- #
@@ -560,7 +613,7 @@ def tracker_client(company, block, conf, opts):
                             statuses=gic.board_statuses(block))
 
 
-def main(argv=None, run=None, client_for=None, out=print):
+def main(argv=None, run=None, client_for=None, out=print, analyst=None):
     import jarvis_company
     p = argparse.ArgumentParser(prog="sdlc_run.py intake", description="Picks the cards of a company (Jira, or its GitHub "
                                 "board) and sets going again the ones that stopped (answers, approvals and retries "
@@ -607,7 +660,7 @@ def main(argv=None, run=None, client_for=None, out=print):
         intake = None
         try:
             client = client_for(company["id"]) if client_for else tracker_client(company, block, conf, opts)
-            intake = Intake(company, cfg, opts, run, client, out)
+            intake = Intake(company, cfg, opts, run, client, out, analyst=analyst)
             intake.execute()
         except TRACKER_ERRORS as e:
             print(f"sdlc_intake: {company['id']}: {e}", file=sys.stderr)
