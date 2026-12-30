@@ -601,6 +601,20 @@ class OrchestratorTest(unittest.TestCase):
         with self.assertRaises(sdlc_run.UsageError):
             orch.answer("de novo")  # não há pergunta pendente
 
+    def test_resposta_guardada_sem_segredo_e_com_limite(self):
+        question = {"text": "Qual o endpoint?", "options": [], "stop": "clarify-question"}
+        tool = FakeTool({"specify": [{"status": "needs_input", "summary": "dúvida", "question": question}]})
+        orch = self.make(tool=tool)
+        self.assertEqual(orch.plan(), 10)
+        orch.answer("use token=abc123segredo e ghp_" + "a" * 30 + " " + "x" * 5000, by="João Lima")
+        kept = sr.read_jsonl(self.dir, sr.ANSWERS_FILE)[-1]["text"]
+        self.assertNotIn("abc123segredo", kept)
+        self.assertNotIn("ghp_", kept)
+        self.assertLess(len(kept), sdlc_run.ANSWER_MAX + 60)
+        self.assertTrue(kept.endswith("characters]"))
+        self.assertEqual(orch.resume(), 11)
+        self.assertNotIn("abc123segredo", self.tool.prompts[2])   # a etapa recebe o que foi guardado
+
     def test_falha_declarada_pela_etapa(self):
         tool = FakeTool({"constitution": [{"status": "failed", "summary": "x", "error": "card de outra empresa", "stop": "card-other-company"}]})
         orch = self.make(tool=tool)

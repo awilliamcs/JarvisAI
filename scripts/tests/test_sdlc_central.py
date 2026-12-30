@@ -293,6 +293,60 @@ class ServerTest(ServerCase):
         self.assertEqual(list(self.store.cards), [("acme", "NN-7")])
 
 
+class LockTest(ServerCase):
+    """Atrás de um proxy (--trust-proxy): o endereço é o último do X-Forwarded-For."""
+
+    def setUp(self):
+        super().setUp()
+        self.now = [1000.0]
+        self.throttle = sd.Throttle(limit=3, seconds=60, clock=lambda: self.now[0])
+        self.httpd.RequestHandlerClass = sd.make_handler(self.store, TOKEN, READER, "pt-BR", fail_delay=0,
+                                                         throttle=self.throttle, trust_proxy=True)
+
+    def guess(self, address="203.0.113.9", token="x" * 24):
+        return self.call("/api/cards", token=token, headers={"X-Forwarded-For": "10.9.9.9, " + address})
+
+    def test_endereco_e_bloqueado_depois_do_limite_e_liberado_com_o_tempo(self):
+        for _ in range(3):
+            self.assertEqual(self.guess()[0], 401)
+        code, _, headers = self.guess(token=READER)              # nem o token certo é conferido durante o bloqueio
+        self.assertEqual(code, 429)
+        self.assertGreater(int(headers["Retry-After"]), 0)
+        self.assertEqual(self.call("/login", b"token=" + READER.encode(), raw=True, headers={"X-Forwarded-For": "203.0.113.9"})[0], 429)
+        self.assertEqual(self.call("/api/ingest", self.card(), token=TOKEN, headers={"X-Forwarded-For": "203.0.113.9"})[0], 429)
+        self.assertEqual(self.guess("198.51.100.7", READER)[0], 200)    # outro endereço não é afetado
+        self.assertEqual(self.call("/healthz", headers={"X-Forwarded-For": "203.0.113.9"})[0], 200)
+        self.now[0] += 61
+        self.assertEqual(self.guess(token=READER)[0], 200)
+
+    def test_token_certo_esquece_os_erros_e_cookie_errado_tambem_conta(self):
+        self.guess(), self.guess()
+        self.assertEqual(self.call("/login", b"token=" + READER.encode(), raw=True, headers={"X-Forwarded-For": "203.0.113.9"})[0], 303)
+        self.guess(), self.guess()
+        self.assertEqual(self.guess(token=READER)[0], 200)       # dois erros depois do acerto: abaixo do limite
+        stale = {"Cookie": sd.COOKIE + "=" + "0" * 64, "X-Forwarded-For": "203.0.113.9"}
+        code, _, headers = self.call("/", headers=stale)
+        self.assertEqual(code, 200)                              # a página de login, e o cookie recusado é descartado
+        self.assertIn("Max-Age=0", headers["Set-Cookie"])
+        self.assertEqual(self.call("/", headers=stale)[0], 429)
+
+    def test_sem_credencial_nada_conta_e_a_propria_maquina_nunca_e_bloqueada(self):
+        for _ in range(5):
+            self.assertEqual(self.call("/api/cards", headers={"X-Forwarded-For": "203.0.113.9"})[0], 401)
+        self.assertEqual(self.guess(token=READER)[0], 200)
+        self.httpd.RequestHandlerClass = sd.make_handler(self.store, TOKEN, READER, "pt-BR", fail_delay=0, throttle=self.throttle)
+        for _ in range(5):                                       # sem --trust-proxy o cabeçalho não vale: é a máquina
+            self.assertEqual(self.guess()[0], 401)
+        self.assertEqual(self.guess(token=READER)[0], 200)
+
+    def test_avisos_de_exposicao(self):
+        self.assertEqual(sd.exposure_warnings("127.0.0.1", False, False), [])
+        self.assertEqual(len(sd.exposure_warnings("127.0.0.1", True, False)), 1)     # atrás de um túnel, sem token de leitura
+        self.assertEqual(sd.exposure_warnings("127.0.0.1", True, True), [])
+        self.assertEqual(len(sd.exposure_warnings("0.0.0.0", False, False)), 2)
+        self.assertIn("--trust-proxy", sd.exposure_warnings("0.0.0.0", False, True)[0])
+
+
 class ServerStartTest(unittest.TestCase):
     def run_main(self, env, *argv):
         old = {k: os.environ.pop(k, None) for k in (sd.ENV_TOKEN, sd.ENV_READ_TOKEN)}

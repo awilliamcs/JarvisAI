@@ -132,6 +132,7 @@ ACCEPTANCE_STOPS = ("acceptance-invalid", "acceptance-rounds")
 # more round (or one more wait); an answer that starts with "proceed" hands the pull request over as it is
 CI_STOPS = ("ci-red", "ci-pending", "ci-none")
 BASE_CONFLICT_STOP = "base-conflict"
+ANSWER_MAX = 4000   # characters of one answer: it is repeated in the prompt of every stage that follows
 # the last `result=` word of push_feature.py -> (stop, what a person has to fix). None of them is unlocked by an answer.
 PUSH_STOPS = {
     "PROTECTED": ("push-protected", "The card's branch is a protected one (main, master, develop, development, release/*, "
@@ -1410,7 +1411,7 @@ class Orchestrator:
             raise UsageError("the answer is empty")
         question = result.get("question") or {}
         sr.append_jsonl(self.ctx.sdlc_dir, sr.ANSWERS_FILE, {"stage": result.get("stage"), "question": question.get("text"),
-                                                             "stop": question.get("stop"), "text": str(text).strip(), "by": by})
+                                                             "stop": question.get("stop"), "text": clean_answer(text), "by": by})
         result.update(status=sr.RUNNING, question=None, stop=None, error=None)
         sr.save(self.ctx.sdlc_dir, result)
         return result
@@ -1433,6 +1434,16 @@ class Orchestrator:
         self.jira(ctx, "approved", f"Approved for development by {record['approver']} ({record['reference']}).")
         self.out(f"result=APPROVED approver={record['approver']}")
         return 0
+
+
+def clean_answer(text):
+    """An answer as it is kept and repeated to the stages: secrets masked, and cut at ANSWER_MAX. An answer comes from a
+    thread or from a comment on the card, where anybody who can write may paste a token or a whole document."""
+    import stats
+    text = stats.redact_secrets(str(text).strip())
+    if len(text) > ANSWER_MAX:
+        text = text[:ANSWER_MAX].rstrip() + f" [... answer cut at {ANSWER_MAX} characters]"
+    return text
 
 
 def _review_context(n, previous):

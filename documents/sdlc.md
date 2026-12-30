@@ -160,7 +160,9 @@ Jarvis, so no port has to be opened. One execution does two things.
 Who approves is checked by the **Atlassian account id** of the author of the comment (or of the move), never by the
 display name, which its owner can change: `sdlc.intake.approvers` maps each account id to the name listed in
 `sdlc.approvers`. An OK from anybody else is not counted and is told once on the card. `sdlc.intake.responders` limits
-who can answer a question; empty, anybody who can comment on the card answers. A comment is acted on once (its id is
+who can answer a question; empty, anybody who can comment on the card answers - and an answer is repeated to every
+stage that follows as a decision of a person, so limit `responders` on a board that many people can write on. An
+answer is kept with its secrets masked and cut at 4,000 characters. A comment is acted on once (its id is
 kept in the card's `intake.json`), the notices of the flow itself are never read as answers, and a card with a run in
 progress is left alone. `python scripts/jira_client.py --company <id> user <e-mail>` prints an account id, and
 `... board <board URL>` prints the columns of a board with their statuses.
@@ -257,7 +259,8 @@ card stops with `stop=review-tool`. The provider of each round is in the events 
 the card's own - `<dir>/<KEY>`, by default `<parent of the repository>/<repository>-worktrees/<KEY>`, never inside the
 repository - instead of switching the repository to the card's branch. The main checkout is never touched (it does
 not need to be clean), two cards run side by side, and the artifacts still resolve to the same project. A new worktree
-gets the company's `worktree.copy` files and runs its `worktree.setup`; a card branch with no commits of its own is
+gets the company's `worktree.copy` files and runs its `worktree.setup` (a shell command, run with the environment of
+the process: whoever can change the configuration file chooses what runs); a card branch with no commits of its own is
 brought up to its base when the card comes back to it (a card planned days before its approval starts from a fresh
 base). `close` removes the worktree when nothing in it is uncommitted (the branch stays). `sdlc.worktree.enabled`
 decides when it says `true` or `false`; `null` follows the company's `worktree.enabled` (on by default), except on a

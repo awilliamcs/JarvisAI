@@ -18,12 +18,16 @@ Access. The token is mandatory: without JARVIS_DASHBOARD_TOKEN (or --token-file)
   - reading needs the token or, when set, the read token (JARVIS_DASHBOARD_READ_TOKEN / --read-token-file) - the one
     handed to people. The browser signs in once on the page and keeps a cookie that is a digest, not the token.
 It speaks plain HTTP: outside one machine put it behind a reverse proxy with TLS (setups/dashboard/README.md).
+Guessing. A wrong token costs time, and an address that presents MAX_FAILURES wrong tokens within LOCK_SECONDS is
+refused (429) until that time passes, whatever it presents. The address is the one of the connection; calls from the
+machine itself are never locked, since behind a proxy or a tunnel every visitor arrives from it. With --trust-proxy
+the address is the last one of X-Forwarded-For, the one the proxy in front wrote: turn it on only behind a proxy.
 
 Storage: JSON files under --data (<data>/<company>/sdlc/<KEY>.json, <data>/<company>/stats/<digest>.json). Flows
 not updated for --keep-days are removed; cards are kept.
 
 Usage:
-  JARVIS_DASHBOARD_TOKEN=... python3 <jarvis-root>/scripts/sdlc_dashboard.py --data DIR [--host 127.0.0.1] [--port 8780]
+  JARVIS_DASHBOARD_TOKEN=... python3 <jarvis-root>/scripts/sdlc_dashboard.py --data DIR [--host 127.0.0.1] [--port 8780] [--trust-proxy]
 
 Exit codes: 0 stopped, 2 no token / invalid arguments, 1 could not bind.
 """
@@ -47,6 +51,8 @@ LANG_META = '<meta name="jarvis-language" content="">'
 ENV_TOKEN = "JARVIS_DASHBOARD_TOKEN"
 ENV_READ_TOKEN = "JARVIS_DASHBOARD_READ_TOKEN"
 MIN_TOKEN = 16
+MAX_FAILURES = 10    # wrong tokens from one address ...
+LOCK_SECONDS = 900   # ... within this time lock the address for as long
 MAX_BODY = 8 * 1024 * 1024
 MAX_TASKS = 30
 COOKIE = "jarvis_dashboard"
@@ -71,6 +77,47 @@ def _digest(token):
 
 def _same(a, b):
     return hmac.compare_digest(str(a).encode("utf-8"), str(b).encode("utf-8"))
+
+
+class Throttle:
+    """Counts the wrong tokens of each address. `locked(who)` is the time left, in seconds, for an address that reached
+    the limit; who = None (an address that is never locked) always passes."""
+
+    def __init__(self, limit=MAX_FAILURES, seconds=LOCK_SECONDS, clock=time.time):
+        self.limit, self.seconds, self.clock = limit, seconds, clock
+        self.failures, self.lock = {}, threading.Lock()
+
+    def locked(self, who):
+        if who is None:
+            return 0
+        with self.lock:
+            count, last = self.failures.get(who, (0, 0))
+            left = self.seconds - (self.clock() - last)
+            if left <= 0:
+                self.failures.pop(who, None)
+                return 0
+            return max(1, int(left)) if count >= self.limit else 0
+
+    def failed(self, who):
+        if who is None:
+            return
+        with self.lock:
+            now = self.clock()
+            if len(self.failures) > 10000:   # an address per entry: forget the ones whose time has passed
+                self.failures = {k: v for k, v in self.failures.items() if now - v[1] < self.seconds}
+            count, last = self.failures.get(who, (0, 0))
+            self.failures[who] = (count + 1 if now - last < self.seconds else 1, now)
+
+    def passed(self, who):
+        """A right token: the wrong ones typed before it are forgotten."""
+        if who is not None and who in self.failures:
+            with self.lock:
+                self.failures.pop(who, None)
+
+
+def is_loopback(address):
+    address = str(address or "")
+    return address == "::1" or address.startswith("127.") or address.startswith("::ffff:127.")
 
 
 def safe_next(value):
@@ -211,8 +258,9 @@ class Store:
                 "sessions": sessions, "tasks": chosen[:MAX_TASKS], "router": None}
 
 
-def make_handler(store, token, read_token=None, language="en", fail_delay=0.5):
+def make_handler(store, token, read_token=None, language="en", fail_delay=0.5, throttle=None, trust_proxy=False):
     read_digests = {_digest(t) for t in (token, read_token) if t}
+    throttle = throttle or Throttle()
 
     class Handler(BaseHTTPRequestHandler):
         server_version = "jarvis-dashboard"
@@ -234,6 +282,30 @@ def make_handler(store, token, read_token=None, language="en", fail_delay=0.5):
             self.end_headers()
             self.wfile.write(data)
 
+        def _who(self):
+            """The address the wrong tokens are counted for; None = never locked (the machine itself)."""
+            if trust_proxy:
+                last = (self.headers.get("X-Forwarded-For") or "").split(",")[-1].strip()
+                if last:
+                    return last[:64]
+            address = self.client_address[0]
+            return None if is_loopback(address) else address
+
+        def _presented(self):
+            """True when the request brings something to be checked as a token (a guess, when it is wrong)."""
+            return bool(self._bearer()) or self._cookie()
+
+        def _locked(self):
+            left = throttle.locked(self._who())
+            if not left:
+                return False
+            self._send(429, {"error": "too many wrong tokens from this address: try again later"}, headers=[("Retry-After", str(left))])
+            return True
+
+        def _wrong(self):
+            throttle.failed(self._who())
+            time.sleep(fail_delay)  # a wrong token costs time: guessing is slow
+
         def _bearer(self):
             value = self.headers.get("Authorization") or ""
             return value[7:].strip() if value.lower().startswith("bearer ") else ""
@@ -247,6 +319,9 @@ def make_handler(store, token, read_token=None, language="en", fail_delay=0.5):
                 if name == COOKIE and any(_same(value, d) for d in read_digests):
                     return True
             return False
+
+        def _cookie(self):
+            return any(part.strip().startswith(COOKIE + "=") for part in (self.headers.get("Cookie") or "").split(";"))
 
         def _body(self):
             try:
@@ -268,14 +343,20 @@ def make_handler(store, token, read_token=None, language="en", fail_delay=0.5):
 
         def _login_page(self, target, message="Sign in with the access token of the dashboard.", code=200):
             html = LOGIN_PAGE.replace("__NEXT__", quote(safe_next(target), safe="/?=&%")).replace("__MESSAGE__", message)
-            return self._send(code, html, "text/html; charset=utf-8")
+            # a cookie that was not accepted (the token changed) is dropped, so that the page is not a wrong token again
+            drop = [("Set-Cookie", f"{COOKIE}=; Path=/; HttpOnly; SameSite=Lax; Max-Age=0")] if self._cookie() else []
+            return self._send(code, html, "text/html; charset=utf-8", headers=drop)
 
         def do_GET(self):  # noqa: N802
             url = urlparse(self.path)
             path, q = url.path, parse_qs(url.query)
             if path == "/healthz":
                 return self._send(200, {"ok": True})
+            if self._presented() and self._locked():
+                return None
             if not self._can_read():
+                if self._presented():
+                    self._wrong()
                 if path in ("/", "/flow", "/login"):
                     return self._login_page(self.path if path != "/login" else "/")
                 return self._send(401, {"error": "token required"}, headers=[("WWW-Authenticate", "Bearer")])
@@ -298,21 +379,25 @@ def make_handler(store, token, read_token=None, language="en", fail_delay=0.5):
         def do_POST(self):  # noqa: N802
             path = urlparse(self.path).path
             raw = self._body()
+            if path in ("/login", "/api/ingest") and self._locked():
+                return None
             if path == "/login":
                 form = parse_qs((raw or b"").decode("utf-8", "replace"))
                 given = (form.get("token") or [""])[0].strip()
                 target = safe_next((form.get("next") or ["/"])[0])
                 digest = _digest(given)
                 if given and any(_same(digest, d) for d in read_digests):
+                    throttle.passed(self._who())
                     secure = "; Secure" if (self.headers.get("X-Forwarded-Proto") or "").lower() == "https" else ""
                     cookie = f"{COOKIE}={digest}; Path=/; HttpOnly; SameSite=Lax; Max-Age=2592000{secure}"
                     return self._send(303, "", "text/plain; charset=utf-8", headers=[("Location", target), ("Set-Cookie", cookie)])
-                time.sleep(fail_delay)  # a wrong token costs time: guessing is slow
+                self._wrong()
                 return self._login_page(target, "That token was not accepted.", 401)
             if path == "/api/ingest":
                 if not (self._bearer() and _same(_digest(self._bearer()), _digest(token))):
-                    time.sleep(fail_delay)
+                    self._wrong()
                     return self._send(401, {"error": "token required"}, headers=[("WWW-Authenticate", "Bearer")])
+                throttle.passed(self._who())
                 if raw is None:
                     return self._send(413, {"error": f"the body is empty or larger than {MAX_BODY} bytes"})
                 try:
@@ -367,6 +452,19 @@ def read_token(env_name, file_path, env=None):
     return str(env.get(env_name) or "").strip()
 
 
+def exposure_warnings(host, trust_proxy, has_read_token):
+    """What to say at the start of a dashboard that people outside the machine can reach."""
+    exposed = trust_proxy or not is_loopback(host)
+    out = []
+    if exposed and not has_read_token:
+        out.append(f"no read token ({ENV_READ_TOKEN}): people would sign in with the token that also sends - set a "
+                   f"read token and give them that one")
+    if not is_loopback(host) and not trust_proxy:
+        out.append("listening outside the machine without --trust-proxy: behind a reverse proxy or a tunnel every visitor "
+                   "arrives from the proxy's address, and the lock of wrong tokens would count them as one")
+    return out
+
+
 def main(argv=None):
     ap = argparse.ArgumentParser(prog="sdlc_dashboard.py", description="Central dashboard of Jarvis IA.")
     ap.add_argument("--data", required=True, help="directory where the snapshots are kept")
@@ -375,6 +473,8 @@ def main(argv=None):
     ap.add_argument("--port", type=int, default=int(os.environ.get("JARVIS_DASHBOARD_PORT", "8780")))
     ap.add_argument("--token-file", default=None, help=f"file with the token (default: ${ENV_TOKEN})")
     ap.add_argument("--read-token-file", default=None, help=f"file with the read-only token (default: ${ENV_READ_TOKEN}; optional)")
+    ap.add_argument("--trust-proxy", action="store_true", default=os.environ.get("JARVIS_DASHBOARD_TRUST_PROXY", "").lower() in ("1", "true", "yes"),
+                    help="behind a reverse proxy or a tunnel: wrong tokens are counted for the last address of X-Forwarded-For")
     ap.add_argument("--keep-days", type=float, default=30.0, help="flows not updated for N days are removed (default 30)")
     ap.add_argument("--language", default="en", choices=("en", "pt-BR"), help="default language of the pages")
     args = ap.parse_args(argv)
@@ -389,9 +489,12 @@ def main(argv=None):
             print(f"sdlc_dashboard: {name} is missing or shorter than {MIN_TOKEN} characters: the central dashboard "
                   f"does not start without a token", file=sys.stderr)
             return 2
+    for line in exposure_warnings(args.host, args.trust_proxy, bool(reader)):
+        print(f"sdlc_dashboard: WARNING {line}", file=sys.stderr)
     store = Store(args.data, args.keep_days)
     try:
-        httpd = QuietServer((args.host, args.port), make_handler(store, token, reader or None, args.language))
+        httpd = QuietServer((args.host, args.port), make_handler(store, token, reader or None, args.language,
+                                                                 trust_proxy=args.trust_proxy))
     except OSError as e:
         print(f"sdlc_dashboard: cannot listen on {args.host}:{args.port}: {e}", file=sys.stderr)
         return 1

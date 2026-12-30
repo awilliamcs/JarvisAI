@@ -161,7 +161,9 @@ Jira nunca chama a máquina que roda o Jarvis, então nenhuma porta precisa ser 
 Quem aprova é conferido pelo **id de conta da Atlassian** do autor do comentário (ou da movimentação), nunca pelo nome
 de exibição, que o dono pode mudar: `sdlc.intake.approvers` mapeia cada id de conta para o nome listado em
 `sdlc.approvers`. Um OK de qualquer outra pessoa não é contado e é avisado uma vez no card. `sdlc.intake.responders`
-limita quem pode responder a uma pergunta; vazio, responde qualquer pessoa que consiga comentar no card. Um comentário
+limita quem pode responder a uma pergunta; vazio, responde qualquer pessoa que consiga comentar no card - e uma
+resposta é repetida a todas as etapas seguintes como decisão de uma pessoa, então limite os `responders` num quadro em
+que muita gente escreve. Uma resposta é guardada com os segredos mascarados e cortada em 4.000 caracteres. Um comentário
 é tratado uma única vez (o id dele fica no `intake.json` do card), os avisos do próprio fluxo nunca são lidos como
 respostas, e um card com uma execução em andamento não é tocado. `python scripts/jira_client.py --company <id> user <e-mail>`
 imprime um id de conta, e `... board <URL do quadro>` imprime as colunas de um quadro com os status delas.
@@ -262,7 +264,8 @@ escreveram código, o card para com `stop=review-tool`. O provedor de cada rodad
 worktree do próprio card - `<dir>/<CHAVE>`, por padrão `<pasta-pai do repositório>/<repositório>-worktrees/<CHAVE>`,
 nunca dentro do repositório - em vez de trocar o repositório para a branch do card. O checkout principal nunca é
 tocado (não precisa estar limpo), dois cards rodam lado a lado e os artefatos continuam no mesmo projeto. Uma
-worktree nova recebe os arquivos do `worktree.copy` da empresa e roda o `worktree.setup` dela; uma branch de card sem
+worktree nova recebe os arquivos do `worktree.copy` da empresa e roda o `worktree.setup` dela (um comando de shell,
+executado com o ambiente do processo: quem pode alterar o arquivo de configuração escolhe o que roda); uma branch de card sem
 commits próprios é atualizada com a base quando o card volta a ela (um card planejado dias antes da aprovação começa
 de uma base atual). O `close` remove a worktree quando nada nela está sem commit (a branch fica). O
 `sdlc.worktree.enabled` decide quando diz `true` ou `false`; `null` segue o `worktree.enabled` da empresa (ligado por

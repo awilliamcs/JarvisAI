@@ -475,6 +475,10 @@ card instead of in the thread.
 - [ ] With the intake: the rules name one board, one assignee and one column; whoever can assign a card to that account
       and move it to that column can start a planning (never a development - that needs the OK of an approver).
 - [ ] Default branch protected, with human review required.
-- [ ] Artifacts repository private.
-- [ ] Bridge and dashboard behind TLS.
+- [ ] Artifacts repository private, and written only by people who may choose what the runner executes: the tests
+      file that travels in it names shell commands (`up`, `seed`, `down`) that run with the secrets of the job.
+- [ ] With the intake on a board many people write on: `sdlc.intake.responders` set, since an answer reaches every
+      stage that follows.
+- [ ] Bridge and dashboard behind TLS; a dashboard behind a proxy or a tunnel started with `--trust-proxy` and with a
+      read token.
 - [ ] One set of all of the above per company.

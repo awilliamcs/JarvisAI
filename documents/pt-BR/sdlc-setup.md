@@ -480,6 +480,9 @@ de na thread.
       conta e movê-lo para essa coluna consegue iniciar um planejamento (nunca um desenvolvimento - esse precisa do OK
       de um aprovador).
 - [ ] Branch padrão protegida, com revisão humana obrigatória.
-- [ ] Repositório de artefatos privado.
-- [ ] Ponte e painel atrás de TLS.
+- [ ] Repositório de artefatos privado, e escrito só por quem pode escolher o que o runner executa: o arquivo de
+      testes que viaja nele nomeia comandos de shell (`up`, `seed`, `down`) que rodam com os segredos do job.
+- [ ] Com o intake num quadro em que muita gente escreve: `sdlc.intake.responders` definido, porque uma resposta
+      chega a todas as etapas seguintes.
+- [ ] Ponte e painel atrás de TLS; um painel atrás de proxy ou túnel sobe com `--trust-proxy` e com token de leitura.
 - [ ] Um conjunto de tudo isso por empresa.

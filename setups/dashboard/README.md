@@ -45,6 +45,14 @@ docker run -d --name jarvis-dashboard -p 127.0.0.1:8780:8780 -v jarvis-dashboard
 - It speaks plain HTTP. Outside a single machine, put it behind a reverse proxy with TLS that forwards everything to
   the port and sets `X-Forwarded-Proto: https` (the session cookie is then marked `Secure`). `/events` is a
   server-sent events stream: disable response buffering for it.
+- A wrong token costs time, and an address that presents 10 wrong tokens within 15 minutes is refused (`429`) for
+  15 minutes, whatever it presents. Calls from the machine itself are never locked. Behind a reverse proxy or a tunnel
+  every visitor arrives from the proxy's address: start the server with `--trust-proxy` (or
+  `JARVIS_DASHBOARD_TRUST_PROXY=1`), and the address counted is the last one of `X-Forwarded-For`, the one the proxy
+  wrote. Use it only behind a proxy - a client that reaches the port directly could write that header itself. People
+  who share one address (an office behind one exit) are locked together.
+- When it can be reached from outside the machine and there is no read token, or it listens outside the machine
+  without `--trust-proxy`, the server says so when it starts.
 - Flows not updated for `--keep-days` (default 30) are removed; cards are kept. Back up the data directory if the
   history matters.
 
@@ -68,7 +76,9 @@ ngrok http 8780        # or any tunnel / reverse proxy with TLS; a fixed domain 
 ```
 
 `public_url` (or `JARVIS_DASHBOARD_PUBLIC_URL`) is never used to send. Whoever has the address still needs the read
-token to see anything; with a tunnel, set `JARVIS_DASHBOARD_READ_TOKEN` and give people that one.
+token to see anything; with a tunnel, set `JARVIS_DASHBOARD_READ_TOKEN`, give people that one, and start the server
+with `--trust-proxy`. A company that does not open a port leaves `public_url` empty: the dashboard works on the
+machine only, and nothing here changes for it.
 
 Give the token to each place that runs Jarvis, as the `JARVIS_DASHBOARD_TOKEN` environment variable (in GitHub
 Actions: the `JARVIS_DASHBOARD_TOKEN` secret, already read by the workflows). `dashboard.token` in the file also
