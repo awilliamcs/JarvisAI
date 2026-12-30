@@ -81,7 +81,9 @@ SDLC = {
         "draft": None,    # true = opens as a draft; null = false
         "token": None,    # token of the forge; null = JARVIS_GITHUB_TOKEN_<ID>, then GITHUB_TOKEN / GH_TOKEN
     },
-    "slack": {            # start and end message of every execution of a card (mandatory when the flow is on)
+    "slack": {            # start and end message of every execution of a card; off or not configured = the stops that
+                          # need a person are told in a comment on the card instead
+        "enabled": None,  # null/true = used when a channel and a token (or a webhook) are configured; false = off
         "channel": None,  # channel id or name
         "token": None,    # bot token (chat:write); null = JARVIS_SLACK_TOKEN_<ID>
         "webhook": None,  # incoming webhook, instead of the token (no thread); null = JARVIS_SLACK_WEBHOOK_<ID>
