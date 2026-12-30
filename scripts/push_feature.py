@@ -15,6 +15,8 @@ What it does, in this order:
   2. Checks the repository: HEAD on a branch (not detached), clean working tree, and no other feature holding the
      lock of the working folder (worktree.py); the lock is freed once the feature is published.
   3. No remote configured: warns, `result=NO_REMOTE`, exits with 0 (nothing to publish).
+  3b. The remote's owner is not one of the company's (`pr.owners`, pr_settings.py): does NOT publish,
+     `result=WRONG_ACCOUNT`, exits with 6 - a remote of another organization is a wrong remote or a wrong company.
   4. main or master: NEVER publishes, `result=FORBIDDEN`, exits with 3 - not even with --allow-protected (a rule of
      Jarvis above any company agent or answer: git_guard.py). Another protected branch (develop, development,
      release/*, hotfix/* or the remote's default branch): does NOT publish, `result=PROTECTED`, exits with 3 - the
@@ -47,9 +49,10 @@ Usage:
   --no-chain         Does not run the Validation gate nor the acceptance tests gate first (for tests; in the flow, never).
   --unattended       No person at the keyboard: passed on to the acceptance tests gate.
 
-The last line is always `result=<PUSHED|UP_TO_DATE|NO_REMOTE|DRY_RUN|FORBIDDEN|PROTECTED|REJECTED|REMOTE_MOVED|CONFLICT|BLOCKED> ...`.
+The last line is always `result=<PUSHED|UP_TO_DATE|NO_REMOTE|DRY_RUN|WRONG_ACCOUNT|FORBIDDEN|PROTECTED|REJECTED|REMOTE_MOVED|CONFLICT|BLOCKED> ...`.
 Exit codes: 0 published / nothing to publish, 1 precondition not met, 2 usage error,
-3 main/master (FORBIDDEN) or protected branch, 4 push failed or the remote branch is not at the validated commit, 5 conflict with the base.
+3 main/master (FORBIDDEN) or protected branch, 4 push failed or the remote branch is not at the validated commit, 5 conflict with the base,
+6 the remote's owner is not the company's (WRONG_ACCOUNT).
 """
 
 import argparse
@@ -189,17 +192,36 @@ def _confirm_remote(args, root, remote, branch, result, ahead=None):
 
 
 def _company_blocks(args):
-    """(sdlc block, ci block) of the company of --company; ({}, {}) without one."""
+    """(sdlc block with the merged pr settings, ci block) of the company of --company; ({}, {}) without one."""
     if not getattr(args, "company", None):
         return {}, {}
     try:
         import card_ready
         import jarvis_company
+        import pr_settings
         _, cfg, _ = jarvis_company.load(getattr(args, "config", None))
         company = jarvis_company.resolve(args.company, getattr(args, "config", None))
-        return card_ready.sdlc_block(cfg, company["id"]), card_ready.company_block(cfg, company["id"], "ci")
+        return pr_settings.effective_block(cfg, company["id"]), card_ready.company_block(cfg, company["id"], "ci")
     except Exception:  # noqa: BLE001
         return {}, {}
+
+
+def _wrong_owner(args, root, remote):
+    """Account rule (pr_settings.py): the remote's owner must be one of the company's `pr.owners`, when set. The reason,
+    or None."""
+    sdlc, _ = _company_blocks(args)
+    if not (sdlc.get("pr") or {}).get("owners"):
+        return None
+    try:
+        import github_api
+        import open_pr
+        parsed = github_api.parse_remote(git(root, "remote", "get-url", remote)[1])
+        if not parsed:
+            return f"the address of `{remote}` is not in a form this script knows: its owner cannot be checked against pr.owners"
+        open_pr.check_owner(sdlc, parsed[1])
+    except Exception as e:  # noqa: BLE001 - PrError carries the reason
+        return str(e)
+    return None
 
 
 def _check_base(args, root, remote):
@@ -314,6 +336,10 @@ def main(argv=None):
         print(f"  ERROR remote {'`' + args.remote + '` does not exist' if args.remote else 'ambiguous'} (remotes: {', '.join(remotes)}) - pass --remote <name>")
         return finish(2, "BLOCKED", motivo="remoto")
 
+    wrong = _wrong_owner(args, root, remote)
+    if wrong:
+        print(f"  ERROR {wrong}")
+        return finish(6, "WRONG_ACCOUNT", branch=branch, remote=remote, head=head)
     if git_guard.is_forbidden(branch):
         print(f"  ERROR {git_guard.forbidden_message(branch)} - --allow-protected does not apply")
         return finish(3, "FORBIDDEN", branch=branch, remote=remote, head=head)

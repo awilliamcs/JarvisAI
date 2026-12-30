@@ -140,6 +140,8 @@ ANSWER_MAX = 4000   # characters of one answer: it is repeated in the prompt of 
 PUSH_STOPS = {
     "FORBIDDEN": ("push-forbidden", "The card's branch is main or master. Jarvis never commits, merges nor pushes straight "
                                     "into main/master, whatever the answer: put the card's commits on a branch of its own."),
+    "WRONG_ACCOUNT": ("push-account", "The remote of the repository does not belong to one of the company's owners "
+                                      "(pr.owners): a wrong remote or a wrong company. Fix the remote or the configuration."),
     "PROTECTED": ("push-protected", "The card's branch is a protected one (main, master, develop, development, release/*, "
                                     "hotfix/* or the default branch of the remote) and the flow never publishes to it: put "
                                     "the card's commits on a branch of its own."),
@@ -170,7 +172,8 @@ class Context:
         self.sdlc_dir = sdlc_dir
         self.artifacts_dir = artifacts_dir  # project folder of the artifacts: outside the repository, the stages write to it
         self.cfg = cfg or {}
-        self.block = card_ready.sdlc_block(self.cfg, company)
+        import pr_settings   # the sdlc block with the merged pull request settings (company pr > sdlc.pr)
+        self.block = pr_settings.effective_block(self.cfg, company)
         self.worktree_block = card_ready.company_block(self.cfg, company, "worktree")  # inherited by sdlc.worktree: null
         self.tool = (tool or agent_driver.default_tool(self.cfg)).lower()
         self.tool_forced = bool(tool)  # --tool on the command line wins over agents.roles for every stage

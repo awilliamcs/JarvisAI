@@ -4,6 +4,7 @@ de tudo isso no orquestrador. Git de verdade em repositórios temporários; Slac
 
 import json
 import os
+import re
 import subprocess
 import sys
 import tempfile
@@ -297,11 +298,19 @@ class ArtifactsSyncTest(unittest.TestCase):
 
 
 class FakeGitHub:
-    def __init__(self, existing=None):
-        self.existing, self.calls = existing or [], []
+    """`account_calls`: the identity checks before a write (GET /user, GET /repos/<o>/<r>), kept apart from `calls`."""
+
+    def __init__(self, existing=None, login="jarvis-bot", push=True):
+        self.existing, self.calls, self.account_calls = existing or [], [], []
+        self.login, self.push = login, push
 
     def __call__(self, req, timeout=None):
         body = json.loads(req.data.decode("utf-8")) if req.data else None
+        if req.full_url.endswith("/user") or re.search(r"/repos/[^/]+/[^/?]+$", req.full_url):
+            self.account_calls.append(req.full_url)
+            if req.full_url.endswith("/user"):
+                return FakeResponse({"login": self.login})
+            return FakeResponse({"permissions": {"push": self.push, "admin": False, "maintain": False}})
         self.calls.append((req.get_method(), req.full_url, body, req.get_header("Authorization")))
         if req.get_method() == "GET":
             return FakeResponse(self.existing)
@@ -407,7 +416,9 @@ class BranchAndPrTest(unittest.TestCase):
         env = {"JARVIS_GITHUB_TOKEN_ACME": "da-empresa", "GITHUB_TOKEN": "do-runner", "JARVIS_GITHUB_TOKEN_OUTRA": "x"}
         self.assertEqual(open_pr.token_for({}, "acme", env), "da-empresa")
         self.assertEqual(open_pr.token_for({"pr": {"token": "arquivo"}}, "acme", env), "arquivo")
-        self.assertEqual(open_pr.token_for({}, "globex", env), "do-runner")
+        self.assertEqual(open_pr.token_for({}, "globex", env), "")    # fora de um runner, o genérico nunca vale
+        self.assertEqual(open_pr.token_for({}, "globex", dict(env, CI="true")), "do-runner")
+        self.assertEqual(open_pr.token_source({}, "globex", dict(env, GITHUB_ACTIONS="true")), ("do-runner", "runner"))
         self.assertEqual(open_pr.token_for({}, "acme", {}), "")
 
     def test_enderecos_de_remoto(self):

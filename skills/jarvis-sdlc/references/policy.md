@@ -21,6 +21,7 @@ The references of the flow stop in several places to ask the user. In this flow 
 | `no-tests` | The project has no tests and no test command | `needs_input` | `needs_input` |
 | `test-wrong` | An existing test looks wrong | Does not occur | `needs_input`; never edit the assertion on your own |
 | `finding-discard` | Discarding a finding of the review | Does not occur | Medium and Low: discard with the reason, as the reference says. High: never discard - fix it; when it cannot be fixed, `needs_input` |
+| `push-account` | The remote, the token or the account is not the company's (`pr.owners`, `pr.account`) | Never switch it | Never switch it - the orchestrator stops the card; a person fixes the configuration |
 | `push-forbidden` | The feature's branch is main/master | Never do it | Never do it - no commit, merge or push into main/master; the orchestrator fails the card when main/master receives its work |
 | `push-protected` · `push-conflict` | Push refused (protected branch, rejected, remote branch moved), or the branch conflicts with the base of the pull request | Does not occur | The orchestrator handles the push and asks a person; do not push, merge or rebase |
 | `ci-red` | The CI of the published commit failed | Does not occur | The orchestrator reads the CI and hands the failed checks to a fix round: fix only those, never the CI configuration or a test's expectation; do not push |

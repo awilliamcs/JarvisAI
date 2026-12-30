@@ -79,8 +79,8 @@ SDLC = {
         "enabled": None,  # null/true = opens the pull request after the Delivery; false = stops at the push
         "base": None,     # target branch; null = the remote's default branch
         "draft": None,    # true = opens as a draft; null = false
-        "token": None,    # token of the forge; null = JARVIS_GITHUB_TOKEN_<ID>, then GITHUB_TOKEN / GH_TOKEN
-    },
+        "token": None,    # token of the forge; null = JARVIS_GITHUB_TOKEN_<ID> (GITHUB_TOKEN / GH_TOKEN only on a CI runner)
+    },                    # the company's `pr` block (account, owners...) wins over this one
     "slack": {            # start and end message of every execution of a card; off or not configured = the stops that
                           # need a person are told in a comment on the card instead
         "enabled": None,  # null/true = used when a channel and a token (or a webhook) are configured; false = off
@@ -200,6 +200,21 @@ COMPANY = {
         "branch": None,       # branch of a feature, with {key}; null = feature/{key}
         "copy": None,         # files git does not carry that a new worktree needs (globs: [".env.local"]); never overwritten
         "setup": None,        # command that prepares a new worktree ("npm ci"), or {"<repository>": "<command>", "*": "..."}
+    },
+    # The pull request opened at the end of jarvis-dev (full and compact flows) and of jarvis-sdlc (pr_settings.py). The
+    # company's pull request agent (custom_agents.pull_request) wins over this block, and this block over sdlc.pr. Jarvis
+    # never merges, approves nor turns on auto-merge, and never commits, merges or pushes into main/master (git_guard.py).
+    "pr": {
+        "enabled": None,      # null/true = opens the pull request after the push; false = stops at the push
+        "base": None,         # target branch; null = the remote's default branch
+        "draft": None,        # true = always a draft; null = a draft only while the CI is not green
+        "account": None,      # GitHub login the token must belong to (another one stops the flow: WRONG_ACCOUNT); null = the
+                              # token only has to be able to push to the repository
+        "owners": None,       # owners (organizations/users) of the company's repositories: a remote of another owner stops
+                              # the push and the pull request; null = not checked
+        "token": None,        # filled in when store_token = true; null = the company's github.token, else JARVIS_GITHUB_TOKEN_<ID>
+                              # (GITHUB_TOKEN / GH_TOKEN only on a CI runner; never the GitHub CLI's login)
+        "store_token": None,  # false: the token stays only in the JARVIS_GITHUB_TOKEN_<ID> variable; null = the setup asks
     },
     # The CI of the published commit, read from the forge (GitHub) after the push, before a person reviews the pull request.
     "ci": {

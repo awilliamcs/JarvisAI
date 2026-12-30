@@ -15,7 +15,8 @@ open_pr.py - the branch and the pull request of one card in jarvis-sdlc.
                  worktree gets the company's `worktree.copy` files and runs its `worktree.setup`.
   worktree-remove <KEY>  after the card is closed: removes its worktree when nothing is uncommitted (the branch stays).
 
-It never merges, never approves and never pushes: the review of the pull request is a person's.
+It never merges, never approves, never turns on auto-merge and never pushes (git_guard.py R1): the review and the merge
+of the pull request are a person's.
 
 Configuration (`companies[].sdlc`):
   branch      name of the card's branch; `{key}` is the card (null = feature/{key})
@@ -27,8 +28,9 @@ Configuration (`companies[].sdlc`):
                     set), whose checkout is already the card's alone
   worktree.dir      folder of the worktrees; relative = from the parent of the repository (null = the company's
                     `worktree.dir`, else <repository>-worktrees)
-  pr.token    token of the forge; without it, the variable JARVIS_GITHUB_TOKEN_<ID> of the company and then the
-              GITHUB_TOKEN / GH_TOKEN the runner gives to the repository being built
+  pr.token    token of the forge; without it, the variable JARVIS_GITHUB_TOKEN_<ID> of the company and, only on a CI
+              runner, the GITHUB_TOKEN / GH_TOKEN the runner gives to the repository being built
+  (the company's `pr` block holds the same keys and wins over `sdlc.pr` - pr_settings.py)
 
 Forge: GitHub (github.com and GitHub Enterprise), through the REST API. Another forge exits with `result=UNSUPPORTED`.
 
@@ -37,8 +39,12 @@ Usage:
   python3 <jarvis-root>/scripts/open_pr.py open   <KEY> --company <id> --root <repository>
   python3 <jarvis-root>/scripts/open_pr.py worktree <KEY> --company <id> --root <repository>
 
+Account: before writing on the forge, the repository's owner must be one of `pr.owners` (when set) and the token's login
+`pr.account` (when set; without it, the token must be able to push to the repository) - else `result=WRONG_ACCOUNT`.
+The token is only the company's (pr_settings.py); GITHUB_TOKEN / GH_TOKEN only on a CI runner.
+
 Exit code: 0 ok (`result=CREATED|EXISTING|MAIN|OPENED|UPDATED|DISABLED|REMOVED|KEPT|NONE`) · 3 cannot proceed (`DIRTY`, `NO_TOKEN`,
-`UNSUPPORTED`, `NO_TEXT`, `NOT_PUSHED`, `FAILED`) · 2 configuration.
+`UNSUPPORTED`, `NO_TEXT`, `NOT_PUSHED`, `WRONG_ACCOUNT`, `FAILED`) · 2 configuration.
 """
 
 import argparse
@@ -213,14 +219,71 @@ def split_text(text):
     return "", text.strip()
 
 
-def token_for(block, company_id, env=None):
+def token_source(block, company_id, env=None):
+    """(token, source) of the forge. Only the company's token - `pr.token` (also the company's `github.token`,
+    pr_settings.py) or JARVIS_GITHUB_TOKEN_<ID> -, and the generic GITHUB_TOKEN / GH_TOKEN only on a CI runner, where it
+    is the runner's token for the repository being built. Never another company's, never the GitHub CLI's login: a token
+    of the wrong account would act on the company's repository in someone else's name. source: file | company-variable |
+    runner | None."""
     env = os.environ if env is None else env
     pr = block.get("pr") if isinstance(block.get("pr"), dict) else {}
     own = "JARVIS_GITHUB_TOKEN_" + re.sub(r"[^A-Z0-9]", "_", str(company_id).upper())
-    for value in (pr.get("token"), env.get(own), env.get("GITHUB_TOKEN"), env.get("GH_TOKEN")):
-        if str(value or "").strip():
-            return str(value).strip()
-    return ""
+    if str(pr.get("token") or "").strip():
+        return str(pr["token"]).strip(), "file"
+    if str(env.get(own) or "").strip():
+        return str(env[own]).strip(), "company-variable"
+    if under_ci(env):
+        for name in ("GITHUB_TOKEN", "GH_TOKEN"):
+            if str(env.get(name) or "").strip():
+                return str(env[name]).strip(), "runner"
+    return "", None
+
+
+def token_for(block, company_id, env=None):
+    return token_source(block, company_id, env)[0]
+
+
+def check_owner(block, owner):
+    """Account rule: the repository's owner must be one of the company's (`pr.owners`), when set."""
+    pr = block.get("pr") if isinstance(block.get("pr"), dict) else {}
+    import pr_settings
+    owners = pr_settings.owners_list(pr.get("owners"))
+    if owners and str(owner or "").lower() not in owners:
+        raise PrError("WRONG_ACCOUNT", f"the repository belongs to '{owner}', not to one of the company's owners "
+                                       f"({', '.join(owners)} - pr.owners): wrong remote or wrong company")
+
+
+def verify_account(host, owner, repo, token, source, block, opener=None):
+    """Before writing on the forge: the repository's owner is the company's (pr.owners) and the token is of the
+    company's account - its login is `pr.account`, or, with no account configured, it can push to the repository. The
+    runner's token (source runner) belongs to the repository being built and is not checked further. Returns the login
+    (None for the runner's token); PrError WRONG_ACCOUNT otherwise."""
+    check_owner(block, owner)
+    if source == "runner":
+        return None
+    pr = block.get("pr") if isinstance(block.get("pr"), dict) else {}
+    base = api_base(host)
+    try:
+        user = github_api.request(base, token, "GET", "/user", None, opener) or {}
+    except github_api.GitHubApiError as e:
+        raise PrError("WRONG_ACCOUNT", f"could not tell whose token this is (GET /user: {e}): the flow does not write on "
+                                       "the forge with an account it cannot identify")
+    login = str(user.get("login") or "")
+    expected = str(pr.get("account") or "").strip()
+    if expected:
+        if login.lower() != expected.lower():
+            raise PrError("WRONG_ACCOUNT", f"the token belongs to '{login or '?'}', not to the company's account "
+                                           f"'{expected}' (pr.account): set the company's own token")
+        return login
+    try:
+        data = github_api.request(base, token, "GET", f"/repos/{owner}/{repo}", None, opener) or {}
+    except github_api.GitHubApiError as e:
+        raise PrError("WRONG_ACCOUNT", f"the account '{login or '?'}' cannot read {owner}/{repo} ({e}): wrong token")
+    perms = data.get("permissions") if isinstance(data.get("permissions"), dict) else None
+    if perms is not None and not (perms.get("push") or perms.get("admin") or perms.get("maintain")):
+        raise PrError("WRONG_ACCOUNT", f"the account '{login or '?'}' cannot push to {owner}/{repo}: wrong token "
+                                       "(set pr.account to name the company's account)")
+    return login
 
 
 class GitHub:
@@ -268,9 +331,11 @@ def comment(root, block, company_id, text, opener=None, env=None):
     parsed = parse_remote(git(root, "remote", "get-url", remote)[1]) if remote else None
     if not parsed:
         raise PrError("UNSUPPORTED", "the repository has no remote in a form this script knows")
-    token = token_for(block, company_id, env)
+    token, source = token_source(block, company_id, env)
     if not token:
-        raise PrError("NO_TOKEN", "no token to comment on the pull request (sdlc.pr.token, JARVIS_GITHUB_TOKEN_<ID> or GITHUB_TOKEN)")
+        raise PrError("NO_TOKEN", "no token to comment on the pull request (pr.token, JARVIS_GITHUB_TOKEN_<ID>, or "
+                                  "GITHUB_TOKEN on a CI runner)")
+    verify_account(parsed[0], parsed[1], parsed[2], token, source, block, opener)
     hub = GitHub(parsed[0], parsed[1], parsed[2], token, opener)
     query = urllib.parse.urlencode({"head": f"{parsed[1]}:{head}", "state": "open"})
     existing = hub.request("GET", f"/pulls?{query}") or []
@@ -333,10 +398,12 @@ def open_pr(root, block, company_id, key, text, opener=None, env=None, pushed=No
     if pushed and pushed.get("sha") and pushed["sha"] != local:
         raise PrError("NOT_PUSHED", f"HEAD ({local[:12]}) is not the commit that was validated and published "
                                     f"({pushed['sha'][:12]}): run the Validation and the push again")
-    token = token_for(block, company_id, env)
+    token, source = token_source(block, company_id, env)
     if not token:
-        raise PrError("NO_TOKEN", "no token to open the pull request (sdlc.pr.token, JARVIS_GITHUB_TOKEN_<ID> or GITHUB_TOKEN)")
+        raise PrError("NO_TOKEN", "no token to open the pull request (pr.token, JARVIS_GITHUB_TOKEN_<ID>, or GITHUB_TOKEN "
+                                  "on a CI runner)")
     info = {} if details is None else details
+    info["account"] = verify_account(host, owner, repo, token, source, block, opener)
     as_draft = pr.get("draft") is True if draft is None else bool(draft)
     result = GitHub(host, owner, repo, token, opener).open_or_update(head, base, title, body, as_draft, info)
     if pushed and info.get("head_sha") and info["head_sha"] != pushed.get("sha"):
@@ -366,7 +433,8 @@ def main(argv=None):
     except jarvis_company.ConfigError as e:
         print(f"open_pr: {e}", file=sys.stderr)
         return 2
-    block = card_ready.sdlc_block(cfg, company["id"])
+    import pr_settings
+    block = pr_settings.effective_block(cfg, company["id"])
     trees = card_ready.company_block(cfg, company["id"], "worktree")
     root = os.path.abspath(args.root)
     try:
@@ -396,7 +464,7 @@ def main(argv=None):
         details = {}
         result, url = open_pr(root, block, company["id"], args.key, text, pushed=pushed,
                               draft=True if ci_on and ci_status.github_remote(root) else None, details=details)
-        extra = "".join(f" {k}={details[k]}" for k in ("number", "head_sha", "draft") if details.get(k) is not None)
+        extra = "".join(f" {k}={details[k]}" for k in ("number", "head_sha", "draft", "account") if details.get(k) is not None)
         print(f"result={result}" + (f" url={url}" if url else "") + extra)
         return 0
     except PrError as e:

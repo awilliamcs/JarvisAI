@@ -27,8 +27,9 @@ Configuration (`companies[].ci`, every field optional):
   max_rounds  fix rounds of a red CI in the unattended flow before a person decides (null = 2)
   ignore      names of checks that do not count (fnmatch patterns, e.g. ["codecov/*"])
 
-Token: `sdlc.pr.token`, JARVIS_GITHUB_TOKEN_<ID>, GITHUB_TOKEN / GH_TOKEN and then the GitHub CLI already logged in on
-the machine (`gh auth token`, never printed). Reading checks needs read access to the repository's checks and statuses.
+Token: only the company's - `pr.token` (or `sdlc.pr.token`, or the company's `github.token`), JARVIS_GITHUB_TOKEN_<ID> -
+and GITHUB_TOKEN / GH_TOKEN only on a CI runner; never the GitHub CLI's login, which may be another account
+(pr_settings.py). Marking the pull request ready is a write: the account is checked first (open_pr.verify_account). Reading checks needs read access to the repository's checks and statuses.
 
 Forge: GitHub (github.com and GitHub Enterprise). Another forge: `result=UNSUPPORTED`.
 
@@ -100,22 +101,17 @@ def settings(block):
     return out
 
 
-def token_for(sdlc_block, company_id, host, env=None, run=subprocess.run):
-    """Token of the forge: the one of the pull request (open_pr.token_for), else the GitHub CLI's login."""
+def token_for(sdlc_block, company_id, host=None, env=None, run=None):
+    """Token of the forge: the company's one of the pull request (open_pr.token_source). Never the GitHub CLI's login -
+    whoever is logged in there may be another account (pr_settings.py). `host` and `run` are kept for old callers."""
     import open_pr
-    token = open_pr.token_for(sdlc_block or {}, company_id, env)
-    if token:
-        return token
-    try:
-        out = run(["gh", "auth", "token", "--hostname", host], capture_output=True, text=True, timeout=15)
-    except (OSError, subprocess.SubprocessError):
-        return ""
-    return out.stdout.strip() if out.returncode == 0 else ""
+    return open_pr.token_source(sdlc_block or {}, company_id, env)[0]
 
 
 class Forge:
-    def __init__(self, host, owner, repo, token, opener=None):
+    def __init__(self, host, owner, repo, token, opener=None, source=None, block=None):
         self.host, self.owner, self.repo, self.token, self.opener = host, owner, repo, token, opener
+        self.source, self.block = source, block or {}
         self.base = api_base(host)
 
     def get(self, path):
@@ -148,11 +144,16 @@ def forge_for(root, sdlc_block, company_id, env=None, opener=None, run=subproces
     host, owner, repo = parsed
     if "github" not in host and not opener:
         raise CiError("UNSUPPORTED", f"the forge of {host} is not supported (GitHub only)")
-    token = token_for(sdlc_block, company_id, host, env, run)
+    import open_pr
+    token, source = open_pr.token_source(sdlc_block or {}, company_id, env)
     if not token:
-        raise CiError("NO_TOKEN", "no token to read the checks (sdlc.pr.token, JARVIS_GITHUB_TOKEN_<ID>, GITHUB_TOKEN or "
-                                  "a GitHub CLI logged in on the machine)")
-    return Forge(host, owner, repo, token, opener), branch
+        raise CiError("NO_TOKEN", "no token to read the checks (pr.token, JARVIS_GITHUB_TOKEN_<ID>, or GITHUB_TOKEN on a "
+                                  "CI runner)")
+    try:
+        open_pr.check_owner(sdlc_block or {}, owner)
+    except open_pr.PrError as e:
+        raise CiError(e.result, str(e))
+    return Forge(host, owner, repo, token, opener, source, sdlc_block), branch
 
 
 # --------------------------------------------------------------------------- reading the checks
@@ -295,6 +296,11 @@ def mark_ready(forge, branch):
         return "ALREADY", pr.get("html_url")
     if not pr.get("node_id"):
         raise CiError("FAILED", "the forge did not give the id of the pull request")
+    import open_pr
+    try:   # a write on the forge: only with the company's account (pr_settings.py)
+        open_pr.verify_account(forge.host, forge.owner, forge.repo, forge.token, forge.source, forge.block, forge.opener)
+    except open_pr.PrError as e:
+        raise CiError(e.result, str(e))
     forge.graphql(READY_MUTATION, {"id": pr["node_id"]})
     return "READY", pr.get("html_url")
 
@@ -336,7 +342,8 @@ def main(argv=None, opener=None, sleep=time.sleep, now=time.monotonic, env=None,
         cfg["timeout_s"] = max(0, args.timeout)
     root = os.path.abspath(args.root)
     try:
-        forge, branch = forge_for(root, card_ready.sdlc_block(cfg_file, company["id"]), company["id"], env, opener, run)
+        import pr_settings
+        forge, branch = forge_for(root, pr_settings.effective_block(cfg_file, company["id"]), company["id"], env, opener, run)
         if args.action == "ready":
             result, url = mark_ready(forge, branch)
             return finish(result, url=url)
