@@ -249,6 +249,8 @@ ROOT = {
     },
     "dashboard": {            # central dashboard (optional): with a url, the runs report to it instead of the local one
         "url": None,
+        "public_url": None,   # address people open it at, when it differs from `url` (a local dashboard behind a
+                              # tunnel); used only in the links of the messages; null = the same as url
         "token": None,
     },
     "companies": [],          # each company follows the COMPANY template

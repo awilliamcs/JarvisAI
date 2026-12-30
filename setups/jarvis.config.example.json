@@ -126,6 +126,7 @@
   },
   "dashboard": {
     "url": null,
+    "public_url": null,
     "token": null
   },
   "companies": []

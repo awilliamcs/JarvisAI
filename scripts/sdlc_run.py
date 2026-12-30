@@ -162,6 +162,7 @@ class Context:
         self.guardrails = None  # the company's guardrails agent: None | {path, name, exists} (jarvis_company)
         # Slack turned off or not configured for the company: the stops that need a person go to a comment on the card
         self.card_notices = False
+        self.dashboard_url = None  # the card on the central dashboard, for the messages; None = no central dashboard
         # One run = one command of this script on the card: its stages share the run id (one execution N, one _vN
         # of the documents), whatever tool runs each one. `attempt` is the attempt of the stage being run.
         self.run_id = f"{_slug(key)}-{time.strftime('%Y%m%d%H%M%S')}-{uuid.uuid4().hex[:6]}"
@@ -538,18 +539,19 @@ class Orchestrator:
     def _session(self, segment, fn):
         """One execution of a segment: the start message, the work, the end message - whatever the outcome."""
         ctx = self.ctx
-        self.notify(slack_notify.start_text(ctx.key, segment, ctx.tool, ctx.language, ctx.summary))
+        link = getattr(ctx, "dashboard_url", None)
+        self.notify(slack_notify.start_text(ctx.key, segment, ctx.tool, ctx.language, ctx.summary, link))
         try:
             code = fn()
         except Exception as e:  # the end message is owed even when the orchestrator itself breaks
             result = self._load()
             result.update(status=sr.FAILED, stop="orchestrator", error=f"{type(e).__name__}: {e}")
             sr.save(ctx.sdlc_dir, result)
-            self.notify(slack_notify.end_text(result, ctx.language))
+            self.notify(slack_notify.end_text(result, ctx.language, link))
             self.notice(result)
             self.report()
             raise
-        self.notify(slack_notify.end_text(self._load(), ctx.language))
+        self.notify(slack_notify.end_text(self._load(), ctx.language, link))
         self.notice(self._load())
         self.report()
         return code
@@ -1574,7 +1576,8 @@ def make_notice(ctx, client_factory=None):
             else:
                 _, client = card_source.client_for(ctx.company, root=ctx.root, ref=ctx.key, block=ctx.block, tracker=tracker)
             import sdlc_intake
-            text = card_notify.text(result, ctx.language, ctx.company, sdlc_intake.replies(ctx.block))
+            text = card_notify.text(result, ctx.language, ctx.company, sdlc_intake.replies(ctx.block),
+                                    getattr(ctx, "dashboard_url", None))
             comment_id = client.add_comment(ctx.key, text)
             sr.append_jsonl(ctx.sdlc_dir, sr.EVENTS_FILE, {"event": "card_notice", "status": card_notify.status_of(result),
                                                            "comment": comment_id})
@@ -1786,6 +1789,9 @@ def main(argv=None):
         # Slack is where an execution says how it started and ended. Turned off or not configured for the company, the
         # stops that need a person are written on the card itself instead: a card never stops in silence.
         ctx.card_notices = not ctx.offline and not slack_notify.usable(ctx.block, ctx.company)
+        central = dashboard_client.settings(ctx.cfg)
+        if dashboard_client.enabled(central):  # the runs report to it: the messages say where the card can be followed
+            ctx.dashboard_url = dashboard_client.card_url(central, ctx.company, ctx.key)
         report = make_report(ctx)
         orch = Orchestrator(ctx, notify=make_notify(ctx), branch=make_branch(ctx), cleanup=make_cleanup(ctx),
                             comment=make_comment(ctx), report=report, notice=make_notice(ctx))

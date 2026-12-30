@@ -6,6 +6,9 @@ The central dashboard is optional. It exists only when the configuration file ha
 JARVIS_DASHBOARD_URL variable): without it every function here answers "not configured" and nothing leaves the machine.
 
   dashboard.url     address of the central dashboard (sdlc_dashboard.py), e.g. https://jarvis.example.com
+  dashboard.public_url   address people open it at, when it is not the one the runs send to - a dashboard on this
+                    machine (url = http://127.0.0.1:8770) published through a tunnel; null = the same as url. Only the
+                    links of the messages use it (JARVIS_DASHBOARD_PUBLIC_URL)
   dashboard.token   token of the ingest route; prefer the JARVIS_DASHBOARD_TOKEN variable (a secret of the runner)
 
 What is sent (POST <url>/api/ingest, `Authorization: Bearer <token>`):
@@ -31,20 +34,25 @@ import urllib.request
 
 ENV_URL = "JARVIS_DASHBOARD_URL"
 ENV_TOKEN = "JARVIS_DASHBOARD_TOKEN"
+ENV_PUBLIC_URL = "JARVIS_DASHBOARD_PUBLIC_URL"
 TIMEOUT = 4
 EVENTS_TAIL = 200
 MIN_INTERVAL = 5.0   # per flow: a live flow is reconsolidated every few seconds, the central one does not need each
 
 
 def settings(cfg=None, env=None):
-    """{url, token} of the central dashboard; url is "" when it is not configured."""
+    """{url, public_url, token} of the central dashboard; url is "" when it is not configured. The runs send to `url`;
+    the links people get use `public_url`, which is `url` unless the dashboard is reached by another address."""
     env = os.environ if env is None else env
     block = (cfg or {}).get("dashboard") if isinstance(cfg, dict) else None
     block = block if isinstance(block, dict) else {}
     url = str(env.get(ENV_URL) or block.get("url") or "").strip().rstrip("/")
     if url and not url.lower().startswith(("http://", "https://")):
         url = ""
-    return {"url": url, "token": str(env.get(ENV_TOKEN) or block.get("token") or "").strip()}
+    public = str(env.get(ENV_PUBLIC_URL) or block.get("public_url") or "").strip().rstrip("/")
+    if not public.lower().startswith(("http://", "https://")):
+        public = ""
+    return {"url": url, "public_url": public or url, "token": str(env.get(ENV_TOKEN) or block.get("token") or "").strip()}
 
 
 def load_settings(config=None, env=None):
@@ -63,19 +71,24 @@ def enabled(conf):
     return bool(conf and conf.get("url") and conf.get("token"))
 
 
+def link_base(conf):
+    """Address the links of the messages start with: the public one, else the one the runs send to."""
+    return ((conf or {}).get("public_url") or (conf or {}).get("url") or "") if (conf or {}).get("url") else ""
+
+
 def card_url(conf, company, key):
-    if not (conf and conf.get("url")):
+    if not link_base(conf):
         return None
-    return f"{conf['url']}/?company={urllib.parse.quote(str(company))}&card={urllib.parse.quote(str(key))}"
+    return f"{link_base(conf)}/?company={urllib.parse.quote(str(company))}&card={urllib.parse.quote(str(key))}"
 
 
 def flow_url(conf, sid=None, view=None):
     """Address of the flow page on the central dashboard (the same page the local dashboard serves)."""
-    if not (conf and conf.get("url")):
+    if not link_base(conf):
         return None
     query = [("view", view)] if view else []
     query += [("sid", sid)] if sid else []
-    return f"{conf['url']}/flow" + ("?" + urllib.parse.urlencode(query) if query else "")
+    return f"{link_base(conf)}/flow" + ("?" + urllib.parse.urlencode(query) if query else "")
 
 
 def post(conf, kind, payload, opener=None, timeout=TIMEOUT):

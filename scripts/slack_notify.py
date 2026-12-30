@@ -60,7 +60,7 @@ TEXTS = {
         "NEEDS_INPUT": ":question: *{key}* - stopped at {stage} and needs an answer",
         "FAILED": ":x: *{key}* - failed at {stage}",
         "LIMIT": ":hourglass: *{key}* - stopped at {stage}: usage limit reached on every subscription and API key",
-        "pr": "Pull request", "question": "Question", "options": "Options", "reason": "Reason", "stages": "Stages",
+        "dashboard": "Dashboard", "pr": "Pull request", "question": "Question", "options": "Options", "reason": "Reason", "stages": "Stages",
         "reduced": "Ran in reduced mode", "not_ready": "The card is not ready for development",
         "api_key": ":money_with_wings: Ran on an API key (billed per use)",
     },
@@ -73,7 +73,7 @@ TEXTS = {
         "NEEDS_INPUT": ":question: *{key}* - parou em {stage} e precisa de uma resposta",
         "FAILED": ":x: *{key}* - falhou em {stage}",
         "LIMIT": ":hourglass: *{key}* - parou em {stage}: limite de uso atingido em todas as assinaturas e API keys",
-        "pr": "Pull request", "question": "Pergunta", "options": "Opções", "reason": "Motivo", "stages": "Etapas",
+        "dashboard": "Painel", "pr": "Pull request", "question": "Pergunta", "options": "Opções", "reason": "Motivo", "stages": "Etapas",
         "reduced": "Rodou em modo reduzido", "not_ready": "O card não está pronto para o desenvolvimento",
         "api_key": ":money_with_wings: Rodou em API key (cobrança por uso)",
     },
@@ -199,9 +199,10 @@ def _duration(seconds):
     return f"{seconds // 60}min" if seconds >= 60 else f"{seconds}s"
 
 
-def start_text(key, segment, tool, language="en", summary=None):
+def start_text(key, segment, tool, language="en", summary=None, dashboard_url=None):
     t = texts(language)
-    return t["start"].format(key=key, summary=f" · {summary}" if summary else "", what=t.get(segment, segment), tool=tool)
+    text = t["start"].format(key=key, summary=f" · {summary}" if summary else "", what=t.get(segment, segment), tool=tool)
+    return text + (f"\n{t['dashboard']}: {dashboard_url}" if dashboard_url else "")
 
 
 def closed_text(key, language="en", pr_url=None):
@@ -209,7 +210,7 @@ def closed_text(key, language="en", pr_url=None):
     return t["closed"].format(key=key) + (f"\n{t['pr']}: {pr_url}" if pr_url else "")
 
 
-def end_text(result, language="en"):
+def end_text(result, language="en", dashboard_url=None):
     t = texts(language)
     status = "LIMIT" if result.get("limit") else result.get("status")
     lines = [t.get(status, f"*{{key}}* - {status}").format(key=result.get("key"), stage=result.get("stage") or "-")]
@@ -237,6 +238,8 @@ def end_text(result, language="en"):
     if checked:  # only for a company with guardrails
         lines.append("Guardrails: " + " · ".join(
             f"{s['name']} {s['guardrail']['result']}" + ("*" if s["guardrail"].get("accepted_by") else "") for s in checked))
+    if dashboard_url:  # where the card can be followed, when the company's runs report to a central dashboard
+        lines.append(f"{t['dashboard']}: {dashboard_url}")
     return "\n".join(lines)
 
 

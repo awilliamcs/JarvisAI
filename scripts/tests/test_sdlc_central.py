@@ -67,7 +67,7 @@ class Resp:
 class ClientTest(unittest.TestCase):
     def test_sem_configuracao_nada_sai_da_maquina(self):
         conf = dc.settings({"dashboard": {"url": None, "token": None}}, env={})
-        self.assertEqual(conf, {"url": "", "token": ""})
+        self.assertEqual(conf, {"url": "", "public_url": "", "token": ""})
         self.assertFalse(dc.enabled(conf))
         calls = []
         self.assertFalse(dc.post(conf, "sdlc", {}, opener=lambda *a, **k: calls.append(a)))
@@ -81,7 +81,7 @@ class ClientTest(unittest.TestCase):
     def test_ambiente_vale_mais_e_url_invalida_e_descartada(self):
         conf = dc.settings({"dashboard": {"url": "https://file.test/", "token": "a"}},
                            env={dc.ENV_URL: "https://env.test/", dc.ENV_TOKEN: "b"})
-        self.assertEqual(conf, {"url": "https://env.test", "token": "b"})
+        self.assertEqual(conf, {"url": "https://env.test", "public_url": "https://env.test", "token": "b"})
         self.assertEqual(dc.settings({"dashboard": {"url": "file:///etc/passwd", "token": "x"}}, env={})["url"], "")
         self.assertEqual(dc.settings(None, env={})["url"], "")
 

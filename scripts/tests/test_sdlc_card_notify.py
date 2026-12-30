@@ -193,5 +193,58 @@ class OrchestratorNoticeTest(unittest.TestCase):
         self.assertEqual(card.comments, [])
 
 
+
+class DashboardLinkTest(unittest.TestCase):
+    """O painel central pode ser enviado por um endereço (local) e aberto por outro (o público, de um túnel)."""
+
+    def test_links_usam_o_endereco_publico_e_o_envio_o_local(self):
+        import dashboard_client as dc
+        conf = dc.settings({"dashboard": {"url": "http://127.0.0.1:8770/", "public_url": "https://jarvis.example.dev/", "token": "t"}}, env={})
+        self.assertEqual((conf["url"], conf["public_url"]), ("http://127.0.0.1:8770", "https://jarvis.example.dev"))
+        self.assertEqual(dc.card_url(conf, "acme", "NN-1"), "https://jarvis.example.dev/?company=acme&card=NN-1")
+        self.assertEqual(dc.flow_url(conf, sid="abc"), "https://jarvis.example.dev/flow?sid=abc")
+        sent = []
+
+        class Response:
+            status = 200
+
+            def __enter__(self):
+                return self
+
+            def __exit__(self, *exc):
+                return False
+        self.assertTrue(dc.post(conf, "sdlc", {}, opener=lambda req, timeout=None: sent.append(req.full_url) or Response()))
+        self.assertEqual(sent, ["http://127.0.0.1:8770/api/ingest"])
+
+    def test_sem_endereco_publico_vale_o_do_envio_e_sem_painel_nao_ha_link(self):
+        import dashboard_client as dc
+        conf = dc.settings({"dashboard": {"url": "https://d.test", "token": "t"}}, env={})
+        self.assertEqual(dc.card_url(conf, "acme", "NN-1"), "https://d.test/?company=acme&card=NN-1")
+        self.assertEqual(dc.settings({"dashboard": {"url": "https://d.test", "public_url": "file:///x"}}, env={})["public_url"], "https://d.test")
+        env = {"JARVIS_DASHBOARD_PUBLIC_URL": "https://t.example.dev"}
+        self.assertEqual(dc.settings({"dashboard": {"url": "https://d.test"}}, env=env)["public_url"], "https://t.example.dev")
+        alone = dc.settings({"dashboard": {"public_url": "https://t.example.dev"}}, env={})
+        self.assertIsNone(dc.card_url(alone, "acme", "NN-1"))   # sem painel central não há o que abrir
+
+    def test_mensagens_do_slack_e_aviso_no_card_levam_o_link(self):
+        link = "https://jarvis.example.dev/?company=acme&card=NN-1"
+        self.assertTrue(slack_notify.start_text("NN-1", "plan", "claude", "pt", None, link).endswith(f"Painel: {link}"))
+        self.assertNotIn("Painel", slack_notify.start_text("NN-1", "plan", "claude", "pt"))
+        result = {"key": "NN-1", "status": sr.NEEDS_INPUT, "stage": "specify", "question": QUESTION}
+        self.assertTrue(slack_notify.end_text(result, "en", link).endswith(f"Dashboard: {link}"))
+        self.assertTrue(card_notify.text(result, "pt", "acme", dashboard_url=link).endswith(f"Painel: {link}"))
+
+    def test_orquestrador_passa_o_link_do_card(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            ctx = sdlc_run.Context("NN-1", "acme", tmp, os.path.join(tmp, "Plan", "NN-1", "sdlc"), cfg=config(), tool="claude")
+            ctx.dashboard_url = "https://jarvis.example.dev/?company=acme&card=NN-1"
+            sent = []
+            orch = sdlc_run.Orchestrator(ctx, agent=FakeTool(), gate=FakeGates(), acceptance=lambda c: False,
+                                         jira=lambda c, status, comment=None: None, out=lambda *_: None, notify=sent.append)
+            self.assertEqual(orch.plan(), 11)
+            self.assertEqual(len(sent), 2)
+            self.assertTrue(all(text.endswith("Painel: " + ctx.dashboard_url) or text.endswith("Dashboard: " + ctx.dashboard_url) for text in sent))
+
+
 if __name__ == "__main__":
     unittest.main()

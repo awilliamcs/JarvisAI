@@ -76,7 +76,7 @@ class ConfigBlocksTest(unittest.TestCase):
         self.assertEqual(cfg["agents"]["tools"]["gemini"]["driver"], "antigravity")
         self.assertNotIn("credentials", cfg["agents"]["tools"]["claude"])
         self.assertNotIn("wait_s", cfg["agents"])
-        self.assertEqual(cfg["dashboard"], {"url": None, "token": None})
+        self.assertEqual(cfg["dashboard"], {"url": None, "public_url": None, "token": None})
         self.assertIsNone(cfg["companies"][0]["sdlc"]["enabled"])
         self.assertIsNone(cfg["companies"][0]["sdlc"]["jira_status"]["approved"])
         self.assertIn("agents", added)
