@@ -128,8 +128,6 @@
   .node .s { font-size: 12px; color: var(--text-muted); margin-top: 4px; white-space: nowrap; }
   .node.skipped .n, .node.pending .n, .node.na .n { color: var(--text-muted); }
   .node.na { opacity: .55; }
-  .flow.tasks { flex-wrap: wrap; overflow-x: visible; }
-  .flow.tasks .node { flex: 0 1 200px; min-width: 160px; }
   .node .tt { font-size: 12.5px; color: var(--text-secondary); margin-top: 2px; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
   .node.done .tt { color: var(--text-muted); }
   .spec { white-space: pre-wrap; overflow-wrap: anywhere; font-size: 13px; line-height: 1.5; margin: 8px 0 0; padding: 12px; border-radius: 8px; background: var(--surface-0); border: 1px solid var(--grid); max-height: 420px; overflow-y: auto; }
@@ -299,6 +297,79 @@
     .gbar label { justify-content: space-between; }
     .gtabs [role="tab"] { flex: 1 1 auto; }
   }
+
+  /* ---- live experience: progress bars, stage strip, task board, popups, first-load skeleton */
+  .pbar { height: 6px; border-radius: 3px; background: var(--grid); overflow: hidden; margin-top: 6px; }
+  .pbar > i { display: block; height: 100%; background: var(--series-1); transform-origin: left; transition: transform .9s cubic-bezier(.3, .7, .2, 1); }
+  .pbar.done > i { background: var(--good); }
+  .kpi .pbar { height: 8px; border-radius: 4px; margin: 6px 0 2px; }
+  .node .pc { display: flex; justify-content: space-between; gap: 6px; }
+  .node.waiting button { border-color: var(--warning); box-shadow: 0 0 0 1px var(--warning); }
+  .node.running:not(.waiting) button { box-shadow: 0 0 0 1px var(--series-1); }
+  .alert.note { border-color: var(--border); background: var(--surface-1); }
+  .alert.note .alert-ico { color: var(--series-1); }
+  .alert code { font-size: 12px; }
+  /* Tasks board: queue, in progress (two cards side by side), completed (two cards side by side) */
+  .kanban { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 2fr) minmax(0, 2fr); gap: 12px; align-items: start; }
+  .kcol { background: var(--surface-0); border: 1px solid var(--grid); border-radius: 10px; padding: 10px; min-height: 120px; }
+  .kcol h3 { display: flex; justify-content: space-between; align-items: center; margin: 0 0 10px; font-size: 12px; font-weight: 600;
+    text-transform: uppercase; letter-spacing: .06em; color: var(--text-secondary); }
+  .kcol h3 .n, .shead button .n { font-size: 12px; padding: 1px 8px; border-radius: 999px; background: var(--grid); color: var(--text-secondary); letter-spacing: 0; }
+  .kcol.run h3 { color: var(--series-1); }
+  .kcol.done h3 { color: var(--good); }
+  .kcards { display: grid; gap: 8px; align-items: start; }
+  .kcol.run .kcards, .kcol.done .kcards { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .kempty { font-size: 12.5px; color: var(--text-muted); text-align: center; padding: 14px 0; grid-column: 1 / -1; }
+  .kcard { background: var(--surface-1); border: 1px solid var(--border); border-radius: 9px; padding: 10px 11px; position: relative;
+    overflow: hidden; min-width: 0; cursor: pointer; }
+  .kcard:hover { border-color: var(--text-muted); }
+  .kcard.running { border-color: var(--series-1); }
+  .kcard.done { border-color: color-mix(in srgb, var(--good) 45%, var(--border)); }
+  .kcard.retry { border-color: var(--critical); }
+  .kcard .khead { display: block; width: 100%; text-align: left; border: 0; background: none; padding: 0; cursor: pointer; font-weight: 650; text-decoration: none; }
+  .kcard .tt { display: block; font-weight: 400; font-size: 12.5px; color: var(--text-secondary); margin-top: 1px; }
+  .ksteps { display: flex; flex-wrap: wrap; gap: 4px; margin-top: 8px; }
+  .ksteps .pill { font-size: 10.5px; padding: 1px 7px; }
+  .knote { font-size: 12px; color: var(--text-secondary); margin-top: 6px; overflow-wrap: anywhere; }
+  .knote.bad { color: var(--critical); font-weight: 600; }
+  .khash { display: inline-flex; align-items: center; gap: 4px; margin-top: 6px; font-size: 12px; }
+  .copy { display: inline-flex; align-items: center; justify-content: center; width: 22px; height: 22px; padding: 0; border-radius: 6px; cursor: pointer; color: var(--text-secondary); }
+  .copy:hover { border-color: var(--text-muted); color: var(--text-primary); }
+  .copy.ok { color: var(--good); border-color: var(--good); }
+  .kmeta { display: flex; justify-content: space-between; gap: 6px; font-size: 12px; color: var(--text-muted); margin-top: 6px; }
+  .kcard .ind { position: absolute; left: 0; bottom: 0; height: 3px; width: 35%; background: var(--series-1);
+    animation: ind 1.4s ease-in-out infinite alternate; }
+  @keyframes ind { to { left: 65%; } }
+  /* overall loading of the Tasks block, next to the Events and Collapse buttons */
+  .sload { display: flex; align-items: center; gap: 8px; font-size: 12.5px; color: var(--text-secondary); white-space: nowrap; }
+  .sload .pbar { width: 170px; height: 8px; border-radius: 4px; margin: 0; }
+  .sload b { color: var(--text-primary); min-width: 38px; text-align: right; }
+  .spin { width: 13px; height: 13px; border-radius: 50%; border: 2px solid var(--grid); border-top-color: var(--series-1); animation: spin .9s linear infinite; }
+  @keyframes spin { to { transform: rotate(360deg); } }
+  /* popups: the specification of a task and the events of the flow */
+  dialog.modal { border: 1px solid var(--border); border-radius: 12px; background: var(--surface-1); color: var(--text-primary); padding: 0;
+    width: min(780px, calc(100vw - 32px)); max-height: min(84vh, 900px); box-shadow: 0 18px 50px rgb(0 0 0 / .28); }
+  dialog.modal[open] { display: flex; flex-direction: column; }
+  dialog.modal::backdrop { background: rgb(0 0 0 / .45); }
+  #modal-body { display: flex; flex-direction: column; min-height: 0; }
+  .mhead { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; padding: 14px 16px; border-bottom: 1px solid var(--grid); }
+  .mhead h2 { margin: 0; flex: 1 1 240px; text-transform: none; letter-spacing: 0; font-size: 15px; color: var(--text-primary); }
+  .mhead [data-close] { padding: 3px 10px; cursor: pointer; }
+  .mbody { padding: 14px 16px 16px; overflow: auto; }
+  .mbody .spec { max-height: none; }
+  .matt { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; font-size: 12.5px; color: var(--text-secondary); margin: 0 0 6px; }
+  .matt .ksteps, .matt .khash, .evs .khash { margin-top: 0; }
+  .evs { list-style: none; margin: 0; padding: 0; }
+  .evs li { display: flex; align-items: center; gap: 8px; padding: 8px 0; border-top: 1px solid var(--grid); font-size: 13px; }
+  .evs li:first-child { border-top: 0; }
+  .evs time { color: var(--text-muted); flex: none; }
+  .evs li.failed { color: var(--critical); }
+  .evs li.waiting { font-weight: 600; }
+  .sk { height: 86px; border-radius: 12px; }
+  .sk.tall { height: 220px; margin-top: 12px; }
+  @media (max-width: 900px) { .kanban { grid-template-columns: minmax(0, 1fr); } }
+  @media (max-width: 520px) { .sload .pbar { width: 90px; } .kcol.run .kcards, .kcol.done .kcards { grid-template-columns: minmax(0, 1fr); } }
+  @media (prefers-reduced-motion: reduce) { .kcard .ind { animation: none; width: 100%; opacity: .5; } .spin { animation: none; } .pbar > i { transition: none; } }
 </style>
 </head>
 <body>
@@ -324,8 +395,9 @@
       <span class="badge" id="live"><span class="dot"></span><span data-i18n="connecting…">connecting…</span></span>
     </div>
   </header>
-  <div id="app"><div class="card empty" data-i18n="Waiting for data from the skill…">Waiting for data from the skill…</div></div>
+  <div id="app"><div class="grid kpis" aria-hidden="true"><div class="skel sk"></div><div class="skel sk"></div><div class="skel sk"></div><div class="skel sk"></div></div><div class="card empty" data-i18n="Waiting for data from the skill…">Waiting for data from the skill…</div><div class="skel sk tall" aria-hidden="true"></div></div>
 </main>
+<dialog class="modal" id="modal" aria-labelledby="modal-title"><div id="modal-body"></div></dialog>
 <div class="tip" id="tip" role="tooltip"></div>
 <!-- Portuguese of the page: "English text (the key the script and the data-i18n* use)": "Portuguese text". A key ending in
      "##<context>" is an English text that has more than one Portuguese word (the context is not shown in English).
@@ -491,8 +563,6 @@
 "Tasks appear here once this feature's <code>tasks.md</code> exists.": "As tasks aparecem aqui quando o <code>tasks.md</code> desta feature existir.",
 "The documents of the run appear here once the Tasks stage writes <code>tasks.md</code>.": "Os documentos da execução aparecem aqui quando a etapa Tasks gravar o <code>tasks.md</code>.",
 "one task per document, in the order of the waves · click a task to see what it generates": "uma task por documento, na ordem das ondas · clique numa task para ver o que ela gera",
-"in execution order · click a task to see its specification": "na ordem de execução · clique numa task para ver a especificação",
-"Tasks in execution order": "Tasks na ordem de execução",
 "(no specification)": "(sem especificação)",
 "×{n} segments": "×{n} segmentos",
 "completed in another session of this feature": "concluída em outra sessão desta feature",
@@ -767,11 +837,66 @@
 "{n} model responses": "{n} respostas do modelo",
 "LLM model": "Modelo LLM",
 "single model": "único modelo",
-"Agents used": "Agentes utilizados",
-"no subagents so far": "nenhum subagente até agora",
 "not used": "não usado",
 "JEV disabled for the company, or not triggered in this feature": "JEV desabilitado para a empresa, ou não acionado nesta feature",
 "Flow": "Fluxo",
+"Overall progress": "Progresso geral",
+"{done} of {n} tasks": "{done} de {n} tarefas",
+"Tokens in failed attempts": "Tokens em tentativas com falha",
+"{pct}% of the total": "{pct}% do total",
+"no failed attempt": "nenhuma tentativa com falha",
+"Red##step": "Red",
+"Gate##step": "Gate",
+"Check##step": "Checagem",
+"Commit##step": "Commit",
+"In progress##col": "Em progresso",
+"Queue##col": "Na fila",
+"Done##col": "Finalizado",
+"nothing here": "nada aqui",
+"↩ back to the implementation: {why} failed": "↩ volta à implementação: {why} falhou",
+"Tasks in the queue": "Tarefas na fila",
+"Tasks in progress": "Tarefas em progresso",
+"Tasks completed": "Tarefas finalizadas",
+"the cards move as the tasks advance · click a task to see its specification": "os cards se movem conforme as tarefas avançam · clique numa tarefa para ver a especificação",
+"Progress of the tasks": "Progresso das tarefas",
+"<b>{pct}% of the tasks</b><br>{steps} of {total} steps done (4 per task: red, gate, commit check, commit). {done} of {n} tasks completed.": "<b>{pct}% das tarefas</b><br>{steps} de {total} passos feitos (4 por tarefa: red, gate, checagem do commit, commit). {done} de {n} tarefas finalizadas.",
+"<b>{pct}% of the documents</b><br>{done} of {n} documents generated.": "<b>{pct}% dos documentos</b><br>{done} de {n} documentos gerados.",
+"No events yet": "Nenhum evento ainda",
+"attempt {n}": "tentativa {n}",
+"Waiting for you": "Aguardando você",
+"Stage {name} started": "Etapa {name} iniciada",
+"Stage {name} completed": "Etapa {name} concluída",
+"{task}: gate {level} passed": "{task}: gate {level} passou",
+"{task}: gate {level} failed": "{task}: gate {level} falhou",
+"Gate {level} passed": "Gate {level} passou",
+"Gate {level} failed": "Gate {level} falhou",
+"{task}: tests seen failing first (red)": "{task}: testes vistos falhando antes (red)",
+"{task}: red run without the tests failing": "{task}: red rodou sem os testes falharem",
+"{task}: commit check passed": "{task}: checagem do commit passou",
+"{task}: commit check failed": "{task}: checagem do commit falhou",
+"{script}.py passed": "{script}.py passou",
+"{script}.py failed": "{script}.py falhou",
+"approval of the stage": "aprovação da etapa",
+"Commit failed": "Commit falhou",
+"{task} committed": "{task} commitada",
+"Commit made": "Commit feito",
+"Subagent {name} started": "Subagente {name} iniciado",
+"Subagent {name} finished": "Subagente {name} finalizado",
+"Question from the skill: {what}": "Pergunta da skill: {what}",
+"Question from the skill": "Pergunta da skill",
+"Authorization asked for the tool {tool}": "Autorização pedida para a ferramenta {tool}",
+"What happened in the flow, most recent first: stages, gates, commits, subagents and questions": "O que aconteceu no fluxo, do mais recente para o mais antigo: etapas, gates, commits, subagentes e perguntas",
+"most recent first": "do mais recente para o mais antigo",
+"Close": "Fechar",
+"Copy the commit hash": "Copiar o hash do commit",
+"Copied": "Copiado",
+"Not started": "Não iniciada",
+"reconnecting… · data from {time}": "reconectando… · dados de {time}",
+"This session has no hooks: the dashboard only sees what the gates tell it.": "Esta sessão não tem hooks: o painel só enxerga o que os gates informam.",
+"The stages follow the gates that run (<code>validate_*.py</code>, <code>run_gate.py</code>, <code>check_commit.py</code>). Tokens, subagents, commits, questions and the waiting time are not seen, so the percentage and the forecast are hidden.": "As etapas acompanham os gates executados (<code>validate_*.py</code>, <code>run_gate.py</code>, <code>check_commit.py</code>). Tokens, subagentes, commits, perguntas e o tempo de espera não são vistos, por isso o percentual e a previsão ficam ocultos.",
+"To correct a stage: <code>stats.py mark &lt;stage&gt;</code>. In Claude Code, no hooks means the hook command failed: see <code>references/statistics.md</code>, Common problems.": "Para corrigir uma etapa: <code>stats.py mark &lt;etapa&gt;</code>. No Claude Code, sem hooks significa que o comando do hook falhou: veja <code>references/statistics.md</code>, Problemas comuns.",
+"<code>{artifact}</code> exists, but the {stage} stage was not closed by its gate.": "<code>{artifact}</code> existe, mas a etapa {stage} não foi encerrada pelo gate dela.",
+"The dashboard shows what the gates told. Run <code>{gate}</code>, or correct the stage with <code>stats.py mark</code>.": "O painel mostra o que os gates informaram. Rode <code>{gate}</code>, ou corrija a etapa com <code>stats.py mark</code>.",
 "Flow stages": "Etapas do fluxo",
 "in another session": "em outra sessão",
 "now": "agora",
@@ -1281,20 +1406,109 @@
     document.documentElement.dataset.theme = dark ? "light" : "dark";
     store.set("jarvis.theme", document.documentElement.dataset.theme);
   };
-  let selectedTask = null;
+  // Popup open (the specification of a task or the events of the flow), the hash just copied and the connection state.
+  let modal = null, copied = null, offline = false, painted = null;
   // Seções recolhíveis (Tasks, JEV): a escolha fica salva no navegador e sobrevive às atualizações e ao recarregar.
   const collapsed = (k) => store.get(`jarvis.collapsed.${k}`) === "1";
-  const sectionHead = (k, title) => `<div class="shead"><h2>${title}</h2><button type="button" data-toggle="${k}" aria-expanded="${!collapsed(k)}" aria-controls="body-${k}">${collapsed(k) ? T("▸ Expand") : T("▾ Collapse")}</button></div>`;
+  const sectionHead = (k, title, extra) => `<div class="shead"><h2>${title}</h2>${extra || ""}<button type="button" data-toggle="${k}" aria-expanded="${!collapsed(k)}" aria-controls="body-${k}">${collapsed(k) ? T("▸ Expand") : T("▾ Collapse")}</button></div>`;
   // Card com Recolher/Expandir: recolhido, mostra só o título.
   const foldCard = (k, title, body) => `<div class="card">${sectionHead(k, title)}${collapsed(k) ? "" : `<div id="body-${k}">${body}</div>`}</div>`;
+  // Copies a text (the hash of a commit) to the clipboard; the button shows the confirmation for a moment.
+  function copyText(s) {
+    const done = () => { copied = s; render(); setTimeout(() => { if (copied === s) { copied = null; render(); } }, 1600); };
+    const byHand = () => {
+      const ta = document.createElement("textarea"), dlg = $("modal");
+      ta.value = s; ta.setAttribute("readonly", ""); ta.style.position = "fixed"; ta.style.opacity = "0";
+      (dlg.open ? dlg : document.body).appendChild(ta);  // inside the popup when it is open: the rest of the page is inert
+      ta.select();
+      try { if (document.execCommand("copy")) done(); } catch { /* no clipboard */ }
+      ta.remove();
+    };
+    if (navigator.clipboard && navigator.clipboard.writeText) navigator.clipboard.writeText(s).then(done, byHand);
+    else byHand();
+  }
+  $("modal").addEventListener("click", (e) => {
+    const cp = e.target.closest && e.target.closest("[data-copy]");
+    if (cp) { copyText(cp.dataset.copy); return; }
+    if (e.target === $("modal") || (e.target.closest && e.target.closest("[data-close]"))) $("modal").close();  // the ✕ or outside the popup
+  });
+  $("modal").addEventListener("close", () => { modal = null; render(); });
   $("app").addEventListener("click", (e) => {
+    const cp = e.target.closest && e.target.closest("[data-copy]");
+    if (cp) { copyText(cp.dataset.copy); return; }
+    if (e.target.closest && e.target.closest("[data-events]")) { modal = { kind: "events" }; render(); return; }
     const tg = e.target.closest && e.target.closest("[data-toggle]");
     if (tg) { const k = tg.dataset.toggle; store.set(`jarvis.collapsed.${k}`, collapsed(k) ? "0" : "1"); geralDirty = true; render(); return; }
     const b = e.target.closest && e.target.closest("[data-stage]");
     if (b) { selectedStage = b.dataset.stage; store.set("jarvis.collapsed.flow", "0"); render(); return; }  // clicar numa etapa abre os detalhes
-    const tb = e.target.closest && e.target.closest("[data-task]");
-    if (tb) { selectedTask = selectedTask === tb.dataset.task ? null : tb.dataset.task; render(); }
+    const tb = e.target.closest && e.target.closest("[data-card]");
+    if (tb) { modal = { kind: "task", id: tb.dataset.card }; render(); }
   });
+
+  // ---- Update in place: the new HTML is compared with what is on the screen and only what changed is touched, so the
+  // hover, the focus, the scroll, the selection and the running animations survive the update of every second.
+  function morphKids(a, b) {
+    const olds = [...a.childNodes], news = [...b.childNodes];
+    for (let i = 0; i < news.length; i++) {
+      const o = olds[i], n = news[i];
+      if (!o) a.appendChild(n);
+      else if (o.nodeType !== n.nodeType || o.nodeName !== n.nodeName) a.replaceChild(n, o);
+      else if (o.nodeType !== 1) { if (o.nodeValue !== n.nodeValue) o.nodeValue = n.nodeValue; }
+      else if (!o.isEqualNode(n)) {
+        for (const at of [...n.attributes]) if (o.getAttribute(at.name) !== at.value) o.setAttribute(at.name, at.value);
+        for (const at of [...o.attributes]) if (!n.hasAttribute(at.name)) o.removeAttribute(at.name);
+        morphKids(o, n);
+      }
+    }
+    for (let i = news.length; i < olds.length; i++) olds[i].remove();
+  }
+  function patch(root, html) {
+    const tpl = document.createElement("template");
+    tpl.innerHTML = html;
+    morphKids(root, tpl.content);
+  }
+  // The flow page on the screen: `html` in #app and `popup` in the dialog ("" closes it). Cards slide from where they
+  // were to where they are (a card that changed column is highlighted) and each percentage counts up to its new value;
+  // the bars grow by themselves, since the element stays and only its size changes.
+  function paint(html, popup) {
+    const key = html + "\u0000" + popup;
+    if (key === painted) return;
+    const app = $("app"), dlg = $("modal"), was = new Map(), nums = new Map();
+    const first = painted == null;
+    for (const n of app.querySelectorAll("[data-card]")) was.set(n.dataset.card, [n.getBoundingClientRect(), n.dataset.col]);
+    for (const n of app.querySelectorAll("[data-num]")) nums.set(n.dataset.num, +n.dataset.val);
+    patch(app, html);
+    if (popup) {
+      patch($("modal-body"), popup);
+      if (!dlg.open) { if (dlg.showModal) dlg.showModal(); else dlg.setAttribute("open", ""); }
+    } else if (dlg.open) dlg.close();
+    painted = key;
+    if (first || matchMedia("(prefers-reduced-motion: reduce)").matches) return;
+    for (const n of app.querySelectorAll("[data-card]")) {
+      const w = was.get(n.dataset.card);
+      if (!w) continue;
+      const b = n.getBoundingClientRect(), dx = w[0].left - b.left, dy = w[0].top - b.top, moved = w[1] !== n.dataset.col;
+      if (!dx && !dy) continue;
+      const lift = moved ? "0 0 0 3px color-mix(in srgb, var(--series-1) 40%, transparent), 0 8px 22px rgb(0 0 0 / .16)" : "none";
+      n.animate([{ transform: `translate(${dx}px, ${dy}px)`, boxShadow: lift, zIndex: 2 }, { transform: "none", boxShadow: lift, zIndex: 2, offset: .6 },
+                 { transform: "none", boxShadow: "none", zIndex: 2 }], { duration: moved ? 1100 : 450, easing: "cubic-bezier(.2, .8, .2, 1)" });
+    }
+    for (const n of app.querySelectorAll("[data-num]")) {
+      const a = nums.get(n.dataset.num), b = +n.dataset.val;
+      if (a == null || a === b) continue;
+      const run = n._count = {};  // a newer value takes the place of a count still running
+      let t0 = null;  // the clock of the first frame: a frame may carry a time earlier than performance.now()
+      n.textContent = a;
+      const tick = (now) => {
+        if (n._count !== run || !n.isConnected) return;
+        if (t0 == null) t0 = now;
+        const k = Math.max(0, Math.min(1, (now - t0) / 900));
+        n.textContent = Math.round(a + (b - a) * (1 - (1 - k) ** 3));
+        if (k < 1) requestAnimationFrame(tick);
+      };
+      requestAnimationFrame(tick);
+    }
+  }
 
   // Tempo decorrido desde a última consolidação, para o relógio andar entre as atualizações.
   function drift(t) {
@@ -1538,28 +1752,119 @@
     return { red_green: "red → green", red: T("red (no green gate yet)"), red_not_seen: T("red: the tests passed"),
              no_red: T("no red"), green_only: T("green without a red") }[d.state] || "";
   }
+  // ---- Progress: a number that counts up to its new value and a bar that grows to it (see paint).
+  const num = (key, v) => `<span data-num="${esc(key)}" data-val="${v}">${v}</span>`;
+  const pbar = (p, cls, label) => { const f = Math.max(0, Math.min(1, p || 0)); return `<div class="pbar ${cls || ""}" role="progressbar" aria-label="${esc(label || "")}" aria-valuemin="0" aria-valuemax="100" aria-valuenow="${Math.floor(f * 100)}"><i style="transform:scaleX(${f.toFixed(3)})"></i></div>`; };
+  function stageBar(t, s) {
+    const g = ((t.progress || {}).stages || {})[s.key];
+    if (!g || s.status === "na" || s.status === "skipped" || s.status === "pending") return "";
+    const over = s.status === "done" || s.status === "inline";
+    if (!over && noHooks(t)) return "";  // the fraction of a stage in progress comes from the forecast, which this session does not have
+    const f = over ? 1 : (g.progress || 0);
+    return `<div class="s pc"><span>${num("stage:" + s.key, Math.floor(f * 100))}%</span></div>${pbar(f, f >= 1 ? "done" : "", TD(s.name))}`;
+  }
+  // The cycle of a task (stats.py › task_steps): tests seen failing, gate, commit check, commit - one line per attempt.
+  const STEPS = [["red", TK("Red##step")], ["gate", TK("Gate##step")], ["check", TK("Check##step")], ["commit", TK("Commit##step")]];
+  const STEP_PILL = { done: "done", running: "running", failed: "fail", pending: "queued" };
+  // A task no gate told about (older JSON, or a harness the gates did not reach): one attempt, from the status of the task.
+  function taskAttempts(x) {
+    if (x.attempts && x.attempts.length) return x.attempts;
+    const all = (st) => Object.fromEntries(STEPS.map(([k]) => [k, { status: st }]));
+    return [all(x.status === "done" ? "done" : "pending")];  // which step a running task is in is not known
+  }
+  const stepsDone = (x) => (x.status === "done" ? STEPS.length : STEPS.filter(([k]) => (taskAttempts(x).at(-1)[k] || {}).status === "done").length);
+  const stepChips = (a) => `<div class="ksteps">${STEPS.map(([k, n]) => { const st = (a[k] || {}).status || "pending"; return `<span class="pill ${STEP_PILL[st] || "queued"}">${st === "done" ? "✓ " : st === "failed" ? "✕ " : ""}${esc(TD(n))}${k === "gate" && a[k] && a[k].note ? " " + esc(a[k].note) : ""}</span>`; }).join("")}</div>`;
+  const taskHash = (x) => x.hash || (taskAttempts(x).at(-1).commit || {}).note || "";
+  const COPY_ICON = `<svg viewBox="0 0 24 24" width="13" height="13" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="9" y="9" width="11" height="11" rx="2"/><path d="M5 15V6a2 2 0 0 1 2-2h9"/></svg>`;
+  // The short hash of a commit with the button that copies the whole of it.
+  const hashChip = (h) => `<span class="khash"><code>${esc(String(h).slice(0, 7))}</code><button type="button" class="copy${copied === h ? " ok" : ""}" data-copy="${esc(h)}" aria-label="${T("Copy the commit hash")}" data-tip="${copied === h ? T("Copied") : T("Copy the commit hash")}">${copied === h ? "✓" : COPY_ICON}</button></span>`;
+  function taskCard(t, x, docs) {
+    const atts = taskAttempts(x), last = atts.at(-1), prev = atts.at(-2);
+    const st = (k) => (last[k] || {}).status || "pending";
+    const f = x.status === "done" ? 1 : docs ? 0 : stepsDone(x) / STEPS.length;
+    const total = atts.reduce((n, a) => n + (a.tokens || 0), 0);
+    const failed = !docs && prev && STEPS.find(([k]) => (prev[k] || {}).status === "failed");
+    const back = failed && x.status === "running"
+      ? `<div class="knote bad">${esc(T("↩ back to the implementation: {why} failed", { why: TD(failed[1]) + (prev[failed[0]].note ? " " + prev[failed[0]].note : "") }))}</div>` : "";
+    const cur = !docs && x.status === "running" && STEPS.find(([k]) => st(k) === "running");
+    const hash = x.status === "done" ? taskHash(x) : "";
+    return `<div class="kcard ${esc(x.status)}${back ? " retry" : ""}" data-card="${esc(x.id)}" data-col="${esc(x.status)}" role="listitem">
+      <button type="button" class="khead" aria-haspopup="dialog" aria-label="${esc(x.id)}: ${esc(x.title)} - ${esc(TD(x.status_label, "task"))}">${esc(x.id)}${atts.length > 1 ? ` <span class="pill ${x.status === "done" ? "queued" : "fail"}">${T("attempt {n}", { n: atts.length })}</span>` : ""}<span class="tt">${esc(x.title)}</span></button>
+      ${docs || x.status === "pending" ? "" : stepChips(last)}${cur ? `<div class="knote">${esc(TD(cur[1]))}…</div>` : ""}${back}
+      ${hash ? hashChip(hash) : ""}
+      ${x.status === "pending" ? "" : `<div class="kmeta"><span>${num("task:" + x.id, Math.floor(f * 100))}%</span><span>${total && t.tokens_available ? tok(total) + " tokens" : ""}</span></div>${pbar(f, f >= 1 ? "done" : "", x.id)}`}
+      ${x.status === "running" ? `<i class="ind"></i>` : ""}</div>`;
+  }
+  function kanban(t, list, docs) {
+    const cols = [["pending", "", T("Queue##col"), T("Tasks in the queue")], ["running", "run", T("In progress##col"), T("Tasks in progress")],
+                  ["done", "done", T("Done##col"), T("Tasks completed")]];
+    const of = (k) => list.filter((x) => (x.status === "running" || x.status === "done" ? x.status : "pending") === k);
+    return `<div class="kanban">${cols.map(([k, cls, title, aria]) => {
+      const cards = k === "done" ? of(k).reverse() : of(k);  // the task that has just finished arrives at the top
+      return `<div class="kcol ${cls}"><h3><span>${title}</span><span class="n">${cards.length}</span></h3><div class="kcards" role="list" aria-label="${aria}">${cards.map((x) => taskCard(t, x, docs)).join("") || `<div class="kempty">${T("nothing here")}</div>`}</div></div>`;
+    }).join("")}</div>`;
+  }
+  // Overall loading of the Tasks block: the steps done in every task (4 per task; one per document in jarvis-docs),
+  // with a spinner while a task runs. It stays in the head of the block, so it is seen with the block collapsed too.
+  function tasksLoad(list, done, docs) {
+    const steps = docs ? done : list.reduce((n, x) => n + stepsDone(x), 0);
+    const total = (docs ? 1 : STEPS.length) * list.length, f = total ? steps / total : 0, pct = Math.floor(f * 100);
+    const tip = docs ? T("<b>{pct}% of the documents</b><br>{done} of {n} documents generated.", { pct, done, n: list.length })
+      : T("<b>{pct}% of the tasks</b><br>{steps} of {total} steps done (4 per task: red, gate, commit check, commit). {done} of {n} tasks completed.", { pct, steps, total, done, n: list.length });
+    return `<div class="sload" data-tip="${esc(tip)}">${list.some((x) => x.status === "running") ? `<span class="spin" aria-hidden="true"></span>` : ""}<b>${num("tasks", pct)}%</b>${pbar(f, f >= 1 ? "done" : "", T("Progress of the tasks"))}</div>`;
+  }
+  // ---- Events of the flow (stats.py › flow_activity): names, levels and results only.
+  function eventText(e) {
+    const ok = e.ok !== false;
+    const v = { task: esc(e.task || "-"), level: esc(e.level || ""), name: esc(e.name ? TD(e.name) : ""), script: esc(e.script || ""),
+                tool: esc(e.tool || ""), what: esc((e.headers || []).filter(Boolean).join(", ") || e.what || "") };
+    switch (e.kind) {
+      case "stage_start": return T("Stage {name} started", v);
+      case "stage_end": return T("Stage {name} completed", v);
+      case "gate": return e.task ? (ok ? T("{task}: gate {level} passed", v) : T("{task}: gate {level} failed", v)) : (ok ? T("Gate {level} passed", v) : T("Gate {level} failed", v));
+      case "red": return ok ? T("{task}: tests seen failing first (red)", v) : T("{task}: red run without the tests failing", v);
+      case "check": return ok ? T("{task}: commit check passed", v) : T("{task}: commit check failed", v);
+      case "validator": return (ok ? T("{script}.py passed", v) : T("{script}.py failed", v)) + (e.checkpoint ? ` (${T("approval of the stage")})` : "");
+      case "commit": return !ok ? T("Commit failed") : e.task ? T("{task} committed", v) : T("Commit made");
+      case "sub_start": return T("Subagent {name} started", v);
+      case "sub_stop": return T("Subagent {name} finished", v);
+      case "ask": return v.what ? T("Question from the skill: {what}", v) : T("Question from the skill");
+      case "permission": return T("Authorization asked for the tool {tool}", v);
+      default: return esc(e.kind || "");
+    }
+  }
+  const eventsButton = (t) => `<button type="button" data-events aria-haspopup="dialog" data-tip="${T("What happened in the flow, most recent first: stages, gates, commits, subagents and questions")}">${T("Events")} <span class="n">${(t.events || []).length}</span></button>`;
+  function popupHtml(t) {
+    if (!modal) return "";
+    const close = `<button type="button" data-close aria-label="${T("Close")}">✕</button>`;
+    if (modal.kind === "events") {
+      const ev = t.events || [];
+      return `<div class="mhead"><h2 id="modal-title">${T("Events")}</h2><span class="muted">${T("most recent first")}</span>${close}</div><div class="mbody"><ul class="evs">${ev.map((e) =>
+        `<li class="${esc(e.status || "")}"><time>${hhmm(e.at)}</time><span>${e.status === "waiting" ? `⚠ ${T("Waiting for you")}: ` : ""}${eventText(e)}</span>${e.kind === "commit" && e.hash ? hashChip(e.hash) : ""}</li>`).join("")
+        || `<li class="muted">${T("No events yet")}</li>`}</ul></div>`;
+    }
+    const x = ((t.execute && t.execute.tasks) || []).find((y) => y.id === modal.id);
+    if (!x) { modal = null; return ""; }
+    const docs = t.profile === "docs", atts = taskAttempts(x), hash = taskHash(x);
+    return `<div class="mhead"><h2 id="modal-title">${esc(x.id)}: ${esc(x.title)}</h2><span class="pill ${TPILL[x.status] || "queued"}">${esc(TD(x.status_label, "task"))}</span>${close}</div><div class="mbody">`
+      + `<div class="matt">${x.phase ? `<span>${esc(tPhase(x.phase))}</span>` : ""}${x.boxes ? `<span>Done when ${x.checked}/${x.boxes}</span>` : ""}${hash ? hashChip(hash) : ""}</div>`
+      + (docs || x.status === "pending" ? "" : atts.map((a, i) => `<div class="matt">${atts.length > 1 ? `<span>${T("attempt {n}", { n: i + 1 })}</span>` : ""}${stepChips(a)}${a.tokens && t.tokens_available ? `<span>${tok(a.tokens)} tokens</span>` : ""}</div>`).join(""))
+      + (x.tdd ? `<div class="muted" style="font-size:12.5px;margin:6px 0">${esc(T("Test first"))}: <b>${esc(tddLabel(x.tdd))}</b>${x.tdd.red_runs ? ` · ${T("{n} red run(s)", { n: x.tdd.red_runs })}` : ""}${x.tdd.red_failed ? ` · ${T("{n} test(s) seen failing", { n: x.tdd.red_failed })}` : ""}${x.tdd.red_kind === "error" ? ` · ${esc(T("failed without a failing test in the count (compilation or collection)"))}` : ""}${x.tdd.green ? ` · gate ${esc(x.tdd.green)}` : ""}${x.tdd.reason ? ` · ${esc(T("reason"))}: ${esc(x.tdd.reason)}` : ""}</div>` : "")
+      + `<div class="spec">${specHtml(x.spec || T("(no specification)"))}</div></div>`;
+  }
+
   function tasksSection(t) {
     const list = (t.execute && t.execute.tasks) || [];
     if (!t.task) return "";
     const docs = t.profile === "docs";  // jarvis-docs: one task per document of the run (package ID, not T[N])
-    if (!list.length) return `<section class="card section"><h2>Tasks</h2><p class="muted" style="margin:0">${docs ? T("The documents of the run appear here once the Tasks stage writes <code>tasks.md</code>.") : T("Tasks appear here once this feature's <code>tasks.md</code> exists.")}</p></section>`;
+    if (!list.length) return `<section class="card section"><div class="shead"><h2>Tasks</h2>${eventsButton(t)}</div><p class="muted" style="margin:0">${docs ? T("The documents of the run appear here once the Tasks stage writes <code>tasks.md</code>.") : T("Tasks appear here once this feature's <code>tasks.md</code> exists.")}</p></section>`;
     const done = list.filter((x) => x.status === "done").length;
     const run = list.filter((x) => x.status === "running").map((x) => x.id);
     const resumo = `${TN(list.length, "{done} of {n} completed##one", "{done} of {n} completed", { done })}${run.length ? ` · ${T("running")}: ${esc(run.join(", "))}` : ""}`;
-    let html = `<section class="card section">${sectionHead("tasks", "Tasks")}`;
+    let html = `<section class="card section">${sectionHead("tasks", "Tasks", tasksLoad(list, done, docs) + eventsButton(t))}`;
     if (collapsed("tasks")) return html + `<p class="muted" style="margin:0;font-size:12.5px">${resumo}</p></section>`;
-    html += `<div id="body-tasks"><p class="muted" style="margin:0 0 10px;font-size:12.5px">${resumo} · ${docs ? T("one task per document, in the order of the waves · click a task to see what it generates") : T("in execution order · click a task to see its specification")}</p>`;
-    html += `<div class="flow tasks" role="list" aria-label="${T("Tasks in execution order")}">` + list.map((x, i) => {
-      const pressed = x.id === selectedTask;
-      return `${i ? `<span class="arrow" aria-hidden="true">→</span>` : ""}<div class="node ${x.status === "pending" ? "pending" : x.status}" role="listitem"><button type="button" data-task="${esc(x.id)}" aria-pressed="${pressed}" aria-label="${esc(x.id)}: ${esc(TD(x.status_label, "task"))}"><div class="n">${esc(x.id)}</div><span class="pill ${TPILL[x.status] || "queued"}">${esc(TD(x.status_label, "task"))}</span><div class="tt" title="${esc(x.title)}">${esc(x.title)}</div>${x.tdd ? `<div class="muted" style="font-size:11.5px;margin-top:2px" title="${esc(T("Test first"))}">${esc(tddLabel(x.tdd))}</div>` : ""}</button></div>`;
-    }).join("") + `</div>`;
-    const sel = list.find((x) => x.id === selectedTask);
-    if (sel) {
-      html += `<div class="details" aria-live="polite"><div class="dhead"><b>${esc(sel.id)}: ${esc(sel.title)}</b><span class="pill ${TPILL[sel.status] || "queued"}">${esc(TD(sel.status_label, "task"))}</span>${sel.phase ? `<span class="muted">${esc(tPhase(sel.phase))}</span>` : ""}${sel.boxes ? `<span class="muted">Done when ${sel.checked}/${sel.boxes}</span>` : ""}</div>`
-        + (sel.tdd ? `<div class="muted" style="font-size:12.5px;margin:6px 0">${esc(T("Test first"))}: <b>${esc(tddLabel(sel.tdd))}</b>${sel.tdd.red_runs ? ` · ${T("{n} red run(s)", { n: sel.tdd.red_runs })}` : ""}${sel.tdd.red_failed ? ` · ${T("{n} test(s) seen failing", { n: sel.tdd.red_failed })}` : ""}${sel.tdd.red_kind === "error" ? ` · ${esc(T("failed without a failing test in the count (compilation or collection)"))}` : ""}${sel.tdd.green ? ` · gate ${esc(sel.tdd.green)}` : ""}${sel.tdd.reason ? ` · ${esc(T("reason"))}: ${esc(sel.tdd.reason)}` : ""}</div>` : "")
-        + `<div class="spec">${specHtml(sel.spec || T("(no specification)"))}</div></div>`;
-    }
-    return html + `</div></section>`;
+    html += `<div id="body-tasks"><p class="muted" style="margin:0 0 10px;font-size:12.5px">${resumo} · ${docs ? T("one task per document, in the order of the waves · click a task to see what it generates") : T("the cards move as the tasks advance · click a task to see its specification")}</p>`;
+    return html + kanban(t, list, docs) + `</div></section>`;
   }
 
   function stageDetails(t, s, d, ls, fc) {
@@ -1597,7 +1902,7 @@
     const recent = (state.tasks || []).filter((x) => x.jarvis_version).sort((a, b) => (b.generated_ts || 0) - (a.generated_ts || 0))[0];
     const jv = (r && r.jarvis_version) || (recent && recent.jarvis_version) || "";
     const vb = $("ver");
-    if (vb) { vb.hidden = !jv; vb.textContent = jv ? `Jarvis IA ${jv}` : ""; vb.title = T("Current Jarvis IA version"); }
+    if (vb) { vb.hidden = !jv; vb.textContent = jv ? `v${jv}` : ""; vb.title = T("Current Jarvis IA version"); }
     $("flow").innerHTML = r ? T("LLM / JEV Router - last {days} days - Updated {time}", { days: r.days, time: hhmm(r.generated) }) : T("LLM / JEV Router");
     $("live").innerHTML = `<span class="dot ${paused ? "paused" : "done"}"></span><span>${paused ? T("updates paused") + " · " : ""}${T("router")}</span>`;
     if (!r) {
@@ -2352,9 +2657,9 @@
     if (gco) $("geral-link").href = `?view=geral&empresa=${encodeURIComponent(gco)}`;
     if (PARAMS.get("view") === "roteador") return renderRouter();
     const t = current();
-    if (!t) { $("flow").textContent = T("no flow"); $("app").innerHTML = `<div class="card empty">${T("No jarvis-dev runs in the last 7 days.")}</div>`; return; }
+    if (!t) { painted = null; $("flow").textContent = T("no flow"); $("app").innerHTML = `<div class="card empty">${T("No jarvis-dev runs in the last 7 days.")}</div>`; return; }
     if (t.missing) {  // ?task= / ?flow= de uma feature sem execução recente: avisa em vez de mostrar outro fluxo
-      $("flow").textContent = String(t.missing);
+      $("flow").textContent = String(t.missing); painted = null;
       $("app").innerHTML = `<div class="card empty">${T("<b>{task}</b> has no run in the last 7 days in the live dashboard.", { task: esc(t.missing) })}<br>
         ${T("Its full numbers are in the company's overall summary (<code>/jarvis general-summary</code>) and in the task's <code>statistics.md</code>.")}</div>`;
       return;
@@ -2365,7 +2670,7 @@
       : [t.project, t.task ? `${t.task} · ${exTxt(t)}` : T("session {sid} (no ID_Task)", { sid: sid8(t) })].filter(Boolean).join(" - ");
     $("flow").textContent = `${who} - ${T("Updated")} ${hhmm(t.generated)}`;
     const vb = $("ver");
-    if (vb) { vb.hidden = !t.jarvis_version; vb.textContent = t.jarvis_version ? `Jarvis IA ${t.jarvis_version}` : ""; vb.title = T("Jarvis IA version that ran this run"); }
+    if (vb) { vb.hidden = !t.jarvis_version; vb.textContent = t.jarvis_version ? `v${t.jarvis_version}` : ""; vb.title = T("Jarvis IA version that ran this run"); }
     if (stageTask !== t.key) { stageTask = t.key; selectedStage = null; }
 
     const d = drift(t), ls = t.live.state;
@@ -2373,10 +2678,13 @@
     const wait = t.totals.waiting_s + (ls === "waiting" || ls === "between" ? d : 0);
     const cur = t.stages.find((s) => s.status === "running");
     const curActive = cur ? cur.active_s + (ls === "active" ? d : 0) : null;
-    const fc = t.forecast;
+    const blind = noHooks(t) && (!!t.self_reports || MOCK || !(Date.parse(t.totals.started) > Date.now() - 90000));  // not just a session that has only now started
+    const fc = blind ? { per_stage: {} } : t.forecast;  // the forecast needs the times and the tokens the hooks tell
     const tt = t.totals.tokens;
+    // Details shown: the stage clicked, the one running or the last completed one - none while no stage has started.
     const sel = t.stages.find((s) => s.key === selectedStage) || cur
-      || [...t.stages].reverse().find((s) => s.status === "done" || s.status === "inline") || t.stages[0];
+      || [...t.stages].reverse().find((s) => s.status === "done" || s.status === "inline") || null;
+    const begun = t.stages.some((s) => s.status === "running" || s.status === "done" || s.status === "inline");
 
     // Etiqueta do topo: só "trabalhando" ou "finalizado" (o estado detalhado fica nos cartões).
     // Painel geral (multi-sistema): finalizado só com todos os sistemas concluídos; o % é a média dos sistemas.
@@ -2384,15 +2692,18 @@
     const finished = hub ? (pg.systems > 0 && pg.systems_done === pg.systems) : (isDone(t.status) || ls === "done");
     const badge = finished ? TK("finished") : TK("working");
     // Percentual do processo inteiro (stats.py › progress): etapas ponderadas pelo tempo previsto; Execute por tarefas.
-    const pctDone = finished ? 100 : (pg.pct != null ? pg.pct : null);
-    $("live").innerHTML = `<span class="dot ${paused ? "paused" : (finished ? "done" : "active")}"></span><span>${paused ? T("updates paused") + " · " : ""}${TD(badge)}${pctDone != null ? ` - ${T("{pct}% complete", { pct: pctDone })}` : ""}</span>`;
+    const pctDone = finished ? 100 : (pg.pct != null && !blind ? pg.pct : null);
+    if (offline && !MOCK) {
+      // The connection with the dashboard dropped: what is on the screen is the last data received (the browser reconnects by itself).
+      $("live").innerHTML = `<span class="dot offline"></span><span>${T("reconnecting… · data from {time}", { time: hhmm(t.generated) })}</span>`;
+    } else $("live").innerHTML = `<span class="dot ${paused ? "paused" : (finished ? "done" : "active")}"></span><span>${paused ? T("updates paused") + " · " : ""}${TD(badge)}${pctDone != null ? ` - ${T("{pct}% complete", { pct: pctDone })}` : ""}</span>`;
     $("live").dataset.tip = pctDone == null ? T("Process percentage not calculated yet")
       : hub
         ? T("<b>{pct}% of the run complete</b><br>Simple average of the percentage of the {n} systems (each system weighs the same; the values are on the cards). {done} of {n} completed. 100% only with the Delivery of all the systems.", { pct: pctDone, n: pg.systems || 0, done: pg.systems_done || 0 })
         : T("<b>{pct}% of the process complete</b><br>Each stage is weighted by its expected time ({basis}). A completed stage counts in full; the one in progress, by the fraction of the expected time already spent (Execute: completed tasks). A skipped Plan is left out. 100% only with the Delivery completed.", { pct: pctDone, basis: esc(tBasis(pg.basis || TK("initial estimate"))) });
 
     // ---- Resumo: início, fim, tempos e previsão
-    const stageName = cur ? TD(cur.name) : (isDone(t.status) ? T("Completed##feature") : T("Between stages"));
+    const stageName = cur ? TD(cur.name) : (isDone(t.status) ? T("Completed##feature") : begun ? T("Between stages") : T("Not started"));
     const endValue = t.totals.ended ? dmhm(t.totals.ended) : T("in progress");
     const endSub = isDone(t.totals.ended_reason) ? T("feature completed")
       : V(t.totals.ended_reason) === "idle" ? T("idle since {time}", { time: hhmm(t.totals.ended) }) : T("updates when it goes idle");
@@ -2414,10 +2725,27 @@
         <div class="sub">${cur ? T("Stage {name}", { name: esc(TD(cur.name)) }) : T("Between stages")} · ${T("waiting since {time}", { time: hhmm(t.live.since) })}${since != null ? ` (${dur(since)})` : ""}${ls === "paused" ? " · " + T("more than 30 min without a reply") : ""}. ${T("Reply in the chat so Jarvis can continue.")}</div>
       </div></section>`;
     }
+    if (blind) {
+      html += `<section class="alert note" role="status"><span class="alert-ico" aria-hidden="true">ℹ</span><div>
+        <b>${T("This session has no hooks: the dashboard only sees what the gates tell it.")}</b>
+        <div class="sub">${T("The stages follow the gates that run (<code>validate_*.py</code>, <code>run_gate.py</code>, <code>check_commit.py</code>). Tokens, subagents, commits, questions and the waiting time are not seen, so the percentage and the forecast are hidden.")} ${T("To correct a stage: <code>stats.py mark &lt;stage&gt;</code>. In Claude Code, no hooks means the hook command failed: see <code>references/statistics.md</code>, Common problems.")}</div>
+      </div></section>`;
+    }
+    for (const w of t.warnings || []) {
+      const st = t.stages.find((s) => s.key === w.stage);
+      html += `<section class="alert note" role="status"><span class="alert-ico" aria-hidden="true">ℹ</span><div>
+        <b>${T("<code>{artifact}</code> exists, but the {stage} stage was not closed by its gate.", { artifact: esc(w.artifact), stage: esc(TD(st ? st.name : w.stage)) })}</b>
+        <div class="sub">${T("The dashboard shows what the gates told. Run <code>{gate}</code>, or correct the stage with <code>stats.py mark</code>.", { gate: esc(w.gate) })}</div>
+      </div></section>`;
+    }
     html += multiSection(t);
     // ---- Resumo: horários, etapa, tempo e indicadores agrupados num card, como o Fluxo
     html += `<section class="card" aria-label="${T("Summary")}"><h2>${hub ? T("Orchestration") : T("Summary")}</h2>`;
     html += `<section class="grid kpis" aria-label="${T("Time and stage")}">`;
+    if (!hub && pctDone != null) {
+      const ex0 = t.execute || {};
+      html += `<div class="card kpi"><div class="label">${T("Overall progress")}</div><div class="value">${num("all", pctDone)}%</div>${pbar(pctDone / 100, finished ? "done" : "", T("Overall progress"))}<div class="sub">${ex0.tasks_total ? T("{done} of {n} tasks", { done: ex0.done, n: ex0.tasks_total }) : "&nbsp;"}${needsUser ? " · " + T("waiting for you") : ""}</div></div>`;
+    }
     html += tile(T("Start time"), dmhm(t.totals.started), "", true);
     html += tile(T("End time"), endValue, endSub, true);
     const stepName = cur && t.current_step === "verifier" ? `${TD(cur.name)} · Verifier` : stageName;
@@ -2451,7 +2779,6 @@
 
     // ---- Indicadores: tokens de entrada e saída, modelo e agentes
     const others = (t.models || []).filter((m) => m.name !== t.model);
-    const agents = t.agents_used || [];
     html += `<section class="grid kpis" aria-label="${T("Indicators")}">`;
     // Só quantidades: cache lido/gravado e respostas ficam nos detalhes de cada etapa.
     html += tile(T("Input tokens"), t.tokens_available ? tok(tt.input) : T("n/a"),
@@ -2459,8 +2786,11 @@
     html += tile(T("Output tokens"), t.tokens_available ? tok(tt.output) : T("n/a"),
       t.tokens_available ? T("{n} model responses", { n: tt.messages }) : tokNa(t));
     html += tile(T("LLM model"), esc(t.model ? TD(t.model) : T("n/a")), others.length ? `+ ${others.map((m) => esc(m.name)).join(", ")}` : T("single model"), true);
-    html += tile(T("Agents used"), String(agents.reduce((n, a) => n + a.runs, 0)),
-      agents.length ? agents.map((a) => `${esc(a.name)}${a.runs > 1 ? " ×" + a.runs : ""}`).join(", ") : T("no subagents so far"));
+    // Tokens spent in attempts of a task that ended on a failed gate or commit check (stats.py › rework_tokens).
+    if (t.execute && t.execute.rework_tokens != null && t.tokens_available) {
+      const rw = t.execute.rework_tokens;
+      html += tile(T("Tokens in failed attempts"), tok(rw), rw ? T("{pct}% of the total", { pct: (rw / Math.max(1, tt.total) * 100).toFixed(1) }) : T("no failed attempt"));
+    }
     // JEV (TypeSafe): resumo no topo (decisões e tokens); o destino das decisões (seguidas, dicas, adiadas,
     // sombra) fica só na seção completa, depois do Execute.
     const jv = t.jev || { events: 0 };
@@ -2474,14 +2804,14 @@
     if (!hub) {
     // ---- Fluxo: diagrama das etapas (nome + status); clique mostra os detalhes
     // Recolher/Expandir aqui esconde só os detalhes da etapa; o diagrama fica sempre visível.
-    html += `<section class="card section">${sectionHead("flow", `${T("Flow")} <span class="muted" style="font-weight:400;font-size:12.5px">· ${T("Profile")}: ${esc(profileTxt(t.profile))}</span>`)}<div class="flow" role="list" aria-label="${T("Flow stages")}">`;
+    html += `<section class="card section">${sectionHead("flow", `${T("Flow")} <span class="muted" style="font-weight:400;font-size:12.5px">· ${T("Profile")}: ${esc(profileTxt(t.profile))}</span>`, t.task ? "" : eventsButton(t))}<div class="flow" role="list" aria-label="${T("Flow stages")}">`;
     html += t.stages.map((s, i) => {
-      const pressed = s.key === sel.key;
+      const pressed = !!sel && s.key === sel.key;
       const time = s.inherited ? T("in another session") : (s.start ? `${hhmm(s.start)} → ${s.end ? hhmm(s.end) : (s.status === "running" ? "…" : "-")}` : "&nbsp;");
       const toks = ((s.start && t.tokens_available ? tok(s.tokens.total) + " tokens" : "") + (s.verifier && s.verifier.status === "running" ? " · Verifier" : "")) || "&nbsp;";
-      return `${i ? `<span class="arrow" aria-hidden="true">→</span>` : ""}<div class="node ${esc(s.status)}" role="listitem"><button type="button" data-stage="${esc(s.key)}" aria-pressed="${pressed}" aria-label="${esc(TD(s.name))}: ${esc(TD(s.status_label || STATUS[s.status] || s.status))}"><div class="n">${esc(TD(s.name))}${s.segments > 1 ? ` <span class="muted">×${s.segments}</span>` : ""}</div><span class="pill ${PILL[s.status] || "queued"}">${esc(TD(s.status_label || STATUS[s.status] || s.status))}</span><div class="s">${time}</div><div class="s">${toks}</div></button></div>`;
+      return `${i ? `<span class="arrow" aria-hidden="true">→</span>` : ""}<div class="node ${esc(s.status)}${needsUser && s.status === "running" ? " waiting" : ""}" role="listitem"><button type="button" data-stage="${esc(s.key)}" aria-pressed="${pressed}" aria-label="${esc(TD(s.name))}: ${esc(TD(s.status_label || STATUS[s.status] || s.status))}"><div class="n">${esc(TD(s.name))}${s.segments > 1 ? ` <span class="muted">×${s.segments}</span>` : ""}</div><span class="pill ${PILL[s.status] || "queued"}">${esc(TD(s.status_label || STATUS[s.status] || s.status))}</span><div class="s">${time}</div><div class="s">${toks}</div>${stageBar(t, s)}</button></div>`;
     }).join("");
-    html += `</div>${collapsed("flow") ? "" : `<div id="body-flow">${stageDetails(t, sel, d, ls, fc)}</div>`}</section>`;
+    html += `</div>${collapsed("flow") || !sel ? "" : `<div id="body-flow">${stageDetails(t, sel, d, ls, fc)}</div>`}</section>`;
     html += tasksSection(t);
 
     // ---- Tempo por etapa: ativo + aguardando + previsão restante, na mesma escala.
@@ -2625,7 +2955,7 @@
       : `<p class="muted" style="margin:0">${T("No artifacts saved yet.")}</p>`;
     html += `</div></section>`;
 
-    $("app").innerHTML = html;
+    paint(html, popupHtml(t));
   }
 
   // Tooltip.
@@ -2655,12 +2985,16 @@
     const es = new EventSource("/events" + location.search);  // the central dashboard chooses the flow by the query
     es.addEventListener("state", (e) => {
       const s = dropHidden(JSON.parse(e.data));
+      offline = false;
       if (paused) { pendingState = s; return; }  // pausado: guarda para aplicar ao retomar
       state = s;
       render();
     });
+    es.onopen = () => { if (offline) { offline = false; render(); } };
     es.onerror = () => {
-      $("live").innerHTML = `<span class="dot offline"></span><span>${T("dashboard disconnected - trying again…")}</span>`;
+      offline = true;
+      if (state && PARAMS.get("view") !== "geral" && PARAMS.get("view") !== "roteador") render();
+      else $("live").innerHTML = `<span class="dot offline"></span><span>${T("dashboard disconnected - trying again…")}</span>`;
     };
   }
   // Idioma: aplica os textos estáticos (data-i18n*), marca o botão ativo e redesenha tudo ao trocar.

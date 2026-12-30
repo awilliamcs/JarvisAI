@@ -155,6 +155,33 @@ def strip_hooks(text):
     return "---\n" + "\n".join(out) + "\n---\n" + body
 
 
+# Skills whose run shows on the dashboard: their Copilot copy says how the stages get there without hooks.
+COPILOT_STATS_SKILLS = ("jarvis-dev", "jarvis-docs")
+COPILOT_NOTES = """
+> **Running without hooks (GitHub Copilot).** No hook watches this session, so read this skill with these equivalences:
+>
+> - **Stages on the dashboard.** After `stats.py start` (the first action of every run), each gate (`validate_*.py`, `check_commit.py`, `run_gate.py`) and `jarvis_paths.py` records its own run, and that is how the dashboard follows the stages. Run every gate exactly as the text says - with `--checkpoint` where it asks and with `--company`/`--root`/`--task` - and never skip one: a gate that did not run is a stage the dashboard does not see. Where the text says a stage is told by `stats.py mark` (the compact flow, the documentation flow), run the mark.
+> - **Wrong stage.** `python3 <jarvis-root>/scripts/stats.py mark <stage> --task <ID_Task>` corrects it from that point on; `stats.py mark end` closes the run.
+> - **What is not available.** Tokens, the LLM model and the subagents come from the Claude Code transcript and hooks: here the dashboard shows them as not available. That is expected, not an error.
+> - **Dashboard link.** No hook shows it next to a question: write the `📊 Dashboard: <url>` line yourself in every advance message (the "harness without hooks" case of the text).
+"""
+
+
+def to_copilot_skill(text, skill=None):
+    """SKILL.md for GitHub Copilot: without the `hooks:` block (Copilot does not run them) and, in the skills that use the
+    dashboard, with the note on how the stages get there, right after the title. The source SKILL.md is never changed."""
+    out = strip_hooks(text)
+    lines, body = split_frontmatter(out)
+    name = (frontmatter_value(lines, "name") if lines else None) or skill or ""
+    if name not in COPILOT_STATS_SKILLS:
+        return out
+    head, sep, rest = out.partition("\n# ")
+    if not sep:
+        return out
+    title, nl, tail = rest.partition("\n")
+    return head + sep + title + nl + COPILOT_NOTES + tail
+
+
 def skill_md_for(target, text, base, skill=None, targets=None):
     """SKILL.md of the target. `targets`: the tools that share the skills folder of `base` (codex and antigravity both
     read <project>/.agents/skills) - the copy then carries the notes of each of them."""
@@ -162,7 +189,7 @@ def skill_md_for(target, text, base, skill=None, targets=None):
         return text.replace(BASE_PLACEHOLDER, base.replace("\\", "/"))
     if target in AGENTS_DIR_TARGETS:
         return to_agents_skill(text, skill, targets or [target])
-    return strip_hooks(text)
+    return to_copilot_skill(text, skill)
 
 
 # PreToolUse hook that every agent receives in Claude Code (see the module docstring): rtk_bridge.py at the absolute

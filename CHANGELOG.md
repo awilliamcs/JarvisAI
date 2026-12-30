@@ -6,6 +6,43 @@ Versions of Jarvis IA. The single source of the version is the [`VERSION`](VERSI
 `python setups/bump_version.py <new>` (writes `VERSION`, `.claude-plugin/plugin.json`, the SKILL.md files and the READMEs
 and opens the section here and in [CHANGELOG.pt-BR.md](CHANGELOG.pt-BR.md)) and reinstall with `python setups/setup.py --non-interactive`. `/jarvis version` shows the installed version.
 
+## [2.15] - 2026-12-29
+
+**The dashboard follows the flow where there are no hooks, and shows the work as it happens.** A flow run in a tool
+without hooks no longer stays on the first stage, and the page of a flow is updated in place, with the tasks on a board.
+Guide: [statistics.md](skills/jarvis-dev/references/statistics.md#dashboard).
+
+- **Gates report their own run.** In a tool without hooks (GitHub Copilot) nothing watched the commands, so the
+  dashboard stayed on the first stage while the flow was already in the tasks. Once `stats.py start` has opened the run,
+  every gate (`validate_*.py`, `check_commit.py`, `run_gate.py`) and `jarvis_paths.py` records its own run
+  (`gate_signal.py`). The self-reports are used only while the flow has no event of a real hook, so nothing is counted
+  twice; a gate run by hand records nothing. The skill copied for Copilot says how the stages reach the dashboard and
+  `stats.py start` prints the reminder. A `git commit` is still not seen without hooks: a task shows as completed when
+  its boxes are checked in `tasks.md`.
+- **New in `statistics.json`.** `execute.tasks[].attempts` (the cycle of each task - red, gate, commit check, commit -
+  one item per attempt, with the tokens of who ran it), `execute.tasks[].hash` (the `**Hash**` of `tasks.md`, else the
+  one `git commit` printed), `execute.rework_tokens` (tokens of the attempts that ended on a failure; the fix rounds of
+  the Validation are not in it), `events` (what happened in the flow, most recent first - names, levels and results
+  only), `warnings` (an artifact of a later stage that exists while an earlier stage was not closed by its gate) and
+  `self_reports`. Tasks developed in parallel are in progress together: each owner has the task of its last gate.
+- **Page updated in place.** Only what changed is touched at every update, so the hover, the focus and the animations
+  survive; bars grow and percentages count up to the new value (nothing moves with `prefers-reduced-motion`). A
+  skeleton shows before the first data and the label at the top says "reconnecting… · data from hh:mm" when the
+  connection drops.
+- **Tasks on a board.** Queue, In progress and Done (the last two with two cards side by side); a card moves between
+  the columns and shows the steps of the cycle, the attempt after a failure, the percentage, the tokens and the commit
+  hash with a button that copies it. Clicking a card opens its specification in a popup. The head of the block carries
+  the overall loading of the tasks and the **Events** button, which opens the events of the flow in a popup.
+- **Summary and Flow.** Overall progress with a bar, tokens spent in failed attempts, percentage and bar per stage, the
+  stage that waits for the user outlined. No stage is highlighted before the first one starts ("Not started"). The
+  "Agents used" card left the Summary (the agents stay in the details of each stage). The version badge reads `vX.Y`.
+- **Notices.** A session without hooks says what the page does not see and hides the percentage and the forecast; an
+  artifact ahead of its gate (e.g. `tasks.md` with the Specify not closed) is a notice with the command that closes
+  the stage - it never changes a stage.
+- **The example page is generated.** `python setups/gen_dashboard_mock.py` writes `stats_dashboard.mock.html` from the
+  page, the sample data and the simulation (the **Simulate** button, `?sim=1`). Only the example carries the
+  simulation; a test fails when the page has it or when the example is out of date.
+
 ## [2.14] - 2026-12-29
 
 **One worktree per feature, and the CI of the published commit before a person reviews.** Sessions and tasks running

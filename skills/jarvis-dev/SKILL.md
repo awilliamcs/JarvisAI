@@ -3,7 +3,7 @@ name: jarvis-dev
 description: Jarvis IA SDD flow. Asks for the company (Jira, artifacts and language per company), requires the Constitution (guidelines, business, architecture + optional Jira card) and runs Specify → Plan (optional) → Tasks (always generates tasks.md) → Execute → Validation (business validation + code review of the whole feature, with automatic fixes in up to 5 rounds) → push of the commits → Entrega (Delivery - the user selects the documents between pull-request.md and decisions.md, both or none), with chained Python gates, one confirmation per stage (or automatic advance requested in the prompt), EARS requirements, one Conventional Commit per task, independent Verifier (evidence-or-zero, discrimination sensor), decisions in state.md and lessons. Artifacts outside the repository, in the company's language (pt-BR by default). Use to plan, implement or validate a feature against the spec. Triggers - "constitution", Jira card key/URL, "specify feature", "discuss feature", "plan", "design", "tasks", "implement", "validate", "verify work", "UAT", "validation", "final validation", "validação final", "feature code review", "code review da feature", "delivery", "entrega", "summary", "resumo", "PR text", "texto da PR", "decisions", "decisões", "flow questions", "perguntas do fluxo", "record decision", "pause work", "resume work". Do not use for one-off architecture analysis.
 argument-hint: "[company <id>] <quick | constitution | jira | specify | plan | tasks | implement | validate | validation | delivery | resume | version> <Jira card or GitHub issue, feature or request>"
 metadata:
-  version: "2.14"
+  version: "2.15"
 # Hooks for the statistics dashboard (stats.py, in the background), for the dashboard link on questions (ask-link) and for RTK
 # (rtk_bridge.py), active only while the skill is in use. The scripts live in <jarvis-root>/scripts (shared by the skills); each
 # command tests the candidate roots in order: the skill's ../.., the plugin root, the plugin root's ../.. (outside a plugin,
@@ -64,7 +64,7 @@ hooks:
 
 # Jarvis IA - Spec-Driven Development
 
-**Version:** 2.14
+**Version:** 2.15
 
 Plan and implement features with precision. Granular tasks. Clear dependencies. The right tools. Zero ceremony.
 
@@ -297,7 +297,7 @@ Full mechanics in [delegation.md](references/delegation.md); roles in `agents/to
 - **Guardrails of the company:** one agent for every stage; its rules go in the payload of the subagents that write or review, and its check runs after each stage as a generic subagent described as `[guardrail] <Etapa> - <agente>`, read-only, report in `Plan/<ID_Task>/guardrails/` ([delegation.md › Guardrails of the company](references/delegation.md#guardrails-of-the-company)).
 - **Several systems in parallel (multi-system mode):** after `stats.py lanes`, one subagent per system per stage, dispatched together, with the description `[<Projeto>] <Etapa>` (`[comum]` for what serves all of them) and the payload of that system only (Constitution digest, spec/plan slice, its paths and `--root`); never a fork, which inherits the context of all the systems. Within a system, the batches go on in sequence ([multi-system.md](references/multi-system.md)).
 - **Model level per role** (only if the harness allows it): high reasoning in the Plan, in core-domain batches, in the Verifier and in the `feature-code-reviewer`; cheaper in mechanical batches; medium in the Entrega. Advisory; no gate depends on it.
-- **Without subagents:** execute each role yourself, in order, following the role's file (the Verifier in degraded mode, announced and recorded in the report). The dashboard recognizes the inline Verifier when you read `references/validate.md`; do not run `stats.py mark`.
+- **Without subagents:** execute each role yourself, in order, following the role's file (the Verifier in degraded mode, announced and recorded in the report). The dashboard recognizes the inline Verifier when you read `references/validate.md` and, in any harness, when `validate_state.py` passes: no `stats.py mark` is needed for it.
 
 Specialist agents per phase and how to consult them: [specialists.md](references/specialists.md).
 
