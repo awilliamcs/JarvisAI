@@ -139,7 +139,7 @@ Saiba mais: [documents/pt-BR/jarvis-docs.md](documents/pt-BR/jarvis-docs.md). Um
 
 ## jarvis-sdlc - um card sem ninguém no teclado
 
-Leva um card - do Jira ou uma issue do GitHub - do planejamento ao pull request num runner. As pessoas ficam onde importam: respondem as perguntas do planejamento (numa thread do Slack ou nos comentários do card), um aprovador nomeado dá o OK e uma pessoa revisa e faz o merge do pull request. Um orquestrador em Python, não o LLM, conduz o fluxo e roda os mesmos gates do `jarvis-dev`; funciona com Claude Code, Codex, Copilot CLI e Antigravity CLI. Os cards podem ser captados do quadro do Jira ou do GitHub Projects da empresa. Tudo fica desligado até uma empresa ligar.
+Leva um card - do Jira ou uma issue do GitHub - do planejamento ao pull request num runner. As pessoas ficam onde importam: respondem as perguntas do planejamento - todas antes do desenvolvimento, numa thread do Slack ou nos comentários do card -, um aprovador nomeado dá o OK e uma pessoa revisa e faz o merge do pull request. Depois do OK o desenvolvimento não para por uma decisão: segue a recomendada e a lista no pull request e no card. Um orquestrador em Python, não o LLM, conduz o fluxo e roda os mesmos gates do `jarvis-dev`; funciona com Claude Code, Codex, Copilot CLI e Antigravity CLI. Os cards podem ser captados do quadro do Jira ou do GitHub Projects da empresa. Tudo fica desligado até uma empresa ligar.
 
 <p align="center">
   <img src="documents/assets/sdlc-card-flow.pt-BR.png" alt="jarvis-sdlc: um card do planejamento ao pull request" width="760">

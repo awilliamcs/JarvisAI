@@ -191,6 +191,8 @@ Complete the `sdlc` block:
   "enabled": true,
   "approvers": ["Maria Silva", "John Doe"],
   "attempts": 3,
+  "run_decisions": null,
+  "plan": { "max_questions": null },
   "artifacts_repo": "https://github.com/acme-org/acme-jarvis-artifacts.git",
   "branch": "feature/{key}",
   "worktree": { "enabled": null, "dir": null },
@@ -202,6 +204,9 @@ Complete the `sdlc` block:
 ```
 
 `approvers` holds the names exactly as they will be written in the approval. An empty list approves nobody.
+`run_decisions` (`null` = `autonomous`) says who decides what the development needs after the OK: the run itself,
+following the recommended answer and recording each decision in the pull request and on the card, or (`ask`) a person,
+on a stop of the card. `plan.max_questions` (`null` = 4) is how many questions one stop of the planning may carry.
 `worktree.enabled: true` runs each card in a worktree of its own, for several cards on one machine (self-hosted runner
 or your own), and `review.independent_tool: true` keeps the review off the providers that wrote the code - both explained in
 [sdlc.md](sdlc.md#llm-tools-and-providers).
@@ -463,13 +468,15 @@ card instead of in the thread.
 | `limit=true`, exit code 12 | Every subscription and every API key of `agents.order` reached its usage limit | Nothing: `jarvis-sdlc-retry` resumes the card (twice an hour). If it is frequent, add an API key or another provider to the order |
 | The card stops with `agents.tools.<id>.credentials ... is no longer read` | A configuration of before 2.12 with a list of tokens | Move one token to `agents.tools.<id>.subscription` and remove `credentials` (one account per provider) |
 | Pull request opened but its checks do not run | It was opened with the job's own token | Set `JARVIS_PR_TOKEN` |
-| The card stops with `ci-red`, `ci-pending` or `ci-none` | The CI of the published commit failed after `ci.max_rounds` fix rounds, is still running after `ci.timeout_s`, or does not exist with `ci.required` | Answer in the thread: "proceed" hands the pull request over as it is; any other answer gives one more round |
+| The card stops with `ci-red`, `ci-pending` or `ci-none` | The CI of the published commit failed after `ci.max_rounds` fix rounds, is still running after `ci.timeout_s` (these two only with `run_decisions: ask`; autonomous, the pull request is handed over as a draft), or does not exist with `ci.required` | Answer in the thread: "proceed" hands the pull request over as it is; any other answer gives one more round |
 | The card stops with `push-protected`, `push-rejected`, `push-moved` or `push-blocked` | The push was refused: protected branch, refused by the remote, remote branch with commits of somebody else, or repository not in a state to be published | Fix what the question names and answer anything: the push runs again. No answer publishes to a protected branch nor forces a push |
-| The card stops with `review-rounds` | The last review round still has a blocking finding | Answer "proceed" to end the review with the findings open (listed on the pull request and on the card), or anything else for one more round |
-| The card stops with `base-conflict` | The branch conflicts with the base of the pull request | Bring the base into the card's branch (merge or rebase) and answer, or answer "proceed" to publish it as it is |
+| The card stops with `review-rounds` | The last review round still has a blocking finding (only with `run_decisions: ask`) | Answer "proceed" to end the review with the findings open (listed on the pull request and on the card), or anything else for one more round |
+| The card stops with `base-conflict` | The branch conflicts with the base of the pull request (only with `run_decisions: ask`) | Bring the base into the card's branch (merge or rebase) and answer, or answer "proceed" to publish it as it is |
 | `ci_status.py` ends with `NO_TOKEN` | No GitHub token for the company | `JARVIS_GITHUB_TOKEN_<ID>` locally, `JARVIS_PR_TOKEN` on the runner, or `gh auth login` on a developer's machine |
 | The card does not change status | Status name different from the board's, or transition not allowed from the current status | `jira_client.py ... transitions <KEY>` |
 | The GitHub issue keeps its label or is not closed | The token has no Issues write on the repository of the issues (403), or the issues are in another repository than the workflow's | `JARVIS_PR_TOKEN` with Issues read/write on it; `github_issues_client.py --company <id> get <KEY>` shows the error |
+| The card fails with `autonomy-loop` | After the OK, a stage kept asking after 3 questions were answered with their recommendation | The question is in the error of the card: settle it on the card (or in the Development Decisions) and run the card again from that stage (`--from`) |
+| The pull request stayed a draft with a green CI | An autonomous decision left something open (the acceptance tests, the CI, a conflict, a guardrail finding) | The section "Autonomous decisions" of the pull request and the comment on the card say what; a person decides and marks it ready |
 | An answer in the thread ends the job with a usage error | The card was not waiting for an answer | Answers are accepted only in `NEEDS_INPUT` |
 
 <p align="right"><a href="#top">↑ top</a></p>

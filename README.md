@@ -139,7 +139,7 @@ Learn more: [documents/jarvis-docs.md](documents/jarvis-docs.md). A real example
 
 ## jarvis-sdlc - a card without a person at the keyboard
 
-Takes one card - a Jira card or a GitHub issue - from planning to pull request on a runner. People stay where they matter: they answer the questions of the planning (in a Slack thread or in the comments of the card), a named approver gives the OK, and a person reviews and merges the pull request. A Python orchestrator, not the LLM, conducts the flow and runs the same gates of `jarvis-dev`; it works with Claude Code, Codex, Copilot CLI and Antigravity CLI. Cards can be picked from the company's Jira or GitHub Projects board. Everything is off until a company turns it on.
+Takes one card - a Jira card or a GitHub issue - from planning to pull request on a runner. People stay where they matter: they answer the questions of the planning - all of them before the development, in a Slack thread or in the comments of the card -, a named approver gives the OK, and a person reviews and merges the pull request. After the OK the development does not stop for a decision: it takes the recommended one and lists it in the pull request and on the card. A Python orchestrator, not the LLM, conducts the flow and runs the same gates of `jarvis-dev`; it works with Claude Code, Codex, Copilot CLI and Antigravity CLI. Cards can be picked from the company's Jira or GitHub Projects board. Everything is off until a company turns it on.
 
 <p align="center">
   <img src="documents/assets/sdlc-card-flow.png" alt="jarvis-sdlc: a card from planning to pull request" width="760">
