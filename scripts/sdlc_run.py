@@ -55,6 +55,9 @@ Commands:
   sdlc_run.py close   <KEY> --company <id>                      after the deploy: card to its final status
   sdlc_run.py status  <KEY> --company <id> [--json]
   sdlc_run.py pending --company <id> [--root <repo>]            cards that stopped: no subscription nor API key left
+  sdlc_run.py intake  --all | --company <id> [--key <KEY>] [--dry-run]   picks the cards in Jira (board, assignee and
+                                                                column) and reads the answers written on the ones
+                                                                that stopped (sdlc_intake.py)
 
 Common options: --tool <provider> (claude, codex, copilot, antigravity or a provider of agents.tools; it goes first in
 the order. Default: agents.default, else the first of agents.order, else claude) · --offline (does not call the
@@ -81,6 +84,7 @@ if HERE not in sys.path:
 import agent_driver  # noqa: E402
 import agent_pool  # noqa: E402
 import artifacts_sync  # noqa: E402
+import card_notify  # noqa: E402
 import card_ready  # noqa: E402
 import dashboard_client  # noqa: E402
 import open_pr  # noqa: E402
@@ -156,6 +160,9 @@ class Context:
         self.pool = None  # agent_pool.Pool: subscriptions by priority, then API keys; None = the machine's own login
         self.summary = None  # title of the card, for the messages
         self.guardrails = None  # the company's guardrails agent: None | {path, name, exists} (jarvis_company)
+        # Slack turned off or not configured for the company: the stops that need a person go to a comment on the card
+        self.card_notices = False
+        self.dashboard_url = None  # the card on the central dashboard, for the messages; None = no central dashboard
         # One run = one command of this script on the card: its stages share the run id (one execution N, one _vN
         # of the documents), whatever tool runs each one. `attempt` is the attempt of the stage being run.
         self.run_id = f"{_slug(key)}-{time.strftime('%Y%m%d%H%M%S')}-{uuid.uuid4().hex[:6]}"
@@ -507,7 +514,7 @@ REPORTED_EVENTS = ("stage_start", "stage_end", "approved")   # what moves the ca
 class Orchestrator:
     def __init__(self, ctx, agent=run_agent, gate=run_gate, jira=jira_move, out=print, notify=None, branch=None, comment=None,
                  report=None, acceptance=acceptance_applies, memory_search=None, memory_write=None, cleanup=None,
-                 memory_up=None, ci=ci_applies):
+                 memory_up=None, ci=ci_applies, notice=None):
         if memory_search is None or memory_write is None:
             import memory_bridge
             memory_search = memory_search or memory_bridge.query
@@ -524,6 +531,7 @@ class Orchestrator:
         self.comment = comment or (lambda text: None)  # comments on the card's pull request; never raises
         self.last_data = None
         self.notify = notify or (lambda text: None)   # sends one message to the card's thread; never raises
+        self.notice = notice or (lambda result: None)  # without Slack: tells a stop on the card itself; never raises
         # puts the repository on the card's branch (or the card in its worktree, returning its folder); raises on failure
         self.branch = branch or (lambda: None)
         self.cleanup = cleanup or (lambda: None)      # after `close`: removes the card's worktree; returns its outcome
@@ -531,17 +539,20 @@ class Orchestrator:
     def _session(self, segment, fn):
         """One execution of a segment: the start message, the work, the end message - whatever the outcome."""
         ctx = self.ctx
-        self.notify(slack_notify.start_text(ctx.key, segment, ctx.tool, ctx.language, ctx.summary))
+        link = getattr(ctx, "dashboard_url", None)
+        self.notify(slack_notify.start_text(ctx.key, segment, ctx.tool, ctx.language, ctx.summary, link))
         try:
             code = fn()
         except Exception as e:  # the end message is owed even when the orchestrator itself breaks
             result = self._load()
             result.update(status=sr.FAILED, stop="orchestrator", error=f"{type(e).__name__}: {e}")
             sr.save(ctx.sdlc_dir, result)
-            self.notify(slack_notify.end_text(result, ctx.language))
+            self.notify(slack_notify.end_text(result, ctx.language, link))
+            self.notice(result)
             self.report()
             raise
-        self.notify(slack_notify.end_text(self._load(), ctx.language))
+        self.notify(slack_notify.end_text(self._load(), ctx.language, link))
+        self.notice(self._load())
         self.report()
         return code
 
@@ -1136,7 +1147,8 @@ class Orchestrator:
                 code = self.run_stage(name, uses_agent, optional, result)
             if code is not None:
                 if segment == "run":
-                    self.jira(self.ctx, "blocked", _blocked_comment(result))
+                    # without Slack the stop is told on the card by the notice of the execution, with how to answer
+                    self.jira(self.ctx, "blocked", None if getattr(self.ctx, "card_notices", False) else _blocked_comment(result))
                 return code
         if segment == "plan":
             return self._finish(result, sr.AWAITING_APPROVAL, stage=None)
@@ -1146,6 +1158,8 @@ class Orchestrator:
         return self._finish(result, sr.DONE, stage=None)
 
     def plan(self, start=None):
+        fresh = sr.load(self.ctx.sdlc_dir) is None
+
         def work():
             # with worktrees the planning reads the code in the card's own folder, on a fresh base, never in whatever
             # branch the main checkout happens to be on; without them the repository is only switched for the development
@@ -1153,6 +1167,8 @@ class Orchestrator:
                 code = self._enter_branch("plan")
                 if code is not None:
                     return code
+            if fresh:  # the card leaves the column it was picked in, so that nobody else takes it
+                self.jira(self.ctx, "picked")
             return self.run_segment("plan", start)
         return self._session("plan", work)
 
@@ -1523,11 +1539,19 @@ def make_context(args):
 
 
 def make_notify(ctx):
-    """Sender of the card's messages: never raises; a refused message is recorded as an event."""
+    """Sender of the card's messages: never raises; a refused message is recorded as an event. Without Slack for the
+    company (turned off, or not configured) nothing is sent: the stops go to the card (make_notice)."""
     settings = slack_notify.settings(ctx.block, ctx.company)
+    told = {"off": False}
 
     def notify(text):
         if ctx.offline:
+            return
+        if getattr(ctx, "card_notices", False):
+            if not told["off"]:
+                told["off"] = True
+                sr.append_jsonl(ctx.sdlc_dir, sr.EVENTS_FILE, {"event": "slack_off", "reason": (
+                    "disabled" if slack_notify.turned_off(ctx.block) else "not-configured")})
             return
         try:
             slack_notify.send(settings, text, ctx.sdlc_dir)
@@ -1536,6 +1560,33 @@ def make_notify(ctx):
             sr.append_jsonl(ctx.sdlc_dir, sr.EVENTS_FILE, {"event": "slack_error", "error": str(e)[:300]})
             print(f"sdlc_run: {e}", file=sys.stderr)
     return notify
+
+
+def make_notice(ctx, client_factory=None):
+    """Without Slack: one comment on the card for each stop that needs a person (card_notify.py), saying how to set the
+    card going again. Never raises; a refused comment is recorded as an event."""
+    def notice(result):
+        if ctx.offline or not getattr(ctx, "card_notices", False) or not card_notify.told(result):
+            return None
+        tracker = getattr(ctx, "tracker", "jira") or "jira"
+        try:
+            import card_source
+            if client_factory:
+                client = client_factory(ctx.company)
+            else:
+                _, client = card_source.client_for(ctx.company, root=ctx.root, ref=ctx.key, block=ctx.block, tracker=tracker)
+            import sdlc_intake
+            text = card_notify.text(result, ctx.language, ctx.company, sdlc_intake.replies(ctx.block),
+                                    getattr(ctx, "dashboard_url", None))
+            comment_id = client.add_comment(ctx.key, text)
+            sr.append_jsonl(ctx.sdlc_dir, sr.EVENTS_FILE, {"event": "card_notice", "status": card_notify.status_of(result),
+                                                           "comment": comment_id})
+            return comment_id
+        except Exception as e:  # noqa: BLE001 - the notice is a side effect: the run goes on
+            sr.append_jsonl(ctx.sdlc_dir, sr.EVENTS_FILE, {"event": "card_notice_error", "error": str(e)[:300]})
+            print(f"sdlc_run: the stop of {ctx.key} could not be written on the card: {e}", file=sys.stderr)
+            return None
+    return notice
 
 
 def make_report(ctx, send=None, conf=None):
@@ -1669,6 +1720,10 @@ def dispatch(orch, args):
 
 def main(argv=None):
     import jarvis_paths as jp
+    argv = sys.argv[1:] if argv is None else list(argv)
+    if argv and argv[0] == "intake":  # several cards, several companies: its own arguments (sdlc_intake.py)
+        import sdlc_intake
+        return sdlc_intake.main(argv[1:])
     p = argparse.ArgumentParser(prog="sdlc_run.py", description="Orchestrator of jarvis-sdlc: one Jira card through the flow, without a terminal.")
     sub = p.add_subparsers(dest="cmd", required=True)
 
@@ -1699,6 +1754,8 @@ def main(argv=None):
     s.add_argument("--reference", required=True, help="link or id of the OK message")
     s = command("status", "prints the result of the card")
     s.add_argument("--json", action="store_true")
+    sub.add_parser("intake", help="picks the Jira cards of a company (board, assignee and column) and sets going again "
+                                  "the ones that stopped: `intake --help`")
     s = sub.add_parser("pending", help="lists the cards that stopped with no subscription nor API key left")
     jp.add_arguments(s)
     s.add_argument("--config", default=None, help=argparse.SUPPRESS)
@@ -1729,14 +1786,15 @@ def main(argv=None):
             print(json.dumps(result, ensure_ascii=False, indent=2) if args.json else sr.summary_line(result))
             return sr.exit_code(result)
         executes = args.cmd in ("plan", "run", "resume", "review", "close") or (args.cmd == "answer" and not args.no_resume)
-        if executes and not ctx.offline:  # every execution owes its start and end message
-            lack = slack_notify.missing(slack_notify.settings(ctx.block, ctx.company))
-            if lack:
-                raise UsageError(f"Slack is not configured for the company '{ctx.company}' (missing {lack}): every execution "
-                                 f"of a card sends its start and end message. Use --offline only for a local test")
+        # Slack is where an execution says how it started and ended. Turned off or not configured for the company, the
+        # stops that need a person are written on the card itself instead: a card never stops in silence.
+        ctx.card_notices = not ctx.offline and not slack_notify.usable(ctx.block, ctx.company)
+        central = dashboard_client.settings(ctx.cfg)
+        if dashboard_client.enabled(central):  # the runs report to it: the messages say where the card can be followed
+            ctx.dashboard_url = dashboard_client.card_url(central, ctx.company, ctx.key)
         report = make_report(ctx)
         orch = Orchestrator(ctx, notify=make_notify(ctx), branch=make_branch(ctx), cleanup=make_cleanup(ctx),
-                            comment=make_comment(ctx), report=report)
+                            comment=make_comment(ctx), report=report, notice=make_notice(ctx))
         try:
             with CardLock(ctx.sdlc_dir):
                 record_thread(ctx)

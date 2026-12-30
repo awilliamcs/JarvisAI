@@ -72,7 +72,7 @@ SKILLS_DIR = os.path.join(ROOT, "skills")
 AGENTS_DIR = os.path.join(ROOT, "agents")
 DOCUMENTS_DIR = os.path.join(ROOT, "documents")
 # Support tools the agents use at run time (e.g. the Jira client).
-RUNTIME_SETUPS = ["jira", "jarvis"]
+RUNTIME_SETUPS = ["jira", "jarvis", "windows"]
 ROOT_FILES = ["VERSION", "CHANGELOG.md"]
 SCRIPTS_DIR = os.path.join(ROOT, "scripts")  # scripts shared by the skills -> <base>/scripts (tests/ stays in the repository)
 SCRIPTS_IGNORE = ("__pycache__", "*.pyc", "tests")  # at the installation root: <base>/VERSION is the run-time version

@@ -2,12 +2,12 @@
 name: jarvis-sdlc
 description: Jarvis IA unattended SDLC flow - takes one Jira card through the jarvis-dev flow without a terminal, driven by a Python orchestrator (sdlc_run.py) that calls an LLM tool (Claude Code, Codex, Copilot, Antigravity) one stage at a time and runs the same deterministic gates of jarvis-dev between stages. Planning (Constitution, Specify, Plan) keeps people in the loop - every doubt becomes a question to a person - and development only starts after a named approver gives the OK; from there Tasks, Execute, Validation, the acceptance tests, push and Delivery run without questions. Use to plan a card with the team, record an approval, run or resume the unattended development of an approved card, or see its status. Triggers - "jarvis-sdlc", "sdlc plan", "sdlc run", "sdlc status", "roda o card sem intervenção", "run the card unattended", "aprova o card", "approve the card". Do not use for interactive development with one confirmation per stage (use jarvis-dev) or for system documentation (use jarvis-docs).
 metadata:
-  version: "2.15"
+  version: "2.16"
 ---
 
 # jarvis-sdlc - one card (Jira or GitHub issue) through the flow, without a terminal
 
-**Version:** 2.15
+**Version:** 2.16
 
 Request: $ARGUMENTS
 
@@ -26,6 +26,7 @@ This skill does not conduct the flow: the orchestrator does. Your part is to run
 | List the cards that stopped for lack of a credential | `python3 <jarvis-root>/scripts/sdlc_run.py pending --company <id> --root <repository>` |
 | Continue a card that stopped | `python3 <jarvis-root>/scripts/sdlc_run.py resume <KEY> --company <id> --root <repository>` |
 | See where a card is | `python3 <jarvis-root>/scripts/sdlc_run.py status <KEY> --company <id> --root <repository>` |
+| Pick the cards of the company's board and read the answers written on the cards that stopped (the intake) | `python3 <jarvis-root>/scripts/sdlc_run.py intake --company <id>` (every company with the intake on: `--all`; one card: `--key <KEY>`; nothing done, only shown: `--dry-run`) |
 
 The company is mandatory in every command: the Jira credentials and the artifacts directory are per company. This flow reaches Jira through the REST API with the company's token, never through the Atlassian MCP of the tool (its scripts run on a runner, with no signed-in user): do not offer the MCP as a substitute for a missing token here. **Cards in GitHub Issues:** for a company with `tracker = "github"` the card is an issue, key `GH-<number>` (`#123`, `owner/repo#123` and the issue URL are accepted and become `GH-123`); it is read and moved with the company's token (`JARVIS_GITHUB_TOKEN_<ID>`), the statuses are labels (`sdlc.github_labels`) and `close` closes the issue. A label or a comment on the issue never approves a card: only `approve`, with a person of `sdlc.approvers`. When the person did not name it, list the companies with `python3 <jarvis-root>/scripts/jarvis_company.py list --root <repository>` and ask which one.
 
@@ -34,8 +35,9 @@ The company is mandatory in every command: the Jira credentials and the artifact
 1. **Never run the stages yourself.** Do not write the spec, the tasks or the code of the card in this session: run the command and let the orchestrator call the tool for each stage. The gates between stages are what make the result trustworthy.
 2. **Never record an approval on your own.** `approve` is run only when a person told you, in this conversation, who approved and where the OK message is. The name and the reference go exactly as given. A refused approval (`result=REFUSED`) is reported, never worked around.
 3. **Never answer a pending question for the person.** `answer` carries the words of a person; when the question is open and nobody answered, show the question and stop.
-4. **Every execution reports to Slack.** `plan`, `run` and `resume` send a start and an end message to the card's thread and refuse to start when the company has no Slack configured. `--offline` (no Slack, no Jira, no artifacts repository) is for a local test only: use it only when the person asked for it.
+4. **Every execution reports where people will see it.** With Slack configured for the company, `plan`, `run` and `resume` send a start and an end message to the card's thread. With Slack turned off (`sdlc.slack.enabled: false`) or not configured, nothing is sent to Slack and every stop that needs a person (a question, the planning waiting for the OK, a failure, the usage limit) is written as a comment on the card, saying how to set it going again. A card never stops in silence. `--offline` (no Slack, no Jira, no artifacts repository) is for a local test only: use it only when the person asked for it.
 5. **Read the result from the last line**, never from the amount of output: `status=<STATUS> key=<KEY> ...`. Do not pipe the command through `tail`, `head` or `grep`: the exit code would be lost.
+6. **The intake carries what people wrote on the card, nothing else.** `intake` picks a card only when it meets a rule of the company (board, assignee and column, the three together) and acts on a stopped card only by a comment that starts with the company's prefix (`@jarvis` by default) or by an approver moving the card; who approves is checked by the Atlassian account. Never write such a comment on a card yourself, never move a card to the approved status, and never widen a rule to make a card be picked: when the intake picks nothing, show `intake --dry-run` and the rule. Its last line is `result=<OK|LIMIT|ERROR> companies=<n> picked=<n> answered=<n> approved=<n> resumed=<n> ignored=<n>`.
 
 ## Reporting the result
 

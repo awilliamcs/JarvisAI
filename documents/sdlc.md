@@ -3,8 +3,9 @@
 <p align="center"><a href="../README.md">← README</a> · <a href="sdlc-setup.md">Setup guide</a> · <b>English</b> · <a href="pt-BR/sdlc.md">Português</a></p>
 
 `jarvis-sdlc` runs the same flow as `jarvis-dev` (Constitution → Specify → Plan → Tasks → Execute → Validation → acceptance
-tests → push → Delivery) without a person at the keyboard. People stay where they matter: they plan the card in a Slack thread, a
-named approver gives the OK, and a person reviews the pull request at the end.
+tests → push → Delivery) without a person at the keyboard. People stay where they matter: they answer the questions of
+the planning, a named approver gives the OK, and a person reviews the pull request at the end. The conversation happens
+in a Slack thread or, for a company without Slack, in the comments of the card itself.
 
 `jarvis-dev` and `jarvis-docs` do not change. `jarvis-sdlc` is a separate skill and a set of scripts; with nothing
 configured, nothing of it runs.
@@ -14,6 +15,7 @@ configured, nothing of it runs.
 <!-- toc -->
 
 - [How it works](#how-it-works)
+- [Where a card starts and where people answer](#where-a-card-starts-and-where-people-answer)
 - [LLM tools and providers](#llm-tools-and-providers)
 - [Configuration](#configuration)
 - [Commands](#commands)
@@ -52,8 +54,12 @@ Rules that do not bend:
   runs with `--no-red "<reason>"`; those tasks and their reasons go to the card's result (`no_red` of the stage
   `execute`, shown on the central dashboard) for a person to read. A fix of the validation or of a review round that
   changes behavior starts with its failing test too.
-- **Every execution of a card posts a start and an end message in Slack**, whatever the outcome. Without Slack
-  configured the execution is refused (except `--offline`, for a local test).
+- **A card never stops in silence.** With Slack configured for the company, every execution posts a start and an end
+  message in the card's thread, whatever the outcome. With Slack turned off (`sdlc.slack.enabled: false`) or not
+  configured, nothing is refused: each stop that needs a person - a question, the planning waiting for the OK, a
+  failure, the usage limit - becomes one comment on the card, starting with `[jarvis-sdlc]` and saying how to set the
+  card going again. The comments are written only in that case; with Slack on, the card gets the comments it always got
+  (pull request opened, review finished, acceptance tests).
 - **The acceptance tests run before the push.** For a company with a tests file (`companies[].tests`) and a card whose
   `tasks.md` has acceptance scenarios, the stage `tests` starts the project and the projects it depends on, runs the
   scenarios in a fresh session, stops what it started and publishes the result with the report to the card. A scenario
@@ -107,6 +113,59 @@ Rules that do not bend:
   labels (`sdlc.github_labels`), `close` closes the issue, and the pull request cites it with `Refs`, never `Closes #N`.
   Only comments of the repository's owners, members and collaborators are read, and no label or comment approves a
   card. See [github-issues.md](github-issues.md).
+
+## Where a card starts and where people answer
+
+Three ways, which can be combined. In all of them the state of the card is the same and so are the rules above.
+
+| Way | A card starts when | People answer and approve | Needs |
+| --- | --- | --- | --- |
+| Commands | somebody runs `sdlc_run.py plan` (a terminal, or the `jarvis-sdlc` workflow by hand) | with `answer`, `approve`, `resume` | nothing else |
+| Slack bridge | somebody mentions the bot with the card in a channel | in the thread; the card goes on at once | the bridge published on an address Slack can call ([setups/slack/README.md](../setups/slack/README.md)) |
+| Intake | the card is on the board, with the assignee and in the column of a rule of the company | with comments on the card that start with `@jarvis`, or by moving the card | `sdlc.intake` and a schedule |
+
+**The intake** (`sdlc_run.py intake`, `scripts/sdlc_intake.py`) is a pull: Jira never calls the machine that runs
+Jarvis, so no port has to be opened. One execution does two things.
+
+1. **Picks the new cards.** Each rule of `sdlc.intake.rules` names a board (its URL), an assignee (e-mail, account id
+   or `me`, the account of the company's token) and a column of that board. A card is picked only when it meets the
+   three, and it never ran before; a rule that misses one of them is a configuration error, never a wider search. The
+   column is read from the board's configuration, so it follows the statuses the team mapped to it. A picked card goes
+   through `plan` and moves to `sdlc.jira_status.picked` (when set), which takes it out of the column it was picked
+   from. At most `max_per_run` cards per execution (default 1).
+2. **Sets going again the cards that stopped.** They are found in the state Jarvis keeps of each card, not in a column:
+   a picked card has already moved. For each one, the comments written after the stop are read, and only the ones that
+   start with the prefix (`sdlc.intake.prefix`, default `@jarvis`) count:
+
+| The card is | Comment on the card | What happens |
+| --- | --- | --- |
+| waiting for an answer (`NEEDS_INPUT`) | `@jarvis <the answer>` | `answer` and the card goes on; several comments are joined |
+| stopped with a choice (guardrails, CI, acceptance tests, conflict with the base) | `@jarvis proceed` or `@jarvis <instruction of the fix>` | accepts the result as it is, or runs the fix |
+| waiting for the OK (`AWAITING_APPROVAL`), `approval: "comment"` | `@jarvis ok`, by an approver | `approve`, `run` and, when the development ends, `review` |
+| waiting for the OK, `approval: "column"` | none: an approver moves the card to `jira_status.approved` | the same, with the entry of the card's history as the reference of the OK |
+| waiting for the OK | `@jarvis replan` | the approval is dropped and the planning runs again from the Constitution |
+| failed (`FAILED`) | `@jarvis resume` | `resume` |
+| stopped at the usage limit | none | `resume` at the next execution |
+
+Who approves is checked by the **Atlassian account id** of the author of the comment (or of the move), never by the
+display name, which its owner can change: `sdlc.intake.approvers` maps each account id to the name listed in
+`sdlc.approvers`. An OK from anybody else is not counted and is told once on the card. `sdlc.intake.responders` limits
+who can answer a question; empty, anybody who can comment on the card answers. A comment is acted on once (its id is
+kept in the card's `intake.json`), the notices of the flow itself are never read as answers, and a card with a run in
+progress is left alone. `python scripts/jira_client.py --company <id> user <e-mail>` prints an account id, and
+`... board <board URL>` prints the columns of a board with their statuses.
+
+**How fast it reacts** is the schedule. The intake is one command for every company - `sdlc_run.py intake --all` works
+on each company with `sdlc.enabled` and `sdlc.intake.enabled` true, each with its own Jira credentials:
+
+| Where Jarvis runs | Schedule |
+| --- | --- |
+| A Windows machine | `setups/windows/schedule-intake.ps1` creates one scheduled task (every 5 minutes by default) for all the companies of the configuration file; `-Status`, `-DryRun`, `-Remove` |
+| A runner | the `jarvis-sdlc-intake` workflow (every 10 minutes), on only with the repository variable `JARVIS_INTAKE = true` |
+| No waiting | a Jira automation rule that sends a `repository_dispatch` with the command `intake` and the key of the card, when a card enters the column or gets a comment: the same checks, on that card, right away |
+
+`--dry-run` prints what an execution would do and does nothing. A card whose development takes hours holds the
+execution it started in; the scheduled ones that come meanwhile are skipped, and the other cards wait for the next.
 
 ## LLM tools and providers
 
@@ -216,13 +275,17 @@ Root:
                   "models": { "default": "<a model name of DeepSeek's documentation>" } }
   }
 },
-"dashboard": { "url": null, "token": null }
+"dashboard": { "url": null, "public_url": null, "token": null }
 ```
 
 `agents.default` (or `--tool`) puts one provider first; `null` = the first of `order`, else `claude`. The template
 already has the `gemini` and `deepseek` entries; they are used only when named in `order`. The old `credentials` list
 and `wait_s` are no longer read: a `credentials` left in the file stops the card with a message that points to
 `subscription`.
+
+`dashboard.public_url` is the address people open the central dashboard at, when it is not the one the runs send to -
+a dashboard on the machine that runs the cards (`url: http://127.0.0.1:8770`) published through a tunnel. With a
+central dashboard configured, the Slack messages and the notices on the card carry the link of the card.
 
 Per company:
 
@@ -235,11 +298,30 @@ Per company:
   "branch": "feature/{key}",
   "worktree": { "enabled": null, "dir": null },
   "pr": { "enabled": true, "base": "main", "draft": false, "token": null },
-  "slack": { "channel": "C0123456789", "token": null, "webhook": null },
+  "slack": { "enabled": null, "channel": "C0123456789", "token": null, "webhook": null },
   "review": { "max_rounds": 3, "blocking": ["High"], "independent_tool": null },
-  "jira_status": { "approved": "Approved", "in_progress": "In Progress", "in_review": "In Review", "blocked": "Blocked", "done": "Done" }
+  "intake": {
+    "enabled": true, "max_per_run": 1, "prefix": "@jarvis", "approval": "comment",
+    "responders": [],
+    "approvers": { "712020:1a2b3c4d-0000-0000-0000-000000000000": "Maria Silva" },
+    "rules": [
+      { "board": "https://acme.atlassian.net/jira/software/projects/ABC/boards/12", "assignee": "me",
+        "column": "Ready for Jarvis", "jql": null, "root": "C:/repos/acme-shop" }
+    ]
+  },
+  "jira_status": { "picked": "In Analysis", "approved": "Approved", "in_progress": "In Progress", "in_review": "In Review", "blocked": "Blocked", "done": "Done" }
 }
 ```
+
+`slack.enabled`: `null` or `true` = Slack is used when a channel and a token (or a webhook) are configured; `false` =
+off, even when configured. Off or not configured, the stops of a card go to comments on it.
+
+`intake`: `enabled` (`null` = off), `max_per_run` (new cards picked per execution; 1), `prefix` (`@jarvis`),
+`approval` (`comment` or `column`; `column` needs `jira_status.approved`), `responders` (account ids allowed to
+answer; empty = anybody who can comment), `approvers` (account id → name as in `sdlc.approvers`) and `rules`. Each rule
+needs `board`, `assignee` and `column`; `jql` is an extra filter (a label, an issue type) and `root` is the local
+folder of the repository those cards are developed in - required on a machine, replaced by the checkout on a runner.
+`jira_status.picked` is where a card goes when its planning starts.
 
 Next to `sdlc`, two blocks of the company, also read by `jarvis-dev`:
 
@@ -293,6 +375,8 @@ python scripts/sdlc_run.py resume  ABC-123 --company acme        # continues fro
 python scripts/sdlc_run.py close   ABC-123 --company acme        # after the merge
 python scripts/sdlc_run.py status  ABC-123 --company acme [--json]
 python scripts/sdlc_run.py pending --company acme                # cards stopped at the usage limit
+python scripts/sdlc_run.py intake  --all [--dry-run]             # every company: picks the cards, reads the answers on them
+python scripts/sdlc_run.py intake  --company acme [--key ABC-123] [--root <repo>]
 ```
 
 Options: `--tool <provider>` (goes first in the order), `--from <stage>` (run again from a stage), `--offline` (no Jira, Slack,
@@ -315,7 +399,7 @@ The last line of the output is always `status=<STATUS> key=<KEY> ...`.
 | configuration error | 2 | missing or invalid configuration, wrong usage |
 
 The state of a card is in `<artifacts>/<Project>/Plan/<KEY>/sdlc/`: `result.json`, `events.jsonl`, `answers.jsonl`,
-`approval.json`, `slack.json`.
+`approval.json`, `slack.json`, `intake.json` (the comments and moves the intake already acted on).
 
 ## Installing the pieces
 
@@ -323,13 +407,14 @@ Step-by-step setup of one company, with Jira, Slack and GitHub together: [sdlc-s
 
 | Piece | Where | Guide |
 | --- | --- | --- |
-| Workflows of the code repository (`jarvis-sdlc`, retry, close, test placeholder) | `setups/github/` | [setups/github/README.md](../setups/github/README.md) |
-| Slack bridge (planning in the thread, approval) | `setups/slack/` | [setups/slack/README.md](../setups/slack/README.md) |
+| Workflows of the code repository (`jarvis-sdlc`, intake, retry, close, test placeholder) | `setups/github/` | [setups/github/README.md](../setups/github/README.md) |
+| Scheduled intake on a Windows machine | `setups/windows/` | `setups/windows/schedule-intake.ps1` (`Get-Help` shows its options) |
+| Slack bridge (planning in the thread, approval) - optional | `setups/slack/` | [setups/slack/README.md](../setups/slack/README.md) |
 | Central dashboard (optional) | `setups/dashboard/` | [setups/dashboard/README.md](../setups/dashboard/README.md) |
 
 Suggested order for the first card: configure `sdlc` for one company → `python scripts/card_ready.py ABC-123 --company acme`
-→ `sdlc_run.py plan ... --offline` on your machine → install the workflows in a test repository → Slack bridge →
-central dashboard.
+→ `sdlc_run.py plan ... --offline` on your machine → the intake with `--dry-run`, then scheduled → install the
+workflows in a test repository (a runner) → Slack bridge and central dashboard, if wanted.
 
 ## What has and has not been exercised
 
@@ -338,11 +423,13 @@ server). Not yet done at the time of version 2.0:
 
 - a card from end to end with a real LLM;
 - the workflows on a real runner, and the suite on Linux (the CI job exists; its first run is pending);
-- Slack, GitHub and Jira against the real services;
+- Slack, GitHub and Jira against the real services - including the intake (boards, account ids, history of a card)
+  and the notices on the card, added in 2.16;
 - the Codex, Copilot and Antigravity drivers against the real tools, including how each reports a reached limit;
 - the acceptance tests stage (2.9) with a real LLM and on a real runner - there, the repositories of `depends_on` must
   sit next to the code or start from images.
 
 Known limits: `jarvis-test` (automated tests of the card between the agent review and the person's review) is only a
 placeholder workflow; the Slack bridge uses the Events API (no Socket Mode); an answer is accepted only while the card
-waits for one.
+waits for one; the intake reads Jira boards only (a company whose cards are GitHub issues starts its cards by command
+or by the bridge), and an execution of the intake works on one card at a time.

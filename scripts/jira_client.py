@@ -4,7 +4,9 @@ jira_client.py - Jira Cloud REST client (v3) in Python, for the runners of jarvi
 
 `setups/jira/jira.ps1` stays the client of the interactive use (PowerShell). This one exists because the unattended
 flow runs on Linux runners and needs only a few operations: read the card, read and write comments, list and apply
-transitions, and attach a file (which neither the PowerShell client nor the Atlassian MCP does).
+transitions, and attach a file (which neither the PowerShell client nor the Atlassian MCP does). The intake of the
+cards (sdlc_intake.py) also reads a board - its columns and the cards in one of them -, the history of a card and the
+account of a user.
 
 Credentials: ONLY the ones of the company given in --company (block `companies[].jira` of the configuration file, or
 the JIRA_API_TOKEN_<ID> variable). There is no fallback to another company nor to generic variables: a card that
@@ -18,19 +20,28 @@ Usage:
   python3 <jarvis-root>/scripts/jira_client.py --company <id> attach <KEY> --file <path> [--name <file name>]
   python3 <jarvis-root>/scripts/jira_client.py --company <id> transitions <KEY>
   python3 <jarvis-root>/scripts/jira_client.py --company <id> transition <KEY> --to "<status or transition name>"
+  python3 <jarvis-root>/scripts/jira_client.py --company <id> board <board URL or id> [--column "<name>"] [--assignee <who>] [--json]
+  python3 <jarvis-root>/scripts/jira_client.py --company <id> user <e-mail | account id | me>
+  python3 <jarvis-root>/scripts/jira_client.py --company <id> changelog <KEY> [--json]
 
   --marker   Keeps ONE comment per marker: the comment of this account that already carries the token is updated; without
              one, a new comment is created. The token must be part of the text.
   attach     A file whose name is already attached to the card is not sent again (result=ALREADY).
+  board      The columns of the board, each with its statuses; with --column, the cards of the board in that column
+             (and of --assignee, when given). The board is the URL copied from the browser, or its number.
+  user       The Atlassian account id of a person: the value the intake compares (a display name can be changed by its
+             owner; the account id cannot).
 
 Exit code: 0 ok · 2 configuration · 3 Jira refused or did not answer · 4 transition not available.
 """
 
 import argparse
 import base64
+import datetime
 import json
 import mimetypes
 import os
+import re
 import sys
 import unicodedata
 import urllib.error
@@ -44,6 +55,8 @@ if HERE not in sys.path:
 
 TIMEOUT = 30
 UPLOAD_TIMEOUT = 180
+PAGE = 50
+BOARD_RE = re.compile(r"(?:/boards/|[?&]rapidView=)(\d+)")
 
 
 class JiraError(Exception):
@@ -54,6 +67,45 @@ class JiraError(Exception):
 
 def fold(text):
     return "".join(c for c in unicodedata.normalize("NFD", str(text or "")) if unicodedata.category(c) != "Mn").strip().lower()
+
+
+def board_id(value):
+    """Number of a board from its URL (`.../boards/12`, `...?rapidView=12`) or from the number itself; None when the
+    value names no board."""
+    text = str(value or "").strip()
+    if text.isdigit():
+        return int(text)
+    match = BOARD_RE.search(text)
+    return int(match.group(1)) if match else None
+
+
+def parse_time(value):
+    """A Jira timestamp (`2026-12-29T10:00:00.000-0300`) or an ISO one (`...Z`) as an aware datetime; None when it is
+    not one."""
+    text = str(value or "").strip()
+    if not text:
+        return None
+    text = re.sub(r"Z$", "+0000", text)
+    text = re.sub(r"([+-]\d{2}):(\d{2})$", r"\1\2", text)
+    for fmt in ("%Y-%m-%dT%H:%M:%S.%f%z", "%Y-%m-%dT%H:%M:%S%z"):
+        try:
+            return datetime.datetime.strptime(text, fmt)
+        except ValueError:
+            continue
+    return None
+
+
+def _lead_mention(body):
+    """Display text of the mention a comment starts with (`@Jarvis Bot`), or '' when it starts with plain text."""
+    node = body
+    while isinstance(node, dict) and node.get("type") != "mention":
+        content = node.get("content")
+        if node.get("type") == "text" and str(node.get("text") or "").strip():
+            return ""
+        node = next((c for c in content or [] if not (isinstance(c, dict) and c.get("type") == "text"
+                                                      and not str(c.get("text") or "").strip())), None) \
+            if isinstance(content, list) else None
+    return str((node.get("attrs") or {}).get("text") or "") if isinstance(node, dict) else ""
 
 
 def adf_text(node):
@@ -71,6 +123,8 @@ def adf_text(node):
         return node.get("text", "")
     if kind == "hardBreak":
         return "\n"
+    if kind == "mention":
+        return str((node.get("attrs") or {}).get("text") or "")
     if kind == "taskItem":
         mark = "[x]" if (node.get("attrs") or {}).get("state") == "DONE" else "[ ]"
         return f"- {mark} " + adf_text(node.get("content")).strip() + "\n"
@@ -143,6 +197,8 @@ class Client:
             "type": ((f.get("issuetype") or {}).get("name")) or "",
             "labels": f.get("labels") or [],
             "assignee": ((f.get("assignee") or {}).get("displayName")) or "",
+            "assignee_id": ((f.get("assignee") or {}).get("accountId")) or "",
+            "status_id": str((f.get("status") or {}).get("id") or ""),
             "description": adf_text(f.get("description")).strip(),
             "url": f"{self.base_url}/browse/{(raw or {}).get('key') or key}",
         }
@@ -154,7 +210,9 @@ class Client:
             items = page.get("comments") or []
             for c in items:
                 out.append({"id": c.get("id"), "author": ((c.get("author") or {}).get("displayName")) or "",
-                            "created": c.get("created"), "text": adf_text(c.get("body")).strip()})
+                            "author_id": ((c.get("author") or {}).get("accountId")) or "",
+                            "created": c.get("created"), "text": adf_text(c.get("body")).strip(),
+                            "lead_mention": _lead_mention(c.get("body"))})
             start += len(items)
             if not items or start >= int(page.get("total") or 0):
                 return out
@@ -229,6 +287,97 @@ class Client:
         return "moved"
 
 
+    # -- the board, the people and the history of a card (the intake) --------- #
+
+    def myself(self):
+        """The account of the company's token: {"id", "name"}."""
+        raw = self.request("GET", "/rest/api/3/myself") or {}
+        return {"id": raw.get("accountId") or "", "name": raw.get("displayName") or ""}
+
+    def resolve_user(self, value):
+        """Account id of a person: `me` (the account of the token), an e-mail or the account id itself. An e-mail that
+        Jira does not show (the privacy of the account) or that names more than one account -> JiraError code 2."""
+        text = str(value or "").strip()
+        if not text:
+            raise JiraError("no user given", 2)
+        if fold(text) == "me":
+            return self.myself()["id"]
+        if "@" not in text:
+            return text
+        found = self.request("GET", "/rest/api/3/user/search?query=" + urllib.parse.quote(text, safe="")) or []
+        people = [u for u in found if isinstance(u, dict) and u.get("accountId") and (u.get("accountType") or "atlassian") == "atlassian"]
+        exact = [u for u in people if fold(u.get("emailAddress")) == fold(text)]
+        chosen = exact or (people if len(people) == 1 else [])
+        if len(chosen) != 1:
+            raise JiraError(f"no single Jira account for '{text}' ({len(people)} found; Jira may hide the e-mail of an "
+                            f"account): use the account id instead", 2)
+        return chosen[0]["accountId"]
+
+    def board_columns(self, board):
+        """The columns of a board, in order: [{"name", "statuses": [status id, ...]}]."""
+        raw = self.request("GET", f"/rest/agile/1.0/board/{int(board)}/configuration") or {}
+        return [{"name": c.get("name") or "", "statuses": [str(s.get("id")) for s in c.get("statuses") or [] if s.get("id")]}
+                for c in ((raw.get("columnConfig") or {}).get("columns") or [])]
+
+    def board_issues(self, board, jql=None, limit=200):
+        """The cards of a board (its own filter applies) that match `jql`, in the board's order."""
+        out, start = [], 0
+        query = ("&jql=" + urllib.parse.quote(jql, safe="")) if jql else ""
+        while len(out) < limit:
+            page = self.request("GET", f"/rest/agile/1.0/board/{int(board)}/issue?fields=summary,status,assignee"
+                                       f"&startAt={start}&maxResults={PAGE}{query}") or {}
+            items = page.get("issues") or []
+            for item in items:
+                f = item.get("fields") or {}
+                out.append({"key": item.get("key") or "", "summary": f.get("summary") or "",
+                            "status": ((f.get("status") or {}).get("name")) or "",
+                            "status_id": str((f.get("status") or {}).get("id") or ""),
+                            "assignee": ((f.get("assignee") or {}).get("displayName")) or "",
+                            "assignee_id": ((f.get("assignee") or {}).get("accountId")) or ""})
+            start += len(items)
+            if len(items) < PAGE:
+                break
+        return out[:limit]
+
+    def changelog(self, key):
+        """The history of a card, oldest first: [{"id", "author", "author_id", "created", "items": [{"field", "from", "to"}]}]."""
+        out, start = [], 0
+        while True:
+            page = self.request("GET", f"/rest/api/3/issue/{self._key(key)}/changelog?startAt={start}&maxResults=100") or {}
+            items = page.get("values") or []
+            for h in items:
+                out.append({"id": str(h.get("id") or ""), "author": ((h.get("author") or {}).get("displayName")) or "",
+                            "author_id": ((h.get("author") or {}).get("accountId")) or "", "created": h.get("created"),
+                            "items": [{"field": i.get("field") or "", "from": i.get("fromString") or "", "to": i.get("toString") or ""}
+                                      for i in h.get("items") or []]})
+            start += len(items)
+            if not items or page.get("isLast") or start >= int(page.get("total") or 0):
+                return out
+
+
+def column_statuses(columns, name):
+    """Status ids of the column called `name` (accents and case ignored). Unknown column -> JiraError code 2 with the
+    names the board has."""
+    for column in columns:
+        if fold(column["name"]) == fold(name):
+            return column["statuses"]
+    raise JiraError(f"the board has no column '{name}' (columns: {', '.join(c['name'] for c in columns) or 'none'})", 2)
+
+
+def column_jql(status_ids, assignee_id=None, extra=None, key=None):
+    """JQL of the cards in the statuses of a column, of one assignee, plus the company's own filter."""
+    if not status_ids:
+        raise JiraError("the column has no status mapped on the board: no card can be in it", 2)
+    parts = ["status in (" + ", ".join(str(int(s)) for s in status_ids) + ")"]
+    if assignee_id:
+        parts.append('assignee = "' + str(assignee_id).replace('"', "") + '"')
+    if key:
+        parts.append('key = "' + str(key).replace('"', "") + '"')
+    if extra and str(extra).strip():
+        parts.append("(" + str(extra).strip() + ")")
+    return " AND ".join(parts)
+
+
 def from_company(company_id, config=None, opener=None):
     """Client with the credentials of ONE company. Unknown company or incomplete Jira -> JiraError code 2."""
     import jarvis_company
@@ -267,6 +416,16 @@ def main(argv=None):
     t = sub.add_parser("transition")
     t.add_argument("key")
     t.add_argument("--to", required=True)
+    b = sub.add_parser("board")
+    b.add_argument("board", help="URL of the board, or its number")
+    b.add_argument("--column", default=None)
+    b.add_argument("--assignee", default=None, help="e-mail, account id or `me`")
+    b.add_argument("--json", action="store_true")
+    u = sub.add_parser("user")
+    u.add_argument("who", help="e-mail, account id or `me`")
+    h = sub.add_parser("changelog")
+    h.add_argument("key")
+    h.add_argument("--json", action="store_true")
     args = p.parse_args(argv)
     try:
         client = from_company(args.company, args.config)
@@ -312,6 +471,35 @@ def main(argv=None):
             print(f"result={how.upper()} id={attachment_id}")
         elif args.cmd == "transition":
             print(f"result={client.transition(args.key, args.to).upper()} status={args.to}")
+        elif args.cmd == "board":
+            number = board_id(args.board)
+            if number is None:
+                raise JiraError(f"'{args.board}' is not a board (its URL, or its number)", 2)
+            columns = client.board_columns(number)
+            if not args.column:
+                if args.json:
+                    print(json.dumps(columns, ensure_ascii=False, indent=2))
+                else:
+                    for column in columns:
+                        print(f"{column['name']}: statuses {', '.join(column['statuses']) or 'none'}")
+            else:
+                who = client.resolve_user(args.assignee) if args.assignee else None
+                items = client.board_issues(number, column_jql(column_statuses(columns, args.column), who))
+                if args.json:
+                    print(json.dumps(items, ensure_ascii=False, indent=2))
+                else:
+                    for item in items:
+                        print(f"{item['key']} [{item['status']}] {item['assignee'] or '-'} · {item['summary']}")
+        elif args.cmd == "user":
+            print(client.resolve_user(args.who))
+        elif args.cmd == "changelog":
+            items = client.changelog(args.key)
+            if args.json:
+                print(json.dumps(items, ensure_ascii=False, indent=2))
+            else:
+                for item in items:
+                    for change in item["items"]:
+                        print(f"{item['created']} {item['author']}: {change['field']} {change['from']} -> {change['to']}")
         return 0
     except JiraError as e:
         print(f"jira_client: {e}", file=sys.stderr)

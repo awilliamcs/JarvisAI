@@ -76,7 +76,7 @@ class ConfigBlocksTest(unittest.TestCase):
         self.assertEqual(cfg["agents"]["tools"]["gemini"]["driver"], "antigravity")
         self.assertNotIn("credentials", cfg["agents"]["tools"]["claude"])
         self.assertNotIn("wait_s", cfg["agents"])
-        self.assertEqual(cfg["dashboard"], {"url": None, "token": None})
+        self.assertEqual(cfg["dashboard"], {"url": None, "public_url": None, "token": None})
         self.assertIsNone(cfg["companies"][0]["sdlc"]["enabled"])
         self.assertIsNone(cfg["companies"][0]["sdlc"]["jira_status"]["approved"])
         self.assertIn("agents", added)
@@ -511,7 +511,7 @@ class OrchestratorTest(unittest.TestCase):
         self.assertEqual(gates, ["validate_spec.py", "validate_plan.py", "validate_tasks.py", "validate_state.py",
                                  "validate_validation.py", "push_feature.py", "validate_resume.py", "open_pr.py"])
         self.assertIn("--checkpoint", self.gates.calls[3])
-        self.assertEqual([j[0] for j in self.jira], ["approved", "in_progress", "in_review"])
+        self.assertEqual([j[0] for j in self.jira], ["picked", "approved", "in_progress", "in_review"])
         self.assertEqual(sr.stage_entry(result, "execute")["usage"]["cost_usd"], 0.5)
         self.assertIsNone(sr.stage_entry(result, "push")["tool"])
 

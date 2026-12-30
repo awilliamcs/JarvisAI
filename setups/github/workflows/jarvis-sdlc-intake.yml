@@ -1,0 +1,112 @@
+# jarvis-sdlc - the intake: picks the cards of the company's Jira board (board, assignee and column of
+# `companies[].sdlc.intake.rules`) and reads the answers, approvals and retries written as comments on the cards that
+# stopped. Installed by setups/github/install.py of Jarvis IA. The schedule is off until the repository variable
+# JARVIS_INTAKE is `true`, and it picks nothing while `sdlc.intake.enabled` is not true in the configuration.
+#
+# Every execution of a schedule spends minutes of GitHub Actions on a hosted runner, even when there is no card: use a
+# self-hosted runner (JARVIS_RUNNER), widen the schedule, or remove it and start the intake of one card from a Jira
+# automation (repository_dispatch, command `intake`). On the machine that runs Jarvis, the same intake is a scheduled
+# task: setups/windows/schedule-intake.ps1.
+name: jarvis-sdlc-intake
+
+on:
+  schedule:
+    - cron: "*/10 * * * *"
+  workflow_dispatch:
+
+permissions:
+  contents: write
+  pull-requests: write
+  issues: write         # companies whose cards are GitHub issues (tracker = github): labels, comments, closing
+  checks: read          # the CI of the published commit (ci_status.py), before the pull request is marked ready
+  statuses: read
+
+concurrency:
+  group: jarvis-sdlc-intake
+  cancel-in-progress: false
+
+jobs:
+  intake:
+    # the schedule only runs with the repository variable JARVIS_INTAKE = true: a skipped job spends no minutes
+    if: ${{ vars.JARVIS_COMPANY != '' && (github.event_name == 'workflow_dispatch' || vars.JARVIS_INTAKE == 'true') }}
+    runs-on: ${{ vars.JARVIS_RUNNER || 'ubuntu-latest' }}
+    timeout-minutes: 350
+    env:
+      SDLC_COMMAND: intake
+      SDLC_TOOL: ${{ vars.JARVIS_TOOL || '' }}
+      SDLC_COMPANY: ${{ vars.JARVIS_COMPANY }}
+      PR_TOKEN: ${{ secrets.JARVIS_PR_TOKEN || github.token }}
+    steps:
+      - name: Code repository
+        uses: actions/checkout@v4
+        with:
+          path: code
+          fetch-depth: 0
+          token: ${{ secrets.JARVIS_PR_TOKEN || github.token }}
+
+      - name: Jarvis IA
+        uses: actions/checkout@v4
+        with:
+          repository: ${{ vars.JARVIS_REPO }}
+          ref: ${{ vars.JARVIS_REF || 'main' }}
+          path: jarvis
+          token: ${{ secrets.JARVIS_REPO_TOKEN || github.token }}
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+
+      - name: LLM tools
+        env:
+          TOOL_INSTALL: ${{ vars.JARVIS_TOOL_INSTALL }}
+          JARVIS_CONFIG_JSON: ${{ vars.JARVIS_CONFIG_JSON }}
+        run: |
+          if [ -n "$TOOL_INSTALL" ]; then
+            bash -c "$TOOL_INSTALL"
+          else
+            # one tool per provider of agents.order (Gemini runs on antigravity, DeepSeek on claude), without repeating
+            for tool in $(python3 jarvis/scripts/agent_pool.py drivers --first "$SDLC_TOOL"); do
+              case "$tool" in
+                claude) npm install -g @anthropic-ai/claude-code ;;
+                codex) npm install -g @openai/codex ;;
+                copilot) npm install -g @github/copilot ;;
+                antigravity)
+                  # no npm package: the official script installs agy in ~/.local/bin. On a runner the login is the API
+                  # key (JARVIS_AGENT_KEYS -> GEMINI_API_KEY), read only with "modelProvider": "gemini" in settings.json
+                  curl -fsSL https://antigravity.google/cli/install.sh | bash
+                  echo "$HOME/.local/bin" >> "$GITHUB_PATH"
+                  mkdir -p "$HOME/.gemini/antigravity-cli"
+                  [ -f "$HOME/.gemini/antigravity-cli/settings.json" ] || echo '{"modelProvider": "gemini"}' > "$HOME/.gemini/antigravity-cli/settings.json"
+                  ;;
+                *) echo "No install command for '$tool': set the JARVIS_TOOL_INSTALL variable." >&2; exit 1 ;;
+              esac
+            done
+          fi
+
+      - name: Git identity and access to the artifacts repository
+        env:
+          ARTIFACTS_TOKEN: ${{ secrets.JARVIS_PR_TOKEN }}
+        run: |
+          git config --global user.name "${{ vars.JARVIS_GIT_NAME || 'jarvis-sdlc' }}"
+          git config --global user.email "${{ vars.JARVIS_GIT_EMAIL || 'jarvis-sdlc@users.noreply.github.com' }}"
+          if [ -n "$ARTIFACTS_TOKEN" ]; then
+            git config --global url."https://x-access-token:${ARTIFACTS_TOKEN}@github.com/".insteadOf "https://github.com/"
+          fi
+
+      - name: jarvis-sdlc
+        env:
+          SDLC_ROOT: ${{ github.workspace }}/code
+          SDLC_ARTIFACTS_BASE: ${{ runner.temp }}/jarvis-artifacts
+          JARVIS_CONFIG_JSON: ${{ vars.JARVIS_CONFIG_JSON }}
+          JIRA_TOKEN: ${{ secrets.JARVIS_JIRA_TOKEN }}
+          SLACK_TOKEN: ${{ secrets.JARVIS_SLACK_TOKEN }}
+          SLACK_WEBHOOK: ${{ secrets.JARVIS_SLACK_WEBHOOK }}
+          JARVIS_DASHBOARD_TOKEN: ${{ secrets.JARVIS_DASHBOARD_TOKEN }}
+          TEST_SECRETS: ${{ secrets.JARVIS_TEST_SECRETS }}
+          MEMORY_TOKEN: ${{ secrets.JARVIS_MEMORY_TOKEN }}
+          AGENT_KEYS: ${{ secrets.JARVIS_AGENT_KEYS }}
+        run: python jarvis/scripts/sdlc_ci.py

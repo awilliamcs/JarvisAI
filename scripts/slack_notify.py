@@ -18,6 +18,9 @@ Configuration (`companies[].sdlc.slack`):
   webhook   incoming webhook URL, as an alternative to the token (a webhook cannot reply in a thread: each message is
             a new one in the channel); without it, the variable JARVIS_SLACK_WEBHOOK_<ID>
 
+Slack is optional. With `enabled: false`, or with nothing configured, no message is sent and the stops of a card that
+need a person are written as a comment on the card instead (card_notify.py).
+
 A message that Slack refuses never stops a card: it is tried three times and the failure is returned to the caller.
 
 Usage:
@@ -25,7 +28,8 @@ Usage:
   python3 <jarvis-root>/scripts/slack_notify.py thread <sdlc-dir> --channel <id> --ts <thread timestamp>
   python3 <jarvis-root>/scripts/slack_notify.py send   <sdlc-dir> --company <id> --text "<message>"
 
-Exit code: 0 ok · 1 Slack refused or did not answer · 2 configuration (nothing configured for the company).
+Exit code: 0 ok (`check`: also `result=DISABLED`, Slack turned off for the company) · 1 Slack refused or did not
+answer · 2 configuration (nothing configured for the company: `result=NOT_CONFIGURED`).
 """
 
 import argparse
@@ -56,7 +60,7 @@ TEXTS = {
         "NEEDS_INPUT": ":question: *{key}* - stopped at {stage} and needs an answer",
         "FAILED": ":x: *{key}* - failed at {stage}",
         "LIMIT": ":hourglass: *{key}* - stopped at {stage}: usage limit reached on every subscription and API key",
-        "pr": "Pull request", "question": "Question", "options": "Options", "reason": "Reason", "stages": "Stages",
+        "dashboard": "Dashboard", "pr": "Pull request", "question": "Question", "options": "Options", "reason": "Reason", "stages": "Stages",
         "reduced": "Ran in reduced mode", "not_ready": "The card is not ready for development",
         "api_key": ":money_with_wings: Ran on an API key (billed per use)",
     },
@@ -69,7 +73,7 @@ TEXTS = {
         "NEEDS_INPUT": ":question: *{key}* - parou em {stage} e precisa de uma resposta",
         "FAILED": ":x: *{key}* - falhou em {stage}",
         "LIMIT": ":hourglass: *{key}* - parou em {stage}: limite de uso atingido em todas as assinaturas e API keys",
-        "pr": "Pull request", "question": "Pergunta", "options": "Opções", "reason": "Motivo", "stages": "Etapas",
+        "dashboard": "Painel", "pr": "Pull request", "question": "Pergunta", "options": "Opções", "reason": "Motivo", "stages": "Etapas",
         "reduced": "Rodou em modo reduzido", "not_ready": "O card não está pronto para o desenvolvimento",
         "api_key": ":money_with_wings: Rodou em API key (cobrança por uso)",
     },
@@ -97,6 +101,18 @@ def settings(block, company_id, env=None):
         "token": str(slack.get("token") or "").strip() or str(env.get(_own_env(company_id, "TOKEN")) or "").strip(),
         "webhook": str(slack.get("webhook") or "").strip() or str(env.get(_own_env(company_id, "WEBHOOK")) or "").strip(),
     }
+
+
+def turned_off(block):
+    """True when the company turned Slack off (`sdlc.slack.enabled = false`)."""
+    slack = block.get("slack") if isinstance(block, dict) and isinstance(block.get("slack"), dict) else {}
+    return slack.get("enabled") is False
+
+
+def usable(block, company_id, env=None):
+    """True when the messages of the company go to Slack: not turned off, and a channel and a token (or a webhook)
+    are configured. Otherwise the stops that need a person are told on the card (card_notify.py)."""
+    return not turned_off(block) and not missing(settings(block, company_id, env))
 
 
 def missing(cfg):
@@ -183,9 +199,10 @@ def _duration(seconds):
     return f"{seconds // 60}min" if seconds >= 60 else f"{seconds}s"
 
 
-def start_text(key, segment, tool, language="en", summary=None):
+def start_text(key, segment, tool, language="en", summary=None, dashboard_url=None):
     t = texts(language)
-    return t["start"].format(key=key, summary=f" · {summary}" if summary else "", what=t.get(segment, segment), tool=tool)
+    text = t["start"].format(key=key, summary=f" · {summary}" if summary else "", what=t.get(segment, segment), tool=tool)
+    return text + (f"\n{t['dashboard']}: {dashboard_url}" if dashboard_url else "")
 
 
 def closed_text(key, language="en", pr_url=None):
@@ -193,7 +210,7 @@ def closed_text(key, language="en", pr_url=None):
     return t["closed"].format(key=key) + (f"\n{t['pr']}: {pr_url}" if pr_url else "")
 
 
-def end_text(result, language="en"):
+def end_text(result, language="en", dashboard_url=None):
     t = texts(language)
     status = "LIMIT" if result.get("limit") else result.get("status")
     lines = [t.get(status, f"*{{key}}* - {status}").format(key=result.get("key"), stage=result.get("stage") or "-")]
@@ -221,6 +238,8 @@ def end_text(result, language="en"):
     if checked:  # only for a company with guardrails
         lines.append("Guardrails: " + " · ".join(
             f"{s['name']} {s['guardrail']['result']}" + ("*" if s["guardrail"].get("accepted_by") else "") for s in checked))
+    if dashboard_url:  # where the card can be followed, when the company's runs report to a central dashboard
+        lines.append(f"{t['dashboard']}: {dashboard_url}")
     return "\n".join(lines)
 
 
@@ -251,10 +270,17 @@ def main(argv=None):
     except jarvis_company.ConfigError as e:
         print(f"slack_notify: {e}", file=sys.stderr)
         return 2
-    slack = settings(card_ready.sdlc_block(cfg, company["id"]), company["id"])
+    block = card_ready.sdlc_block(cfg, company["id"])
+    slack = settings(block, company["id"])
+    if turned_off(block):
+        print(f"slack_notify: Slack is turned off for the company '{company['id']}' (sdlc.slack.enabled = false): the "
+              f"stops of a card are told in a comment on the card", file=sys.stderr)
+        print("result=DISABLED")
+        return 0 if args.cmd == "check" else 2
     lack = missing(slack)
     if lack:
-        print(f"slack_notify: Slack is not configured for the company '{company['id']}': missing {lack}", file=sys.stderr)
+        print(f"slack_notify: Slack is not configured for the company '{company['id']}': missing {lack}. Without it the "
+              f"stops of a card are told in a comment on the card", file=sys.stderr)
         print("result=NOT_CONFIGURED")
         return 2
     if args.cmd == "check":

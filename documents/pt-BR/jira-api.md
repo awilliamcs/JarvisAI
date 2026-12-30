@@ -109,6 +109,8 @@ Códigos de saída: `0` ok, `1` erro da API (a mensagem traz o status HTTP e o m
 
 **Anexos e um comentário mantido atualizado:** o `jira.ps1` não envia arquivos. `python3 <jarvis-root>/scripts/jira_client.py --company <id> attach <CHAVE> --file <caminho> [--name <nome do arquivo>]` anexa um arquivo (um nome que o card já tem não é enviado de novo) e `... comment <CHAVE> --file <caminho> --marker <token>` reescreve o comentário que carrega o token em vez de criar outro. Mesmas credenciais, mesma regra: só as da empresa informada. Os testes de aceitação do `jarvis-dev` e do `jarvis-sdlc` publicam por eles (`scripts/publish_acceptance.py`).
 
+**O quadro, as pessoas e o histórico de um card:** `jira_client.py --company <id> board <URL ou número do quadro>` imprime as colunas de um quadro com os status mapeados para cada uma; com `--column "<nome>"` (e `--assignee <e-mail | id de conta | me>`) lista os cards dessa coluna. `... user <e-mail | id de conta | me>` imprime o id de conta da Atlassian de uma pessoa, e `... changelog <CHAVE>` o histórico de um card (quem mudou o quê, e quando). São o que o intake do `jarvis-sdlc` usa para coletar os cards de uma empresa e para conferir quem aprovou ([sdlc.md](sdlc.md#onde-um-card-começa-e-onde-as-pessoas-respondem)); `--json` no `board` e no `changelog`.
+
 ## Sem PowerShell: `curl`
 
 Carregue as variáveis da empresa na sessão do shell (o comando imprime o token: use-o só dentro do `eval`, nunca exiba a saída) e chame a API:

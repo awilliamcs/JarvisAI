@@ -81,7 +81,9 @@ SDLC = {
         "draft": None,    # true = opens as a draft; null = false
         "token": None,    # token of the forge; null = JARVIS_GITHUB_TOKEN_<ID>, then GITHUB_TOKEN / GH_TOKEN
     },
-    "slack": {            # start and end message of every execution of a card (mandatory when the flow is on)
+    "slack": {            # start and end message of every execution of a card; off or not configured = the stops that
+                          # need a person are told in a comment on the card instead
+        "enabled": None,  # null/true = used when a channel and a token (or a webhook) are configured; false = off
         "channel": None,  # channel id or name
         "token": None,    # bot token (chat:write); null = JARVIS_SLACK_TOKEN_<ID>
         "webhook": None,  # incoming webhook, instead of the token (no thread); null = JARVIS_SLACK_WEBHOOK_<ID>
@@ -91,7 +93,23 @@ SDLC = {
         "blocking": None,    # levels that send the PR back to the fix; null = ["High"]
         "independent_tool": None,  # true = the review runs on a provider that wrote no code of the card; null = any provider
     },
+    "intake": {           # picks the cards in Jira and reads the answers written on them (sdlc_run.py intake); run it on
+                          # a schedule: setups/windows/schedule-intake.ps1, or the jarvis-sdlc-intake workflow
+        "enabled": None,      # null/false = off: a card only starts by a command (Slack, the workflow, the terminal)
+        "max_per_run": None,  # new cards picked in one execution; null = 1
+        "prefix": None,       # how a comment addressed to the flow starts; null = @jarvis
+        "approval": None,     # "comment" = an approver comments `@jarvis ok`; "column" = an approver moves the card to
+                              # jira_status.approved; null = comment
+        "responders": None,   # Atlassian account ids allowed to answer on the card; null/[] = anybody who can comment
+        "approvers": None,    # {"<Atlassian account id>": "<name as in approvers>"}: who approves is checked by the
+                              # account, never by the display name (jira_client.py user <e-mail> prints the id)
+        "rules": [            # a card is picked only when it meets the three criteria of one rule, never fewer
+            # {"board": "<URL of the board>", "assignee": "<e-mail | account id | me>", "column": "<column of the board>",
+            #  "jql": "<extra filter, optional>", "root": "<local folder of the repository of these cards>"}
+        ],
+    },
     "jira_status": {      # names of the statuses of the company's board (exactly as in Jira); null = no transition
+        "picked": None,       # where a card goes when its planning starts (leaves the column the intake picks from)
         "approved": None,
         "in_progress": None,
         "in_review": None,
@@ -231,6 +249,8 @@ ROOT = {
     },
     "dashboard": {            # central dashboard (optional): with a url, the runs report to it instead of the local one
         "url": None,
+        "public_url": None,   # address people open it at, when it differs from `url` (a local dashboard behind a
+                              # tunnel); used only in the links of the messages; null = the same as url
         "token": None,
     },
     "companies": [],          # each company follows the COMPANY template
