@@ -43,6 +43,7 @@ TEXTS = {
         "how_approve_comment": "To approve: an approver comments `{prefix} ok` on this card.",
         "how_approve_column": "To approve: an approver moves this card to \"{status}\".",
         "how_resume": "To try again after fixing the cause: comment `{prefix} resume` on this card.",
+        "not_approver": "{who} is not an approver of this company: the OK was not counted. An approver has to give it.",
         "how_manual_answer": "To answer: `sdlc_run.py answer {key} --company {company} --text \"...\"`, or the `answer` command of the jarvis-sdlc workflow.",
         "how_manual_approve": "To approve: `sdlc_run.py approve {key} --company {company} --approver \"...\" --reference \"...\"`, or the `approve` command of the jarvis-sdlc workflow.",
         "how_manual_resume": "To try again after fixing the cause: `sdlc_run.py resume {key} --company {company}`, or the `resume` command of the jarvis-sdlc workflow.",
@@ -59,6 +60,7 @@ TEXTS = {
         "how_approve_comment": "Para aprovar: um aprovador comenta `{prefix} ok` neste card.",
         "how_approve_column": "Para aprovar: um aprovador move este card para \"{status}\".",
         "how_resume": "Para tentar de novo depois de corrigir a causa: comente `{prefix} retomar` neste card.",
+        "not_approver": "{who} não é aprovador desta empresa: o OK não foi contado. Um aprovador precisa dar o OK.",
         "how_manual_answer": "Para responder: `sdlc_run.py answer {key} --company {company} --text \"...\"`, ou o comando `answer` do workflow jarvis-sdlc.",
         "how_manual_approve": "Para aprovar: `sdlc_run.py approve {key} --company {company} --approver \"...\" --reference \"...\"`, ou o comando `approve` do workflow jarvis-sdlc.",
         "how_manual_resume": "Para tentar de novo depois de corrigir a causa: `sdlc_run.py resume {key} --company {company}`, ou o comando `resume` do workflow jarvis-sdlc.",
@@ -77,6 +79,11 @@ def status_of(result):
 def told(result):
     """True when the result is a stop a person has to know about."""
     return status_of(result) in TOLD
+
+
+def not_approver(language, who):
+    """The comment that answers an OK given by somebody who cannot approve."""
+    return f"{MARKER} " + texts(language)["not_approver"].format(who=who)
 
 
 def text(result, language="en", company="", replies=None, dashboard_url=None):

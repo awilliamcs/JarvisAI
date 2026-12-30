@@ -383,7 +383,7 @@ class WorkflowInstallTest(unittest.TestCase):
 
     def test_workflows_nao_colam_valores_de_fora_em_comandos(self):
         mod = self.load()
-        self.assertEqual(mod.workflows(), ["jarvis-sdlc-close.yml", "jarvis-sdlc-retry.yml", "jarvis-sdlc-test.yml", "jarvis-sdlc.yml"])
+        self.assertEqual(mod.workflows(), ["jarvis-sdlc-close.yml", "jarvis-sdlc-intake.yml", "jarvis-sdlc-retry.yml", "jarvis-sdlc-test.yml", "jarvis-sdlc.yml"])
         for name in mod.workflows():
             with open(os.path.join(mod.SOURCE, name), encoding="utf-8") as f:
                 text = f.read()

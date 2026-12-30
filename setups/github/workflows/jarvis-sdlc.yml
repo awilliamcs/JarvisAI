@@ -1,6 +1,8 @@
 # jarvis-sdlc - one card (Jira, or a GitHub issue) through the flow (installed by setups/github/install.py of Jarvis IA).
 #
 # Started by a `repository_dispatch` of type `jarvis-sdlc` (the Slack bridge, a Jira automation) or by hand. The
+# command `intake` with a key makes the flow look at that card now (picked if it meets the rules of the company,
+# answered or approved if a comment says so) instead of waiting for the next scheduled intake. The
 # payload carries the command and the card; every value goes to the script through the environment, never into a
 # shell command. Variables and secrets this workflow reads: setups/github/README.md in the Jarvis IA repository.
 name: jarvis-sdlc
@@ -14,10 +16,10 @@ on:
         description: What to run
         type: choice
         required: true
-        options: [plan, answer, approve, run, resume, review, close]
+        options: [plan, answer, approve, run, resume, review, close, intake]
       key:
-        description: Key of the card (Jira, or GH-<number> for a GitHub issue)
-        required: true
+        description: Key of the card (Jira, or GH-<number> for a GitHub issue); for intake, empty = every card of the rules
+        required: false
       text:
         description: "answer: the answer"
       by:

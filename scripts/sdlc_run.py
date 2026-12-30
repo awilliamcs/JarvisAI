@@ -55,6 +55,9 @@ Commands:
   sdlc_run.py close   <KEY> --company <id>                      after the deploy: card to its final status
   sdlc_run.py status  <KEY> --company <id> [--json]
   sdlc_run.py pending --company <id> [--root <repo>]            cards that stopped: no subscription nor API key left
+  sdlc_run.py intake  --all | --company <id> [--key <KEY>] [--dry-run]   picks the cards in Jira (board, assignee and
+                                                                column) and reads the answers written on the ones
+                                                                that stopped (sdlc_intake.py)
 
 Common options: --tool <provider> (claude, codex, copilot, antigravity or a provider of agents.tools; it goes first in
 the order. Default: agents.default, else the first of agents.order, else claude) · --offline (does not call the
@@ -1153,6 +1156,8 @@ class Orchestrator:
         return self._finish(result, sr.DONE, stage=None)
 
     def plan(self, start=None):
+        fresh = sr.load(self.ctx.sdlc_dir) is None
+
         def work():
             # with worktrees the planning reads the code in the card's own folder, on a fresh base, never in whatever
             # branch the main checkout happens to be on; without them the repository is only switched for the development
@@ -1160,6 +1165,8 @@ class Orchestrator:
                 code = self._enter_branch("plan")
                 if code is not None:
                     return code
+            if fresh:  # the card leaves the column it was picked in, so that nobody else takes it
+                self.jira(self.ctx, "picked")
             return self.run_segment("plan", start)
         return self._session("plan", work)
 
@@ -1566,7 +1573,8 @@ def make_notice(ctx, client_factory=None):
                 client = client_factory(ctx.company)
             else:
                 _, client = card_source.client_for(ctx.company, root=ctx.root, ref=ctx.key, block=ctx.block, tracker=tracker)
-            text = card_notify.text(result, ctx.language, ctx.company)
+            import sdlc_intake
+            text = card_notify.text(result, ctx.language, ctx.company, sdlc_intake.replies(ctx.block))
             comment_id = client.add_comment(ctx.key, text)
             sr.append_jsonl(ctx.sdlc_dir, sr.EVENTS_FILE, {"event": "card_notice", "status": card_notify.status_of(result),
                                                            "comment": comment_id})
@@ -1709,6 +1717,10 @@ def dispatch(orch, args):
 
 def main(argv=None):
     import jarvis_paths as jp
+    argv = sys.argv[1:] if argv is None else list(argv)
+    if argv and argv[0] == "intake":  # several cards, several companies: its own arguments (sdlc_intake.py)
+        import sdlc_intake
+        return sdlc_intake.main(argv[1:])
     p = argparse.ArgumentParser(prog="sdlc_run.py", description="Orchestrator of jarvis-sdlc: one Jira card through the flow, without a terminal.")
     sub = p.add_subparsers(dest="cmd", required=True)
 
@@ -1739,6 +1751,8 @@ def main(argv=None):
     s.add_argument("--reference", required=True, help="link or id of the OK message")
     s = command("status", "prints the result of the card")
     s.add_argument("--json", action="store_true")
+    sub.add_parser("intake", help="picks the Jira cards of a company (board, assignee and column) and sets going again "
+                                  "the ones that stopped: `intake --help`")
     s = sub.add_parser("pending", help="lists the cards that stopped with no subscription nor API key left")
     jp.add_arguments(s)
     s.add_argument("--config", default=None, help=argparse.SUPPRESS)

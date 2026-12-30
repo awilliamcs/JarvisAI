@@ -6,8 +6,8 @@ The workflow only checks out the code, installs the LLM tool and calls this scri
 the environment, so that no value from outside (a card key, an answer typed in a thread) is ever pasted into a shell
 command:
 
-  SDLC_COMMAND     plan | answer | approve | run | resume | review | close | retry
-  SDLC_KEY         key of the Jira card (not used by `retry`)
+  SDLC_COMMAND     plan | answer | approve | run | resume | review | close | retry | intake
+  SDLC_KEY         key of the Jira card (not used by `retry`; optional for `intake`: only that card)
   SDLC_COMPANY     id of the company in the configuration
   SDLC_ROOT        the checked-out code repository (default: current directory)
   SDLC_TOOL        LLM tool (default: the configuration's)
@@ -57,7 +57,9 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 if HERE not in sys.path:
     sys.path.insert(0, HERE)
 
-COMMANDS = ("plan", "answer", "approve", "run", "resume", "review", "close", "retry")
+COMMANDS = ("plan", "answer", "approve", "run", "resume", "review", "close", "retry", "intake")
+NO_KEY = ("retry",)       # commands that take no card
+ANY_KEY = ("intake",)     # commands where the card is optional
 KEY_RE = re.compile(r"^[A-Za-z][A-Za-z0-9_]{0,31}-[0-9]{1,9}$")
 ID_RE = re.compile(r"^[A-Za-z0-9][A-Za-z0-9_.-]{0,63}$")
 GREEN = (0, 10, 11, 12)   # DONE, NEEDS_INPUT, AWAITING_APPROVAL, LIMIT
@@ -86,7 +88,7 @@ def read_request(env):
     if not ID_RE.match(company):
         raise CiError("SDLC_COMPANY is missing or is not a company id")
     key = str(env.get("SDLC_KEY") or "").strip().upper()
-    if command != "retry" and not KEY_RE.match(key):
+    if command not in NO_KEY and not (command in ANY_KEY and not key) and not KEY_RE.match(key):
         raise CiError(f"SDLC_KEY is not a card key - Jira, or GH-<number> for a GitHub issue (found: {key[:40] or 'empty'})")
     tool = str(env.get("SDLC_TOOL") or "").strip().lower()
     if tool and not ID_RE.match(tool):
@@ -235,6 +237,13 @@ def plan_of(request):
 def execute(request, run):
     """Runs the job. `run(argv) -> exit code` is sdlc_run.main. Returns (exit code, [(command, key, code), ...])."""
     steps = []
+    if request["command"] == "intake":
+        # the cards of the company's board and the answers written on them (sdlc_intake.py, through sdlc_run.main)
+        argv = ["intake", "--company", request["company"], "--root", request["root"]]
+        argv += (["--key", request["key"]] if request["key"] else []) + (["--tool", request["tool"]] if request["tool"] else [])
+        code = run(argv)
+        steps.append(("intake", request["key"] or "-", code))
+        return code, steps
     if request["command"] == "retry":
         import sdlc_run
         import jarvis_paths as jp
