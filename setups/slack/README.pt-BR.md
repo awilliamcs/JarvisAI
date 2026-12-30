@@ -1,6 +1,8 @@
 # Ponte do Slack do jarvis-sdlc
 
-<p align="center"><a href="../../README.pt-BR.md">← README</a> · <a href="../../documents/pt-BR/sdlc.md">Como o jarvis-sdlc funciona</a> · <a href="../../documents/pt-BR/sdlc-setup.md">Guia de configuração</a> · <a href="README.md">English</a> · <b>Português</b></p>
+<p align="center"><a href="../../README.pt-BR.md">← README</a> · <a href="../../documents/pt-BR/sdlc.md">Como o jarvis-sdlc funciona</a> · <a href="../../documents/pt-BR/sdlc-setup.md">Guia de configuração</a> · <a href="https://github.com/awilliamcs/JarvisAI/wiki">Wiki</a> · <a href="README.md">English</a> · <b>Português</b></p>
+
+**Onde se encaixa.** Um dos dois lugares onde as pessoas planejam um card (o outro são os comentários do card): a ponte transforma menções ao bot em `plan`, `answer` e `approve`, e aceita o OK só dos usuários do Slack listados como aprovadores. **Na Wiki** (em inglês): os eventos do Slack e os endpoints da ponte em [APIs and integrations](https://github.com/awilliamcs/JarvisAI/wiki/APIs-and-integrations); quem é autenticado e como em [Security](https://github.com/awilliamcs/JarvisAI/wiki/Security).
 
 **Opcional.** O Slack é um dos lugares em que as pessoas planejam um card; a empresa sem ele responde nos comentários
 do card, lidos pelo intake ([sdlc.md](../../documents/pt-BR/sdlc.md#onde-um-card-começa-e-onde-as-pessoas-respondem)).

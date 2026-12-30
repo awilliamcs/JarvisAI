@@ -46,8 +46,6 @@ issues dali, e os agentes que escrevem stories e pré-refinam tarefas também tr
   `open_pr.py` e o `ci_status.py`.
 - **Não aproveitado da proposta:** um modo sem empresa que recorre a `GITHUB_TOKEN` / `GH_TOKEN` / `gh auth token`,
   chaves para itens de rascunho de um quadro, e Jira e GitHub juntos numa empresa.
-- Nada disto foi exercitado contra um GitHub real: os testes usam um GitHub falso (REST e GraphQL), e os tipos
-  GraphQL foram conferidos no schema público.
 
 ## [2.17] - 2026-12-30
 

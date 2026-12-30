@@ -1,6 +1,8 @@
 # Configurando o jarvis-sdlc: Jira + Slack + GitHub
 
-<p align="center"><a href="../../README.pt-BR.md">← README</a> · <a href="sdlc.md">Como o jarvis-sdlc funciona</a> · <a href="../sdlc-setup.md">English</a> · <b>Português</b></p>
+<p align="center"><a href="../../README.pt-BR.md">← README</a> · <a href="sdlc.md">Como o jarvis-sdlc funciona</a> · <a href="https://github.com/awilliamcs/JarvisAI/wiki">Wiki</a> · <a href="../sdlc-setup.md">English</a> · <b>Português</b></p>
+
+**Na Wiki** (em inglês). Quem pode aprovar, responder e comandar um card, e até onde cada credencial chega: [Security](https://github.com/awilliamcs/JarvisAI/wiki/Security); as regras por trás de cada configuração: [Business rules guide](https://github.com/awilliamcs/JarvisAI/wiki/Business-rules-guide).
 
 Este guia leva uma empresa do zero até o primeiro card rodando pelo `jarvis-sdlc`. O que é o fluxo e como ele se
 comporta está em [sdlc.md](sdlc.md); este arquivo é só a configuração, na ordem que permite testar cada peça antes de

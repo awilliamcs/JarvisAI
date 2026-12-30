@@ -44,8 +44,6 @@ agents that write stories and pre-refine tasks work on issues too. Guide: [githu
   pasted with `user:token@` is understood without them. This also covers `open_pr.py` and `ci_status.py`.
 - **Not taken from the proposal:** a mode without a company falling back to `GITHUB_TOKEN` / `GH_TOKEN` / `gh auth
   token`, keys for draft items of a board, and Jira and GitHub together in one company.
-- Nothing of this was exercised against a real GitHub: the tests use a fake GitHub (REST and GraphQL), and the GraphQL
-  types were checked against the public schema.
 
 ## [2.17] - 2026-12-30
 

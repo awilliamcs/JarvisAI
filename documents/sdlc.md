@@ -1,6 +1,8 @@
 # jarvis-sdlc - a Jira card from planning to pull request, unattended
 
-<p align="center"><a href="../README.md">← README</a> · <a href="sdlc-setup.md">Setup guide</a> · <b>English</b> · <a href="pt-BR/sdlc.md">Português</a></p>
+<p align="center"><a href="../README.md">← README</a> · <a href="sdlc-setup.md">Setup guide</a> · <a href="https://github.com/awilliamcs/JarvisAI/wiki">Wiki</a> · <b>English</b> · <a href="pt-BR/sdlc.md">Português</a></p>
+
+**In the Wiki.** What the unattended flow decides and why, in plain language: the rules of a card (planning, approval, stops, intake) in the [Business rules guide](https://github.com/awilliamcs/JarvisAI/wiki/Business-rules-guide); every state a card goes through and how each stop is left in [Flows and states](https://github.com/awilliamcs/JarvisAI/wiki/Flows-and-states); the features and use cases in the [Functional catalog](https://github.com/awilliamcs/JarvisAI/wiki/Functional-catalog).
 
 `jarvis-sdlc` runs the same flow as `jarvis-dev` (Constitution → Specify → Plan → Tasks → Execute → Validation → acceptance
 tests → push → Delivery) without a person at the keyboard. People stay where they matter: they answer the questions of
@@ -123,6 +125,20 @@ Rules that do not bend:
   (`sdlc.github_labels`), `close` closes the issue, and the pull request cites it with `Refs`, never `Closes #N`.
   Only comments of the repository's owners, members and collaborators are read, and no label or comment approves a
   card. See [github-issues.md](github-issues.md).
+
+### The pieces
+
+| Piece | What it does |
+| --- | --- |
+| Orchestrator (`scripts/sdlc_run.py`) | A state machine in Python, not the LLM, conducts the flow. It calls the LLM tool once per stage in a fresh session, runs the same deterministic gates of `jarvis-dev` between the stages and keeps the state in files |
+| Tool adapter (`scripts/agent_driver.py`) | Runs Claude Code (reference), Codex, GitHub Copilot CLI or Google Antigravity CLI (`agy`) behind one contract. What a tool lacks runs through a neutral path and is reported as `reduced` in the result |
+| Providers and credentials (`scripts/agent_pool.py`) | One subscription and one API key per provider (Claude, Codex, Gemini, DeepSeek...). The subscriptions are used by the priority of `agents.order`; only when all are at their limit, the API keys in the same order. Accounts of the same provider are never switched |
+| Approval (`scripts/card_ready.py`, `scripts/approval.py`) | Development starts only with the OK of a person listed in `sdlc.approvers`, recorded in the checkpoints as `sdlc (OK by <approver>, <link>)` |
+| Integrations | Jira (`jira_client.py`: read, comment, move) or, for a company that plans in GitHub, the issue (`github_issues_client.py`: read, comment, labels or the column of its GitHub Projects board, close - [documents/github-issues.md](github-issues.md)), GitHub (`open_pr.py`: branch - one worktree per card - and pull request, opened as a draft and marked ready once the CI of the published commit is green - `ci_status.py` -, never merged), Slack, when the company has it (`slack_notify.py`: start and end message of every execution, in the card's thread; without it `card_notify.py` writes each stop as a comment on the card), artifacts carried between runners in a git repository (`artifacts_sync.py`) |
+| Intake (`scripts/sdlc_intake.py`, `sdlc_run.py intake`) | Picks the cards in Jira - only the ones on the board, with the assignee and in the column of a rule of the company (`sdlc.intake.rules`) - and sets going again the ones that stopped, by the comments people write on them (`@jarvis <answer>`, `@jarvis ok` from an approver, `@jarvis resume`) or by an approver moving the card. One command for every company (`intake --all`), run on a schedule: `setups/windows/schedule-intake.ps1` or the `jarvis-sdlc-intake` workflow. Jira never calls the machine |
+| Runner (`setups/github/`) | Five GitHub Actions workflows: the flow, the scheduled intake, the retry of cards that stopped at the usage limit, the closing after the publication and the placeholder of the future automated tests |
+| Slack bridge (`setups/slack/`, optional) | Turns mentions to the bot into `plan`, `answer` and `approve`; accepts the OK only from the Slack user ids listed as approvers |
+| Central dashboard (`setups/dashboard/`, optional) | One page with every card and its stage, fed by what the runs send; `dashboard.public_url` is the address of the links when the page is reached through a tunnel |
 
 ## Where a card starts and where people answer
 

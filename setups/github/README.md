@@ -1,6 +1,8 @@
 # jarvis-sdlc on GitHub Actions
 
-<p align="center"><a href="../../README.md">← README</a> · <a href="../../documents/sdlc.md">How jarvis-sdlc works</a> · <a href="../../documents/sdlc-setup.md">Setup guide</a> · <b>English</b> · <a href="README.pt-BR.md">Português</a></p>
+<p align="center"><a href="../../README.md">← README</a> · <a href="../../documents/sdlc.md">How jarvis-sdlc works</a> · <a href="../../documents/sdlc-setup.md">Setup guide</a> · <a href="https://github.com/awilliamcs/JarvisAI/wiki">Wiki</a> · <b>English</b> · <a href="README.pt-BR.md">Português</a></p>
+
+**Where it fits.** The runner of `jarvis-sdlc`: these workflows start the orchestrator for each command of a card, run the scheduled intake, retry the cards stopped at the usage limit and close a card after the deploy. **In the Wiki:** the workflows as scheduled jobs and their contracts in [APIs and integrations](https://github.com/awilliamcs/JarvisAI/wiki/APIs-and-integrations); the tokens and secrets they use in [Security](https://github.com/awilliamcs/JarvisAI/wiki/Security); the life of a card in [Flows and states](https://github.com/awilliamcs/JarvisAI/wiki/Flows-and-states).
 
 Five workflows take a card (a Jira card, or a GitHub issue for a company with `tracker: "github"`) through the flow on a runner. They are installed in the **code repository** of the company, one repository per company:
 

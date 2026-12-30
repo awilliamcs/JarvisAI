@@ -1,6 +1,8 @@
 # Setting up jarvis-sdlc: Jira + Slack + GitHub
 
-<p align="center"><a href="../README.md">← README</a> · <a href="sdlc.md">How jarvis-sdlc works</a> · <b>English</b> · <a href="pt-BR/sdlc-setup.md">Português</a></p>
+<p align="center"><a href="../README.md">← README</a> · <a href="sdlc.md">How jarvis-sdlc works</a> · <a href="https://github.com/awilliamcs/JarvisAI/wiki">Wiki</a> · <b>English</b> · <a href="pt-BR/sdlc-setup.md">Português</a></p>
+
+**In the Wiki.** Who may approve, answer and command a card, and what each credential can reach: [Security](https://github.com/awilliamcs/JarvisAI/wiki/Security); the rules behind each setting: [Business rules guide](https://github.com/awilliamcs/JarvisAI/wiki/Business-rules-guide).
 
 This guide takes one company from nothing to its first card running through `jarvis-sdlc`. What the flow is and how
 it behaves is in [sdlc.md](sdlc.md); this file is only the setup, in the order that lets you test each piece before

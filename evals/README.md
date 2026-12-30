@@ -1,5 +1,7 @@
 # Evals of Jarvis IA
 
+<p align="center"><a href="../README.md">← README</a> · <a href="../documents/evals.md">Evals guide</a> · <a href="../CONTRIBUTING.md">Contributing</a> · <a href="https://github.com/awilliamcs/JarvisAI/wiki/As-Is-quality">Wiki: quality</a></p>
+
 Cases that run the real prompts of Jarvis (agents, stages, skill descriptions) against a small fixed repository and grade what comes out. The guide - why, when to run, how a case is born - is in [documents/evals.md](../documents/evals.md). This file is the reference of the format.
 
 ```

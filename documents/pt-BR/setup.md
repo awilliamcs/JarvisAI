@@ -1,6 +1,8 @@
 # Setup inicial e rotinas do Jarvis IA
 
-<p align="center"><a href="../../README.pt-BR.md">← README</a> · <a href="../setup.md">English</a> · <b>Português</b></p>
+<p align="center"><a href="../../README.pt-BR.md">← README</a> · <a href="https://github.com/awilliamcs/JarvisAI/wiki">Wiki</a> · <a href="../setup.md">English</a> · <b>Português</b></p>
+
+**Na Wiki** (em inglês). O que significa cada configuração do arquivo e quem a usa: [Data](https://github.com/awilliamcs/JarvisAI/wiki/Data); como as partes instaladas aqui se encaixam: [Architecture](https://github.com/awilliamcs/JarvisAI/wiki/Architecture).
 
 Guia do que precisa ser feito, uma vez por máquina, para usar as skills `jarvis` e `jarvis-dev`, e referência dos scripts de setup e das rotinas que a skill executa sozinha.
 
@@ -277,7 +279,7 @@ O `tracker` é `jira` por padrão (`null` é Jira), então nada muda para as emp
 
 ## 4b. JEV (TypeSafe) - opcional
 
-O JEV é o modelo de decisão da TypeSafe ("System One"): recebe texto e perguntas tipadas e devolve uma opção, um nível ou uma probabilidade com confiança calibrada, em ~100 ms, cobrando só tokens de entrada (US$ 0,042 por milhão). **Não é um LLM** e não escreve nada. No Jarvis ele assiste decisões pequenas: escopo da feature, agente por tarefa, dimensões implícitas, lint semântico dos critérios, granularidade das tarefas, deduplicação de lições, relevância de regras do Constitution e, no roteador `/jarvis`, a escolha do agente. Tudo documentado em [skills/jarvis-dev/references/jev.md](../../skills/jarvis-dev/references/jev.md).
+O JEV é o modelo de decisão da TypeSafe ("System One"): recebe texto e perguntas tipadas e devolve uma opção, um nível ou uma probabilidade com confiança calibrada, em ~100 ms, cobrando só tokens de entrada (US$ 0,042 por milhão). **Não é um LLM** e não escreve nada. No Jarvis ele assiste decisões pequenas: escopo da feature, agente por tarefa, dimensões implícitas, lint semântico dos critérios, granularidade das tarefas, deduplicação de lições, relevância de regras do Constitution e, no roteador `/jarvis`, a escolha do agente. Tudo documentado em [jev.md](../../skills/jarvis-dev/references/jev.md).
 
 Dois blocos, **separados**, no arquivo de configuração:
 
@@ -306,6 +308,8 @@ Dois blocos, **separados**, no arquivo de configuração:
 2. Rode `--enable jev` para o alvo (`--company <id>` ou `--jev-global`). O setup testa a chave antes de gravar (`--skip-test` pula).
 3. Chave no arquivo (`store_key: true`, texto puro) ou na variável de ambiente do usuário (`store_key: false`; bloco `# >>> jarvis-jev >>>` no Linux/macOS). Reinicie o editor se foi para variável.
 
+No fluxo, a skill anuncia o estado do JEV junto com a empresa e usa uma regra única para toda decisão: `act` (confiança acima do limiar) = segue a resposta e anuncia em uma linha; `hint` = dica; `defer` = decide como hoje; `shadow` = só registro, com a concordância LLM×JEV medida no painel. O `statistics.md` e o painel mostram tokens, custo estimado e o destino de cada decisão. Mecânica, catálogo, limiares, calibração e privacidade: [jev.md](../../skills/jarvis-dev/references/jev.md).
+
 Variáveis de sessão: `JARVIS_JEV=0` desliga tudo; `JARVIS_JEV_SHADOW=1` força o modo sombra; `JARVIS_JEV_CACHE=0` desliga o cache de respostas (`<JARVIS_ARTIFACTS_DIR>/.stats/jev-cache/`); `TYPESAFE_BASE_URL` troca a URL quando o bloco não define `base_url` (ex.: proxy LiteLLM).
 
 Segurança e privacidade: a chave fica em texto puro, como o token do Jira; o `list`, o `resolve`, o `--show` e as estatísticas só mostram a origem. Só texto de artefatos e do pedido vai ao JEV - nunca código-fonte, diffs ou segredos. O painel e o `statistics.md` da feature mostram tokens, custo estimado e o que a skill fez com cada decisão.
@@ -328,7 +332,7 @@ O [RTK](https://github.com/rtk-ai/rtk) é um proxy de linha de comando que resum
 - O hook do RTK vive no frontmatter das skills e, colocado pelo instalador, no de cada agente do Jarvis (na instalação como plugin, o Claude Code ignora hooks de agentes e as skills põem a instrução do RTK no prompt dos sub-agentes); só vale para eles: **não rode `rtk init -g`** para o Jarvis (ele liga o RTK em todas as sessões do Claude Code, inclusive fora do Jarvis, e ignora o `rtk.enabled`).
 - Ligado, o setup desliga o aviso "No hook installed - run rtk init -g" do RTK (`suppress_hook_warning = true` no config.toml do próprio RTK, com backup; o `rtk_bridge.py quiet` faz o mesmo).
 - `JARVIS_RTK=0` desliga na hora; `JARVIS_RTK_BIN` aponta para outro executável.
-- Conferir: `python scripts/rtk_bridge.py status`. A economia aparece no painel, por execução, e no resumo geral.
+- Conferir: `python scripts/rtk_bridge.py status`; `python scripts/rtk_bridge.py gain` dá os totais do projeto atual (JSON). A economia aparece no painel, por execução (a diferença entre duas leituras de `rtk gain -p`, no início e no fim), e no resumo geral, com o custo evitado estimado.
 
 <p align="right"><a href="#top">↑ topo</a></p>
 
@@ -352,7 +356,7 @@ Cada empresa pode apontar um agente seu para o fim do **Execute**, da **Validati
 | `python scripts/jarvis_company.py custom-agent acme --stage execute` | 0 = ok · 1 = nenhum · 3 = arquivo ausente |
 | `python setups/setup.py --show` | Bloco "agents", por empresa |
 
-**O que colocar nele:** uma revisão de segurança na Validation, os padrões de código da empresa no Execute, o checklist de entrega na Entrega. Há ideias por etapa no [README](../../README.pt-BR.md#agentes-personalizados-por-empresa) e um arquivo pronto para copiar em [examples/custom-agent-example.md](../examples/custom-agent-example.md). Guarde o arquivo da empresa fora deste repositório.
+**O que colocar nele:** uma revisão de segurança na Validation, os padrões de código da empresa no Execute, o checklist de entrega na Entrega. Há ideias por etapa no [README](jarvis-dev.md#agentes-personalizados-por-empresa) e um arquivo pronto para copiar em [examples/custom-agent-example.md](../examples/custom-agent-example.md). Guarde o arquivo da empresa fora deste repositório.
 
 Procedimento completo: [delegation.md › Custom agents of the company](../../skills/jarvis-dev/references/delegation.md#custom-agents-of-the-company).
 
@@ -378,7 +382,7 @@ Cada empresa pode apontar para **um agente de guardrails**: um arquivo com as re
 | `python scripts/jarvis_company.py guardrails acme` | 0 = ok · 1 = nenhum · 3 = arquivo ausente |
 | `python setups/setup.py --show` | Bloco "guardrails", por empresa |
 
-**O que colocar nele:** regras curtas e numeradas que precisam valer sempre, cada uma dizendo o que a quebra - "dado pessoal nunca vai para log", "toda consulta filtra pelo tenant", "nenhuma dependência nova sem decisão registrada", "migrations mantêm a versão anterior funcionando". Há temas e exemplos no [README](../../README.pt-BR.md#guardrails-por-empresa) e um arquivo pronto para copiar em [examples/guardrails-example.md](../examples/guardrails-example.md). O arquivo entra no prompt de todas as etapas: mantenha curto e nunca coloque segredo nele.
+**O que colocar nele:** regras curtas e numeradas que precisam valer sempre, cada uma dizendo o que a quebra - "dado pessoal nunca vai para log", "toda consulta filtra pelo tenant", "nenhuma dependência nova sem decisão registrada", "migrations mantêm a versão anterior funcionando". Há temas e exemplos no [README](jarvis-dev.md#guardrails-por-empresa) e um arquivo pronto para copiar em [examples/guardrails-example.md](../examples/guardrails-example.md). O arquivo entra no prompt de todas as etapas: mantenha curto e nunca coloque segredo nele.
 
 Procedimento completo: [delegation.md › Guardrails of the company](../../skills/jarvis-dev/references/delegation.md#guardrails-of-the-company).
 

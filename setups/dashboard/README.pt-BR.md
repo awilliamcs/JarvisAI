@@ -1,6 +1,8 @@
 # Painel central
 
-<p align="center"><a href="../../README.pt-BR.md">← README</a> · <a href="../../documents/pt-BR/sdlc.md">Como o jarvis-sdlc funciona</a> · <a href="../../documents/pt-BR/sdlc-setup.md">Guia de configuração</a> · <a href="README.md">English</a> · <b>Português</b></p>
+<p align="center"><a href="../../README.pt-BR.md">← README</a> · <a href="../../documents/pt-BR/sdlc.md">Como o jarvis-sdlc funciona</a> · <a href="../../documents/pt-BR/sdlc-setup.md">Guia de configuração</a> · <a href="https://github.com/awilliamcs/JarvisAI/wiki">Wiki</a> · <a href="README.md">English</a> · <b>Português</b></p>
+
+**Onde se encaixa.** Uma página com todos os cards do `jarvis-sdlc` e a etapa de cada um, alimentada pelo que as execuções enviam; `dashboard.public_url` é o endereço dos links quando a página é acessada por um túnel. **Na Wiki** (em inglês): os endpoints e o contrato OpenAPI em [APIs and integrations](https://github.com/awilliamcs/JarvisAI/wiki/APIs-and-integrations); os tokens, o login e o bloqueio de um endereço que tenta adivinhar em [Security](https://github.com/awilliamcs/JarvisAI/wiki/Security).
 
 Opcional. Sem ele nada muda: cada máquina mantém o seu painel local (`stats_dashboard.py`, só em 127.0.0.1).
 Com ele, as execuções **enviam** os seus snapshots para um único endereço, e os cards executados por runners de vida
