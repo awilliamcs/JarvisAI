@@ -335,7 +335,8 @@ class Client:
 
     def get_issue(self, ref, board=True):
         """The issue reduced to the fields of the card (the same as jira_client.get_issue, plus GitHub's own). With a
-        board, `board` says whether the issue is on it and in which column, and `status` is that column."""
+        board, `board` says whether the issue is on it and in which column, and `status` is that column; a board that
+        cannot be read (no Projects permission, for one) does not hide the issue: `board.error` says why."""
         n = self.number(ref)
         raw = self.request("GET", f"/issues/{n}") or {}
         if raw.get("pull_request"):
@@ -365,7 +366,11 @@ class Client:
             "url": raw.get("html_url") or "",
         }
         if board and self.board:
-            item = self.board_item(n)
+            try:
+                item = self.board_item(n)
+            except GitHubIssuesError as e:
+                card["board"] = {"project": self.board_label(), "on_board": False, "status": "", "error": str(e)}
+                return card
             card["board"] = {"project": self.board_label(), "on_board": bool(item["item_id"]), "status": item["status"]}
             if item["item_id"] and item["status"]:
                 card["status"] = item["status"]

@@ -131,11 +131,14 @@ class BoardReadTest(unittest.TestCase):
         self.assertEqual(fake.graphql_urls, ["https://ghe.acme.com/api/graphql"])
         self.assertEqual(github_api.graphql_url_for("https://api.github.com"), "https://api.github.com/graphql")
 
-    def test_sem_permissao_de_projects(self):
+    def test_sem_permissao_de_projects_a_issue_ainda_e_lida(self):
+        issue = client(FakeBoard(scopes_error=True, labels=("jarvis:approved",))).get_issue("GH-7")
+        self.assertEqual((issue["summary"], issue["status"]), ("Export orders", "jarvis:approved"))
+        self.assertIn("Projects permission", issue["board"]["error"])
+        self.assertNotIn(TOKEN, issue["board"]["error"])
         with self.assertRaises(gic.GitHubIssuesError) as ctx:
-            client(FakeBoard(scopes_error=True)).get_issue("GH-7")
+            client(FakeBoard(scopes_error=True)).set_status("GH-7", "in_progress")
         self.assertIn("Projects permission", str(ctx.exception))
-        self.assertNotIn(TOKEN, str(ctx.exception))
 
     def test_descreve_o_quadro(self):
         info = client(FakeBoard()).describe_board()
@@ -222,6 +225,11 @@ class BoardApprovalTest(unittest.TestCase):
         self.assertTrue(any("'Todo'" in p and "github_status.approved" in p for p in problems), problems)
         problems = card_ready.check_card(self.BLOCK, self.issue(on_board=False))
         self.assertTrue(any("not on the board" in p for p in problems), problems)
+
+    def test_quadro_ilegivel_nao_deixa_pronto(self):
+        issue = client(FakeBoard(scopes_error=True, labels=("jarvis:approved",))).get_issue("GH-7")
+        problems = card_ready.check_card(self.BLOCK, issue)
+        self.assertTrue(any("could not be read" in p for p in problems), problems)
 
     def test_com_quadro_o_rotulo_nao_conta(self):
         problems = card_ready.check_card(self.BLOCK, self.issue(column="Todo", labels=("jarvis:approved",)))

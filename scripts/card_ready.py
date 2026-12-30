@@ -115,7 +115,9 @@ def check_issue(block, issue):
         columns = block.get("github_status") if isinstance(block.get("github_status"), dict) else {}
         wanted = columns.get("approved")
         if isinstance(wanted, str) and wanted.strip():
-            if not board.get("on_board"):
+            if board.get("error"):
+                problems.append(f"the board {board.get('project')} could not be read: {board['error']}")
+            elif not board.get("on_board"):
                 problems.append(f"the issue is not on the board {board.get('project')} (companies[].github.project)")
             elif fold(board.get("status")) != fold(wanted):
                 problems.append(f"the issue is in the column '{board.get('status') or '(none)'}' of the board, not in "
