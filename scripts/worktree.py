@@ -112,6 +112,9 @@ def branch_name(pattern, key):
     name = pattern.replace("{key}", str(key))
     if git(".", "check-ref-format", "--branch", name)[0] != 0:
         raise WorktreeError("FAILED", f"'{name}' is not a valid branch name")
+    import git_guard
+    if git_guard.is_forbidden(name):
+        raise WorktreeError("FAILED", git_guard.forbidden_message(name))
     return name
 
 

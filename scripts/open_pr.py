@@ -51,6 +51,7 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 if HERE not in sys.path:
     sys.path.insert(0, HERE)
 
+import git_guard  # noqa: E402
 import github_api  # noqa: E402
 import worktree  # noqa: E402
 from github_api import REMOTE_RE, api_base, parse_remote  # noqa: E402,F401  (kept importable from here)
@@ -73,6 +74,8 @@ def branch_name(block, key):
         raise PrError("FAILED", f"sdlc.branch = '{pattern}' has no {{key}}: every card needs its own branch")
     if git(".", "check-ref-format", "--branch", name)[0] != 0:
         raise PrError("FAILED", f"'{name}' is not a valid branch name (sdlc.branch)")
+    if git_guard.is_forbidden(name):
+        raise PrError("FAILED", git_guard.forbidden_message(name))
     return name
 
 
@@ -275,6 +278,23 @@ def comment(root, block, company_id, text, opener=None, env=None):
         return "NO_PR"
     hub.request("POST", f"/issues/{existing[0]['number']}/comments", {"body": text})
     return "COMMENTED"
+
+
+def merged_prs(root, block, company_id, opener=None, env=None):
+    """URLs of the pull requests of the current branch that are merged (git_guard.py R1: the flow never merges one, so a
+    merged one after an agent stage means a tool did it). [] when there is none; PrError when the forge cannot be read."""
+    head = git(root, "rev-parse", "--abbrev-ref", "HEAD")[1]
+    remote, _ = pick_remote(root, head, None)
+    parsed = parse_remote(git(root, "remote", "get-url", remote)[1]) if remote else None
+    if not parsed:
+        raise PrError("UNSUPPORTED", "the repository has no remote in a form this script knows")
+    token = token_for(block, company_id, env)
+    if not token:
+        raise PrError("NO_TOKEN", "no token to read the pull requests")
+    hub = GitHub(parsed[0], parsed[1], parsed[2], token, opener)
+    query = urllib.parse.urlencode({"head": f"{parsed[1]}:{head}", "state": "closed"})
+    return [p.get("html_url") or str(p.get("number")) for p in (hub.request("GET", f"/pulls?{query}") or [])
+            if p.get("merged_at")]
 
 
 def open_pr(root, block, company_id, key, text, opener=None, env=None, pushed=None, draft=None, details=None):

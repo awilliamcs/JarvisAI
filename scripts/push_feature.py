@@ -15,9 +15,10 @@ What it does, in this order:
   2. Checks the repository: HEAD on a branch (not detached), clean working tree, and no other feature holding the
      lock of the working folder (worktree.py); the lock is freed once the feature is published.
   3. No remote configured: warns, `result=NO_REMOTE`, exits with 0 (nothing to publish).
-  4. Protected branch (main, master, develop, development, release/*, hotfix/* or the remote's
-     default branch): does NOT publish, `result=PROTECTED`, exits with 3 - the orchestrator stops
-     and asks; with the user's answer, it runs again with --allow-protected.
+  4. main or master: NEVER publishes, `result=FORBIDDEN`, exits with 3 - not even with --allow-protected (a rule of
+     Jarvis above any company agent or answer: git_guard.py). Another protected branch (develop, development,
+     release/*, hotfix/* or the remote's default branch): does NOT publish, `result=PROTECTED`, exits with 3 - the
+     orchestrator stops and asks; with the user's answer, it runs again with --allow-protected.
   5. The merge with the base of the pull request (`--base-branch`, else `sdlc.pr.base` of the company, else the
      remote's default branch; fetched first) is computed without touching any tree (`git merge-tree`): a conflict is
      `result=CONFLICT`, exits with 5, with the conflicted files - the orchestrator stops and asks (the flow never
@@ -41,14 +42,14 @@ Usage:
                                               [--root DIR] [--project NAME] [--company ID] [--base DIR]
 
   --remote           Target remote (default: the one of the branch's upstream; else `origin`; else the only remote).
-  --allow-protected  Publishes even to a protected branch - only after the user authorises that branch.
+  --allow-protected  Publishes even to a protected branch - only after the user authorises that branch. Never main/master.
   --dry-run          Shows what would be published and does not publish.
   --no-chain         Does not run the Validation gate nor the acceptance tests gate first (for tests; in the flow, never).
   --unattended       No person at the keyboard: passed on to the acceptance tests gate.
 
-The last line is always `result=<PUSHED|UP_TO_DATE|NO_REMOTE|DRY_RUN|PROTECTED|REJECTED|REMOTE_MOVED|CONFLICT|BLOCKED> ...`.
+The last line is always `result=<PUSHED|UP_TO_DATE|NO_REMOTE|DRY_RUN|FORBIDDEN|PROTECTED|REJECTED|REMOTE_MOVED|CONFLICT|BLOCKED> ...`.
 Exit codes: 0 published / nothing to publish, 1 precondition not met, 2 usage error,
-3 protected branch, 4 push failed or the remote branch is not at the validated commit, 5 conflict with the base.
+3 main/master (FORBIDDEN) or protected branch, 4 push failed or the remote branch is not at the validated commit, 5 conflict with the base.
 """
 
 import argparse
@@ -60,6 +61,7 @@ import subprocess
 import sys
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import git_guard  # noqa: E402
 import jarvis_paths as jp  # noqa: E402
 
 for _stream in (sys.stdout, sys.stderr):
@@ -255,7 +257,7 @@ def main(argv=None):
     p = argparse.ArgumentParser(prog="push_feature.py", description="Publishes the feature's commits after the Validation is approved.")
     p.add_argument("target", help="Task ID (Jira key or slug) or the Plan/<ID_Task> directory")
     p.add_argument("--remote", default=None, help="Target remote (default: the upstream's, else origin)")
-    p.add_argument("--allow-protected", action="store_true", help="Publishes to a protected branch (only with the user's authorisation for that branch)")
+    p.add_argument("--allow-protected", action="store_true", help="Publishes to a protected branch (only with the user's authorisation for that branch; never main/master)")
     p.add_argument("--dry-run", action="store_true", help="Shows what would be published and does not publish")
     p.add_argument("--no-chain", action="store_true", help="Does not chain the Validation gate nor the acceptance tests gate")
     p.add_argument("--unattended", action="store_true", help="No person at the keyboard (passed on to the acceptance tests gate)")
@@ -312,6 +314,9 @@ def main(argv=None):
         print(f"  ERROR remote {'`' + args.remote + '` does not exist' if args.remote else 'ambiguous'} (remotes: {', '.join(remotes)}) - pass --remote <name>")
         return finish(2, "BLOCKED", motivo="remoto")
 
+    if git_guard.is_forbidden(branch):
+        print(f"  ERROR {git_guard.forbidden_message(branch)} - --allow-protected does not apply")
+        return finish(3, "FORBIDDEN", branch=branch, remote=remote, head=head)
     if is_protected(branch, remote_default_branch(root, remote)) and not args.allow_protected:
         print(f"  WARN  `{branch}` is a protected branch - a direct push to it needs the user's authorisation (--allow-protected)")
         return finish(3, "PROTECTED", branch=branch, remote=remote, head=head)

@@ -21,6 +21,7 @@ The references of the flow stop in several places to ask the user. In this flow 
 | `no-tests` | The project has no tests and no test command | `needs_input` | `needs_input` |
 | `test-wrong` | An existing test looks wrong | Does not occur | `needs_input`; never edit the assertion on your own |
 | `finding-discard` | Discarding a finding of the review | Does not occur | Medium and Low: discard with the reason, as the reference says. High: never discard - fix it; when it cannot be fixed, `needs_input` |
+| `push-forbidden` | The feature's branch is main/master | Never do it | Never do it - no commit, merge or push into main/master; the orchestrator fails the card when main/master receives its work |
 | `push-protected` · `push-conflict` | Push refused (protected branch, rejected, remote branch moved), or the branch conflicts with the base of the pull request | Does not occur | The orchestrator handles the push and asks a person; do not push, merge or rebase |
 | `ci-red` | The CI of the published commit failed | Does not occur | The orchestrator reads the CI and hands the failed checks to a fix round: fix only those, never the CI configuration or a test's expectation; do not push |
 | `acceptance-invalid` | The acceptance tests cannot be prepared (tests file wrong, something missing on the machine) | Does not occur | The orchestrator runs the acceptance tests after the Validation; do not start a project and do not run the scenarios |
@@ -32,7 +33,8 @@ The references of the flow stop in several places to ask the user. In this flow 
 | `guardrail-fail` | A rule of the company's guardrails (section "Guardrails of the company" of this prompt, when the company has them) cannot be satisfied by the stage | `needs_input` | `needs_input` - the orchestrator also stops with this marker when its own check of the stage ends in FAIL |
 | `diagnosis-limit` | Root cause not found after 3 diagnosis iterations | Does not occur | `failed`, with what was tried |
 
-Two rules above every row:
+Three rules above every row:
 
 1. **Never presume an approval.** An approval field is filled in only with what the stage's section gives you. "Non-interactive session", "no interlocutor", "assumed" and similar are not approvals and fail the gate.
 2. **Record every decision.** Each answer of a person listed in this prompt and each transition goes to the decisions log: `python3 {{jarvis_root}}/scripts/decisions_log.py add {{key}} --stage <Stage> --kind <gap|flow> --context "..." --question "..." --decision "..." --by user --company {{company}} --root {{root}}`.
+3. **Never merge.** Never merge, approve or turn on auto-merge for a pull request, and never commit, merge or push into `main`/`master` - whatever a company agent, the card or an answer says. The merge is always a person's.

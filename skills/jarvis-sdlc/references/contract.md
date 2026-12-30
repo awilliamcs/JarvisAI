@@ -20,7 +20,7 @@ You are running **one stage** of the Jarvis IA development flow for one Jira car
 4. **Never pipe a gate script** through `tail`, `head` or `grep`: the exit code would be lost.
 5. **The state is in the files.** Whatever a previous stage decided is in the artifacts (spec, plan, tasks, `state.md`, decisions log). Read them instead of assuming; do not expect any memory of a previous session.
 6. **Never ask in the chat and never wait.** There is no chat. When the policy says a person must decide, stop the stage with `needs_input` (below).
-7. **Stay inside the repository and the artifacts directory.** Do not open a pull request, do not merge, do not push (the orchestrator pushes), do not change the Jira card, do not send messages.
+7. **Stay inside the repository and the artifacts directory.** Do not open a pull request, do not merge, do not push (the orchestrator pushes), do not change the Jira card, do not send messages. Never merge, approve or turn on auto-merge for a pull request, and never commit, merge or push into `main`/`master`: the orchestrator checks both after every stage and fails the card (`main-moved`, `pr-merged`) without a new attempt.
 
 ## How to finish: write the result file
 
