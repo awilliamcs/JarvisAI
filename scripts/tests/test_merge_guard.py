@@ -230,5 +230,110 @@ class SdlcGuardTest(unittest.TestCase):
         self.assertNotEqual(result.get("stop"), "pr-merged")
 
 
+class HookTest(unittest.TestCase):
+    """PreToolUse das skills e agentes: nega o comando que quebra R1 ou R2; o resto passa."""
+
+    def setUp(self):
+        self.tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(self.tmp.cleanup)
+        self.repo = repo(os.path.join(self.tmp.name, "repo"))
+
+    def denied(self, command, cwd=None):
+        return git_guard.check_command(command, cwd or self.repo)
+
+    def test_r1_merge_aprovacao_e_auto_merge(self):
+        for cmd in ("gh pr merge 12 --squash", "gh pr merge --auto --merge", "gh pr review 3 --approve -b ok",
+                    "gh api -X PUT repos/acme/loja/pulls/12/merge", "curl -X PUT https://api.github.com/repos/a/b/pulls/7/merge",
+                    "gh api graphql -f query='mutation { enablePullRequestAutoMerge(input: {}) { clientMutationId } }'",
+                    "gh api graphql -f query='mutation { mergePullRequest(input: {}) { clientMutationId } }'",
+                    "glab mr merge 4", "az repos pr update --id 9 --auto-complete true"):
+            self.assertIsNotNone(self.denied(cmd), cmd)
+
+    def test_r1_o_que_pode(self):
+        for cmd in ("gh pr create --draft --title t --body b", "gh pr view 3", "gh pr ready 3", "gh pr review 3 --comment -b x",
+                    "gh pr list --state merged", "git log --merges", "git merge-base HEAD origin/main"):
+            self.assertIsNone(self.denied(cmd), cmd)
+
+    def test_r2_commit_e_merge_na_main(self):
+        self.assertIsNotNone(self.denied('git commit -m "feat: x"'))
+        self.assertIsNotNone(self.denied("git merge feature/NN-1"))
+        self.assertIsNotNone(self.denied("git cherry-pick abc123"))
+        self.assertIsNone(self.denied("git merge --abort"))
+        self.assertIsNone(self.denied("git status && git log -1"))
+        git(self.repo, "checkout", "-q", "-b", "feature/NN-1")
+        self.assertIsNone(self.denied('git commit -m "feat: x"'))
+        self.assertIsNone(self.denied("git merge origin/main"))     # trazer a base para a feature pode
+        self.assertIsNotNone(self.denied(f'git -C "{self.repo}" checkout main && git commit -m x', cwd=self.tmp.name) or
+                             self.denied("git checkout main; git push"))
+
+    def test_r2_git_menos_c_e_cd(self):
+        self.assertIsNotNone(self.denied(f'git -C "{self.repo}" commit -m x', cwd=self.tmp.name))
+        self.assertIsNotNone(self.denied(f'cd "{self.repo}" && git merge x', cwd=self.tmp.name))
+        git(self.repo, "checkout", "-q", "-b", "feature/NN-1")
+        self.assertIsNone(self.denied(f'git -C "{self.repo}" commit -m x', cwd=self.tmp.name))
+
+    def test_r2_push(self):
+        git(self.repo, "checkout", "-q", "-b", "feature/NN-1")
+        for cmd in ("git push origin main", "git push origin HEAD:main", "git push origin +HEAD:refs/heads/master",
+                    "git push --all origin", "git push --mirror", "git push origin --delete main", "git push -f origin x:master"):
+            self.assertIsNotNone(self.denied(cmd), cmd)
+        for cmd in ("git push", "git push -u origin feature/NN-1", "git push origin HEAD", "git push origin HEAD:feature/NN-1",
+                    "git push origin main-fix"):
+            self.assertIsNone(self.denied(cmd), cmd)
+        git(self.repo, "checkout", "-q", "main")
+        self.assertIsNotNone(self.denied("git push"))
+        self.assertIsNotNone(self.denied("git push origin HEAD"))
+
+    def test_r2_mover_a_ref(self):
+        self.assertIsNotNone(self.denied("git branch -f main feature/NN-1"))
+        self.assertIsNotNone(self.denied("git update-ref refs/heads/master abc"))
+        self.assertIsNone(self.denied("git branch -f feature/NN-1 main"[:-5] + " HEAD"))
+
+    def test_hook_claude_nega_com_decisao(self):
+        out, err = io.StringIO(), io.StringIO()
+        payload = '{"tool_name": "Bash", "tool_input": {"command": "gh pr merge 1"}, "cwd": ' + json_str(self.repo) + "}"
+        self.assertEqual(git_guard.cmd_hook("claude", stdin=payload, out=out, err=err), 0)
+        answer = __import__("json").loads(out.getvalue())["hookSpecificOutput"]
+        self.assertEqual((answer["hookEventName"], answer["permissionDecision"]), ("PreToolUse", "deny"))
+        self.assertIn("merge", answer["permissionDecisionReason"])
+
+    def test_hook_codex_sai_com_2(self):
+        out, err = io.StringIO(), io.StringIO()
+        payload = '{"tool_name": "Bash", "tool_input": {"command": "git commit -m x"}, "cwd": ' + json_str(self.repo) + "}"
+        self.assertEqual(git_guard.cmd_hook("codex", stdin=payload, out=out, err=err), 2)
+        self.assertIn("main", err.getvalue())
+        self.assertEqual(out.getvalue(), "")
+
+    def test_hook_deixa_passar_o_resto(self):
+        for payload in ('{"tool_name": "Bash", "tool_input": {"command": "git status"}}', '{"tool_name": "Read"}', "nao json", ""):
+            out = io.StringIO()
+            self.assertEqual(git_guard.cmd_hook("claude", stdin=payload, out=out, err=io.StringIO()), 0)
+            self.assertEqual(out.getvalue(), "")
+
+
+def json_str(text):
+    return __import__("json").dumps(text)
+
+
+class HookWiringTest(unittest.TestCase):
+    """O hook está nas três skills, nos agentes instalados e no Codex."""
+
+    def test_skills(self):
+        root = os.path.dirname(SCRIPTS)
+        for skill in ("jarvis", "jarvis-dev", "jarvis-docs"):
+            with open(os.path.join(root, "skills", skill, "SKILL.md"), encoding="utf-8") as f:
+                front = f.read().split("\n---", 1)[0]
+            self.assertIn('/scripts/git_guard.py" hook', front, skill)
+
+    def test_agentes_e_codex(self):
+        sys.path.insert(0, os.path.join(os.path.dirname(SCRIPTS), "setups"))
+        import install
+        out = install.agent_md_for("claude", "---\nname: x\ndescription: y\n---\n# X\n", "/b")
+        self.assertIn("/b/scripts/git_guard.py", out)
+        for mode in ("all", "stats"):
+            pre = install.codex_hooks("/b", mode)["PreToolUse"][0]["hooks"]
+            self.assertTrue(any("git_guard.py" in h["command"] for h in pre), mode)
+
+
 if __name__ == "__main__":
     unittest.main()

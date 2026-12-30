@@ -30,8 +30,8 @@ directory of the skill itself; as a plugin, to the plugin root - that is why the
 instead of concatenating. In Copilot, which does not run these hooks, the `hooks:` block is removed from the frontmatter.
 
 RTK hook of the agents: the skills' hooks do not reach the commands of the subagents, so, in Claude Code, the installer
-adds to the frontmatter of EVERY agent the PreToolUse hook of rtk_bridge.py (AGENT_HOOKS, the same command of the
-skills). It is injected here, not written in the 50+ files of agents/: one source. rtk_bridge.py only rewrites with
+adds to the frontmatter of EVERY agent the PreToolUse hooks of rtk_bridge.py and git_guard.py (AGENT_HOOKS, the same
+commands of the skills; git_guard.py denies the merge of a pull request and any commit, merge or push into main/master). It is injected here, not written in the 50+ files of agents/: one source. rtk_bridge.py only rewrites with
 `rtk.enabled: true` and outside `rtk.exclude`. Claude Code ignores `hooks` in the frontmatter of PLUGIN agents: there,
 the skills fall back to the RTK line of the payload (rtk_bridge.py status says which one applies). Copilot: no hook.
 
@@ -192,8 +192,8 @@ def skill_md_for(target, text, base, skill=None, targets=None):
     return to_copilot_skill(text, skill)
 
 
-# PreToolUse hook that every agent receives in Claude Code (see the module docstring): rtk_bridge.py at the absolute
-# path of the installation. Neither ${CLAUDE_SKILL_DIR} (an agent is not a skill) nor ${CLAUDE_PLUGIN_ROOT}: in the
+# PreToolUse hooks that every agent receives in Claude Code (see the module docstring): rtk_bridge.py and git_guard.py
+# (never merge a pull request, never commit, merge or push into main/master) at the absolute path of the installation. Neither ${CLAUDE_SKILL_DIR} (an agent is not a skill) nor ${CLAUDE_PLUGIN_ROOT}: in the
 # hook of an agent outside a plugin, Claude Code refuses to run a command that references it ("Hook command references
 # ${CLAUDE_PLUGIN_ROOT} but the hook is not associated with a plugin") - and plugin agents ignore hooks anyway.
 AGENT_HOOK_MARK = "/scripts/rtk_bridge.py\""
@@ -206,6 +206,10 @@ AGENT_HOOKS = [
     "          command: 'f=\"" + BASE_PLACEHOLDER + "/scripts/rtk_bridge.py\"; "
     "if [ -f \"$f\" ]; then python3 \"$f\" hook; fi; true'",
     "          timeout: 5",
+    "        - type: command",
+    "          command: 'f=\"" + BASE_PLACEHOLDER + "/scripts/git_guard.py\"; "
+    "if [ -f \"$f\" ]; then python3 \"$f\" hook; fi; true'",
+    "          timeout: 10",
 ]
 
 
@@ -588,15 +592,17 @@ def codex_hook_command(python, base, script):
 
 
 def codex_hooks(base, mode="all"):
-    """The `hooks` object of Codex's hooks.json for an installation in `base`. mode: all | stats (no RTK hook) | none."""
+    """The `hooks` object of Codex's hooks.json for an installation in `base`. mode: all | stats (no RTK hook; git_guard
+    stays) | none."""
     def handler(script, **extra):
         return dict({"type": "command", "command": codex_hook_command("python3", base, script),
                      "commandWindows": codex_hook_command("python", base, script)}, **extra)
     hooks = {}
     if mode == "none":
         return hooks
-    if mode == "all":
-        hooks["PreToolUse"] = [{"matcher": "Bash", "hooks": [handler("rtk_bridge.py", timeout=5)]}]
+    # git_guard.py (never merge a pull request, never main/master) in every mode but none; RTK only with mode all
+    pre = ([handler("rtk_bridge.py", timeout=5)] if mode == "all" else []) + [handler("git_guard.py", timeout=10)]
+    hooks["PreToolUse"] = [{"matcher": "Bash", "hooks": pre}]
     for event in CODEX_STATS_EVENTS:
         group = {"hooks": [handler("stats.py", timeout=30, **{"async": True})]}
         if event == "PostToolUse":

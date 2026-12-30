@@ -4,8 +4,8 @@ description: Jarvis IA SDD flow. Asks for the company (Jira, artifacts and langu
 argument-hint: "[company <id>] <quick | constitution | jira | specify | plan | tasks | implement | validate | validation | delivery | resume | version> <Jira card or GitHub issue, feature or request>"
 metadata:
   version: "2.18"
-# Hooks for the statistics dashboard (stats.py, in the background), for the dashboard link on questions (ask-link) and for RTK
-# (rtk_bridge.py), active only while the skill is in use. The scripts live in <jarvis-root>/scripts (shared by the skills); each
+# Hooks for the statistics dashboard (stats.py, in the background), for the dashboard link on questions (ask-link), for RTK
+# (rtk_bridge.py) and for the rules no agent overrides - never merge, never main/master (git_guard.py), active only while the skill is in use. The scripts live in <jarvis-root>/scripts (shared by the skills); each
 # command tests the candidate roots in order: the skill's ../.., the plugin root, the plugin root's ../.. (outside a plugin,
 # CLAUDE_PLUGIN_ROOT is this skill's directory) and the installation base. Details: references/statistics.md and delegation.md.
 hooks:
@@ -15,6 +15,9 @@ hooks:
         - type: command
           command: 'for d in "${CLAUDE_SKILL_DIR}/../.." "${CLAUDE_PLUGIN_ROOT}" "${CLAUDE_PLUGIN_ROOT}/../.." "__JARVIS_BASE__"; do if [ -f "$d/scripts/rtk_bridge.py" ]; then python3 "$d/scripts/rtk_bridge.py" hook; break; fi; done; true'
           timeout: 5
+        - type: command
+          command: 'for d in "${CLAUDE_SKILL_DIR}/../.." "${CLAUDE_PLUGIN_ROOT}" "${CLAUDE_PLUGIN_ROOT}/../.." "__JARVIS_BASE__"; do if [ -f "$d/scripts/git_guard.py" ]; then python3 "$d/scripts/git_guard.py" hook; break; fi; done; true'
+          timeout: 10
     - matcher: "AskUserQuestion"
       hooks:
         - type: command

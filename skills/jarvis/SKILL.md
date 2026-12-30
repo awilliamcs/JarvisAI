@@ -5,7 +5,8 @@ argument-hint: "[agent | quick | dev | docs | agents | general-summary [company]
 metadata:
   version: "2.18"
 # Hooks, active only while the skill is in use: RTK (rtk_bridge.py, in <jarvis-root>/scripts = this skill's ../../scripts, with
-# `rtk.enabled: true` in the configuration file) and the statistics dashboard (stats.py, in the background) of the compact
+# `rtk.enabled: true` in the configuration file), the rules no agent overrides (git_guard.py: never merge a pull request,
+# never commit, merge or push into main/master) and the statistics dashboard (stats.py, in the background) of the compact
 # flow (`/jarvis quick`), which this skill runs without activating jarvis-dev - the same hooks as the flow's; without an
 # open run they record nothing. Details: README (RTK section) and ../jarvis-dev/references/statistics.md.
 hooks:
@@ -15,6 +16,9 @@ hooks:
         - type: command
           command: 'for d in "${CLAUDE_SKILL_DIR}/../.." "${CLAUDE_PLUGIN_ROOT}" "${CLAUDE_PLUGIN_ROOT}/../.." "__JARVIS_BASE__"; do if [ -f "$d/scripts/rtk_bridge.py" ]; then python3 "$d/scripts/rtk_bridge.py" hook; break; fi; done; true'
           timeout: 5
+        - type: command
+          command: 'for d in "${CLAUDE_SKILL_DIR}/../.." "${CLAUDE_PLUGIN_ROOT}" "${CLAUDE_PLUGIN_ROOT}/../.." "__JARVIS_BASE__"; do if [ -f "$d/scripts/git_guard.py" ]; then python3 "$d/scripts/git_guard.py" hook; break; fi; done; true'
+          timeout: 10
     - matcher: "AskUserQuestion"
       hooks:
         - type: command

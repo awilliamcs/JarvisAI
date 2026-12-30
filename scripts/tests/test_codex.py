@@ -122,7 +122,9 @@ class HooksTest(unittest.TestCase):
             self.assertTrue(h["async"] and "stats.py" in h["command"] and h["command"].startswith("python3 -c "), event)
             self.assertTrue(h["commandWindows"].startswith("python -c "), event)
             self.assertNotIn("\\", h["command"])
-        self.assertNotIn("PreToolUse", install.codex_hooks("/b", "stats"))
+        self.assertIn("git_guard.py", hooks["PreToolUse"][0]["hooks"][1]["command"])   # never merge, never main/master
+        stats = install.codex_hooks("/b", "stats")["PreToolUse"][0]["hooks"]
+        self.assertEqual([("rtk_bridge.py" in h["command"], "git_guard.py" in h["command"]) for h in stats], [(False, True)])
         self.assertEqual(install.codex_hooks("/b", "none"), {})
 
     def test_command_runs_the_script_and_never_fails_without_it(self):
