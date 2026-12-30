@@ -414,7 +414,8 @@ class PullRequestTextTest(unittest.TestCase):
 class TemplateTest(unittest.TestCase):
     def test_template_tem_tracker_github_e_rotulos(self):
         self.assertIn("tracker", ct.COMPANY)
-        self.assertEqual(set(ct.COMPANY["github"]), {"repo", "api_url", "token", "store_token"})
+        self.assertEqual(set(ct.COMPANY["github"]), {"repo", "api_url", "project", "token", "store_token"})
+        self.assertEqual(set(ct.COMPANY["github"]["project"]), {"owner", "number", "status_field"})
         self.assertEqual(set(ct.SDLC["github_labels"]), set(gic.FLOW_STATUSES))
 
     def test_open_pr_continua_com_o_mesmo_parse(self):

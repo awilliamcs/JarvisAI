@@ -129,11 +129,21 @@ def graphql_url(host):
     return "https://api.github.com/graphql" if host == "github.com" else f"https://{host}/api/graphql"
 
 
-def graphql(host, token, query, variables=None, opener=None, timeout=TIMEOUT):
-    """`data` of one GraphQL request. Raises GitHubApiError, also when GitHub answers with `errors`."""
-    url = graphql_url(host)
+def graphql_url_for(api_base):
+    """GraphQL address next to a REST address: api.github.com -> /graphql; <host>/api/v3 (Enterprise) -> <host>/api/graphql."""
+    base = str(api_base or "").strip().rstrip("/")
+    if base.lower().endswith("/api/v3"):
+        return base[:-len("/v3")] + "/graphql"
+    return base + "/graphql"
+
+
+def graphql(host, token, query, variables=None, opener=None, timeout=TIMEOUT, url=None):
+    """`data` of one GraphQL request. Raises GitHubApiError, also when GitHub answers with `errors` (their `type`s, such
+    as INSUFFICIENT_SCOPES or NOT_FOUND, go in `detail`). `url` overrides the address derived from `host`."""
+    url = url or graphql_url(host)
     answer = request(url, token, "POST", "", {"query": query, "variables": variables or {}}, opener, timeout) or {}
     if answer.get("errors"):
-        detail = "; ".join(str(e.get("message") or e) for e in answer["errors"] if isinstance(e, dict))[:300]
+        detail = "; ".join(" ".join(filter(None, (str(e.get("type") or ""), str(e.get("message") or e))))
+                           for e in answer["errors"] if isinstance(e, dict))[:300]
         raise GitHubApiError(f"answered with errors on GraphQL: {detail}", None, detail)
     return answer.get("data") or {}

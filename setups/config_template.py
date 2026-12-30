@@ -116,7 +116,16 @@ SDLC = {
         "blocked": None,
         "done": None,
     },
-    "github_labels": {    # tracker = github: label of each status on the issue (the previous one is removed on each change)
+    "github_status": {    # tracker = github with a board (github.project): column of each status (exactly as on the
+        "picked": None,       # board); null = no move. With a board the labels below are not used
+        "approved": None,     # set here, the run also requires the issue in this column
+        "in_progress": None,
+        "in_review": None,
+        "blocked": None,
+        "done": None,         # done always closes the issue
+    },
+    "github_labels": {    # tracker = github without a board: label of each status on the issue (the previous one is removed on each change)
+        "picked": None,       # null = no label (the intake reads boards: a company without one has no intake)
         "approved": None,     # null = jarvis:approved; false = no label. Set here, the run also requires it on the issue
         "in_progress": None,  # null = jarvis:in-progress
         "in_review": None,    # null = jarvis:in-review
@@ -138,6 +147,11 @@ COMPANY = {
     "github": {           # tracker = github: the repository of the issues (documents/github-issues.md)
         "repo": None,         # owner/name; null = the origin remote of the project's repository
         "api_url": None,      # GitHub Enterprise Server: https://<host>/api/v3; null = from the host of repo / origin
+        "project": {          # GitHub Projects board of the cards; null number = no board (the statuses are labels)
+            "owner": None,        # organization or user of the board; null = owner of repo
+            "number": None,       # https://github.com/orgs/<owner>/projects/<number>
+            "status_field": None, # single-select field of the columns; null = Status
+        },
         "token": None,        # filled in when store_token = true (fine-grained token with Issues of the repository)
         "store_token": None,  # false: the token stays only in the JARVIS_GITHUB_TOKEN_<ID> variable; null = the setup asks
     },
