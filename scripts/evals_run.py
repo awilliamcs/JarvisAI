@@ -97,6 +97,7 @@ SIGNAL_TARGETS = {
     "gate_fail": ["execute"],
     "review_finding": ["execute", "feature-code-reviewer"],
     "business_gap": ["specify", "business-validator"],
+    "human_review": ["feature-code-reviewer", "business-validator"],   # a person caught what the Validation let through
 }
 
 

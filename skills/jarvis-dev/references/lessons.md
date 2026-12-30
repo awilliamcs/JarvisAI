@@ -41,6 +41,7 @@ Go through the SIGNALS list of the verdict (and `validation.md`, if you need the
 | The build-level gate check failed | `gate_fail` |
 | Validation stage: the `feature-code-reviewer` found a High or Medium finding | `review_finding` |
 | Validation stage: the `business-validator` found a requested item ⚠️ Partial or ❌ Not met | `business_gap` |
+| After the pull request: a person's review comment that the Validation should have caught (`pr_feedback.py record`, classified by the `pr-feedback-analyst`) | `human_review` |
 
 The two Validation signals come from `final-validation.md`, not from the Verifier's verdict: record them when closing the stage ([final-validation.md](final-validation.md) step 7). The lesson is the rule that would have avoided the finding already in the Execute ("every listing handles the repository's empty return"), not the description of the case. `validate_validation.py` warns when the report has these signals and no lesson of the feature exists.
 
