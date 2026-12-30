@@ -279,7 +279,8 @@ de cada assinatura antes de usá-la num runner. Detalhes por ferramenta:
 [setups/github/README.pt-BR.md](../../setups/github/README.pt-BR.md).
 
 **Proteção de branch.** Proteja a branch padrão (pull request obrigatório, pelo menos uma revisão humana). O fluxo
-nunca faz merge, e isso garante que nenhuma outra automação faça.
+nunca faz merge nem escreve em `main`/`master`, e isso garante que nenhuma outra automação faça. Preencha o
+`pr.owners` e o `pr.account` da empresa, para que um token ou um remoto de outra conta pare o card.
 
 <p align="right"><a href="#top">↑ topo</a></p>
 

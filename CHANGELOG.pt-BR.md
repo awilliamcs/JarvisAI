@@ -6,6 +6,50 @@ Versões do Jarvis IA. A fonte única da versão é o arquivo [`VERSION`](VERSIO
 `python setups/bump_version.py <nova>` (grava `VERSION`, `.claude-plugin/plugin.json`, as SKILL.md e os READMEs e abre a
 seção aqui e no [CHANGELOG.md](CHANGELOG.md)) e reinstale com `python setups/setup.py --non-interactive`. `/jarvis version` mostra a versão instalada.
 
+## [2.19] - 2026-12-30
+
+**O fluxo abre o pull request, pelas regras da empresa, e nunca faz o merge.** No fim da Entrega - e do fluxo
+compacto - o próprio Jarvis abre o pull request da feature; uma empresa pode definir o seu agente de pull request
+(branches, branches de destino, labels, reviewers, rascunhos e as regras do texto), que vence a configuração. O merge é
+sempre de uma pessoa, e nada entra em `main`/`master`. Guia: [jarvis-dev › Pull request e seus guardrails](documents/pt-BR/jarvis-dev.md#pull-request-e-seus-guardrails).
+
+- **Nunca merge, nunca main/master - acima de todo agente.** Nada de merge, aprovação ou auto-merge de pull request, e
+  nada de commit, merge ou push em `main`/`master`, nem com `--allow-protected` (o `push_feature.py` responde
+  `FORBIDDEN`, exit 3; o `worktree.py` e o `open_pr.py` recusam esses nomes de branch). Um hook novo nas skills
+  (`git_guard.py hook`, depois do RTK) nega esses comandos no Claude Code e no Codex, inclusive encadeados (`git
+  checkout main && git commit`). O `jarvis-sdlc` falha o card com `main-moved` quando `main`/`master` recebe o trabalho
+  dele durante uma etapa, e com `pr-merged` quando um pull request do card recebe merge durante uma.
+- **Só a conta da empresa.** O token é só o da empresa (`pr.token`, o `github.token` da empresa,
+  `JARVIS_GITHUB_TOKEN_<ID>`); `GITHUB_TOKEN`/`GH_TOKEN` só num runner de CI, e nunca o `gh auth token` - o
+  `ci_status.py` não recorre mais a ele. O bloco novo `companies[].pr` (`enabled`, `base`, `draft`, `account`,
+  `owners`, `token`) vence o `sdlc.pr`: o dono do remoto precisa estar em `owners` e o login do token ser o `account`
+  (sem ele, o token precisa poder fazer push no repositório), senão `WRONG_ACCOUNT` - o push para com exit 6, e o pull
+  request, o comentário dele e o "pronto" também param.
+- **O agente de pull request da empresa.** O `custom_agents.pull_request` aponta para um arquivo cujo frontmatter traz
+  `branch` e `targets`, e cujo corpo traz as regras do texto ([setups/pull-request-agent.example.md](setups/pull-request-agent.example.md);
+  `pr_agent.py show`, `jarvis_company.py pr-agent`). Ele vence a configuração; arquivo ausente ou inválido para o fluxo
+  (`AGENT_INVALID`), nunca um recuo silencioso. O `pull-request-writer` escreve pelas regras dele, e o
+  `validate_resume.py --company` confere só o que nenhuma empresa sobrepõe (frontmatter, título, descrição, nada da
+  máquina do fluxo, nada de `Closes`).
+- **Um pull request por branch de destino.** O `open_pr.py open` abre (ou atualiza) um pull request por destino - QA,
+  HML, PRD... no mesmo repositório - com seus labels, reviewers (`org/time` = um time), rascunho e modelo de título; um
+  label ou reviewer que a forja recusa vira aviso. O push confere o conflito com cada base. **Significado alterado:**
+  `pr.draft: true` (ou `draft: true` num destino) agora quer dizer sempre rascunho - o `ci_status.py ready` nunca o marca
+  como pronto.
+- **O jarvis-dev abre o pull request.** O `open_pr.py check` diz antes da Entrega se o fluxo vai abri-lo (`ON`:
+  `pr.enabled` não falso e um remoto do GitHub). Com `ON`, o `pull-request.md` é obrigatório - a seleção só decide sobre
+  o `decisions.md`, e o `delivery_prepare.py` e o `validate_resume.py` recusam uma seleção sem ele - e depois do gate o
+  fluxo roda o `open_pr.py open` sem perguntar, lê o CI do pull request e o marca como pronto quando verde. Os links vão
+  para `Plan/<ID_Task>/pull-requests.json`, a mensagem de fechamento, o Handoff e o painel (etapa Entrega). Outra forja
+  (GitLab, Azure DevOps) fica de fora: o push e os documentos como antes.
+- **Fluxo compacto e jarvis-sdlc.** O fluxo compacto escreve um `pull-request.md` curto (pelo agente da empresa) e abre o
+  pull request depois do push. A entrega do `jarvis-sdlc` escreve o texto pelas regras do agente e o orquestrador abre um
+  pull request por destino; linhas novas na política: `push-forbidden`, `push-account` e `pr-open`.
+- **Correção.** O `open_pr.py` mandava o frontmatter do `pull-request.md` como primeiras linhas do pull request (e
+  respondia `NO_TEXT` para um arquivo que começa com ele).
+- **Não exercitado** contra uma forja real nesta versão: os testes usam forjas falsas. Os agentes de plugin do Claude
+  Code ignoram hooks; o push (`FORBIDDEN`) e as conferências do orquestrador continuam valendo ali.
+
 ## [2.18] - 2026-12-30
 
 **Quadros do GitHub Projects, escrita em issues do GitHub e chamadas ao GitHub mais seguras.** Uma empresa cujos cards

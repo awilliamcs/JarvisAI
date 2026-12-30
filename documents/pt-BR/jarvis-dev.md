@@ -17,6 +17,7 @@ As regras que o fluxo impõe, por que existem e o que acontece quando uma não �
 - [Etapa Validation](#etapa-validation)
 - [Etapa Testes de aceitação](#etapa-testes-de-aceitação)
 - [Etapa Entrega (Resume)](#etapa-entrega-resume)
+- [Pull request e seus guardrails](#pull-request-e-seus-guardrails)
 - [Agentes personalizados por empresa](#agentes-personalizados-por-empresa)
 - [Guardrails por empresa](#guardrails-por-empresa)
 
@@ -47,11 +48,11 @@ As regras que o fluxo impõe, por que existem e o que acontece quando uma não �
 | Retomar de onde parou (outra sessão) | `/jarvis-dev resume` |
 | Registrar uma decisão de projeto | `/jarvis-dev record decision: fila SQS em vez de cron` |
 
-Toda sessão começa com a pergunta "para qual empresa?", com as opções do arquivo de configuração (a sugerida vem primeiro; com uma só, a skill apenas anuncia) - a resposta define o Jira usado e o diretório dos artefatos. Cada etapa termina num gate determinístico e numa única pergunta com opções (aprovar e avançar, aprovar e pular a etapa opcional seguinte, ajustar); as aprovações que os gates exigem entram nessa mesma pergunta. Nenhuma etapa é pulada em silêncio. Depois da Validation aprovada (e dos testes de aceitação, para a empresa que os tem), os commits da feature são publicados (`git push` pelo `push_feature.py`, nunca com `--force`, só quando a branch faz merge com a base do pull request e o último Build rodou no código desse mesmo commit), o CI do commit publicado é lido (`ci_status.py`: vermelho para e pergunta) e a Entrega pergunta quais documentos gerar. Qualquer outro `git push`, abrir a PR e deploy sempre exigem pedido explícito, mesmo no modo automático.
+Toda sessão começa com a pergunta "para qual empresa?", com as opções do arquivo de configuração (a sugerida vem primeiro; com uma só, a skill apenas anuncia) - a resposta define o Jira usado e o diretório dos artefatos. Cada etapa termina num gate determinístico e numa única pergunta com opções (aprovar e avançar, aprovar e pular a etapa opcional seguinte, ajustar); as aprovações que os gates exigem entram nessa mesma pergunta. Nenhuma etapa é pulada em silêncio. Depois da Validation aprovada (e dos testes de aceitação, para a empresa que os tem), os commits da feature são publicados (`git push` pelo `push_feature.py`, nunca com `--force`, só quando a branch faz merge com a base do pull request e o último Build rodou no código desse mesmo commit), o CI do commit publicado é lido (`ci_status.py`: vermelho para e pergunta), a Entrega pergunta quais documentos gerar e, no fim, abre o pull request - nunca faz o merge ([Pull request e seus guardrails](#pull-request-e-seus-guardrails)). Qualquer outro `git push` e deploy sempre exigem pedido explícito, mesmo no modo automático.
 
 ## Fluxo compacto
 
-Para uma alteração pequena de código (até três arquivos, uma frase, nada novo, sem superfície sensível) o roteador roda Specify (inline: problema, 1 a 3 critérios EARS, fora do escopo) → Tasks (`tasks.md` com 1 a 3 tarefas) → Execute (teste primeiro: testes a partir dos critérios, vistos falhando pelo `run_gate.py --level red`, depois a implementação e o gate da tarefa; um Conventional Commit por tarefa) → Validation (validação de negócio + code review do diff, correção automática, no máximo 2 rodadas) → push, com **uma única pergunta** (spec e tasks aprovadas juntas, onde você pode mandar para o fluxo completo) e a execução no painel com o perfil `Compacto`. Nunca regenera o Constitution (só lê o digest), não tem Verifier, Plan nem Entrega; o texto da PR ou o documento de decisões saem sob demanda com `/jarvis dev delivery <ID_Task>`. Uma alteração que cresce durante a execução é escalada para o fluxo completo, nunca esticada. Detalhes: [skills/jarvis-dev/references/quick.md](../../skills/jarvis-dev/references/quick.md).
+Para uma alteração pequena de código (até três arquivos, uma frase, nada novo, sem superfície sensível) o roteador roda Specify (inline: problema, 1 a 3 critérios EARS, fora do escopo) → Tasks (`tasks.md` com 1 a 3 tarefas) → Execute (teste primeiro: testes a partir dos critérios, vistos falhando pelo `run_gate.py --level red`, depois a implementação e o gate da tarefa; um Conventional Commit por tarefa) → Validation (validação de negócio + code review do diff, correção automática, no máximo 2 rodadas) → push → pull request, com **uma única pergunta** (spec e tasks aprovadas juntas, onde você pode mandar para o fluxo completo) e a execução no painel com o perfil `Compacto`. Nunca regenera o Constitution (só lê o digest), não tem Verifier, Plan nem Entrega: com o pull request ligado, escreve um `pull-request.md` curto (pelo agente de pull request da empresa, quando há um) e abre o pull request; o documento de decisões sai sob demanda com `/jarvis dev delivery <ID_Task>`. Uma alteração que cresce durante a execução é escalada para o fluxo completo, nunca esticada. Detalhes: [skills/jarvis-dev/references/quick.md](../../skills/jarvis-dev/references/quick.md).
 
 ## Diretório dos artefatos
 
@@ -153,14 +154,43 @@ Procedimento completo: [acceptance.md](../../skills/jarvis-dev/references/accept
 
 ## Etapa Entrega (Resume)
 
-Última etapa do `jarvis-dev`, obrigatória (gatilho `delivery`; aliases `entrega`, `pr`, `summary` e `resumo`; `resume`/`retomar` é retomar o trabalho). Começa depois que a etapa Validation é aprovada (`validate_validation.py` = 0), os testes de aceitação passam (para a empresa que os tem) e os commits da feature são publicados - `push_feature.py` faz o `git push` para a branch de mesmo nome no remoto, sem perguntar; nunca com `--force`, e para e pergunta em branch protegida (`main`, `master`, `develop`, `release/*`...) ou quando o push é rejeitado. A etapa abre com **a pergunta de seleção** dos documentos a gerar, em `Resume/<ID_Task>/`: `Todos`, só o `pull-request.md`, só o `decisions.md` ou `Nenhum`, que encerra o fluxo sem documento (no modo automático, gera os dois). Uma chamada do `delivery_prepare.py` roda o gate de entrada e grava o `delivery-package.md` (caminhos de escrita, intervalo de commits, superfície do git, impacto pelo grafo de código), que os redatores leem - o orquestrador não lê nem cola esse conteúdo. Os documentos são autocontidos - nenhum cita spec, ADRs, relatórios ou IDs do fluxo, que ficam só na máquina de quem rodou; a informação é copiada para o documento:
+Última etapa do `jarvis-dev`, obrigatória (gatilho `delivery`; aliases `entrega`, `pr`, `summary` e `resumo`; `resume`/`retomar` é retomar o trabalho). Começa depois que a etapa Validation é aprovada (`validate_validation.py` = 0), os testes de aceitação passam (para a empresa que os tem) e os commits da feature são publicados - `push_feature.py` faz o `git push` para a branch de mesmo nome no remoto, sem perguntar; nunca com `--force`, e para e pergunta em branch protegida (`main`, `master`, `develop`, `release/*`...) ou quando o push é rejeitado. A etapa abre com **a pergunta de seleção** dos documentos a gerar, em `Resume/<ID_Task>/`: com o pull request ligado (`open_pr.py check` = `ON`), o `pull-request.md` é obrigatório e a pergunta só decide sobre o `decisions.md`; com ele desligado, `Todos`, só o `pull-request.md`, só o `decisions.md` ou `Nenhum`, que encerra o fluxo sem documento (no modo automático, gera os dois). Uma chamada do `delivery_prepare.py` roda o gate de entrada e grava o `delivery-package.md` (caminhos de escrita, intervalo de commits, superfície do git, impacto pelo grafo de código), que os redatores leem - o orquestrador não lê nem cola esse conteúdo. Os documentos são autocontidos - nenhum cita spec, ADRs, relatórios ou IDs do fluxo, que ficam só na máquina de quem rodou; a informação é copiada para o documento:
 
 | Arquivo | Agente | Conteúdo |
 | ------- | ------ | -------- |
 | `pull-request.md` | `pull-request-writer` | Título em Conventional Commits, What / Why, detalhes de negócio e técnicos, arquivos alterados (conferidos com o `git diff` do intervalo), testes, riscos, rollback e breaking changes. Autocontido: não cita documentos, ferramentas nem IDs do fluxo (spec, Verifier, sensor, validadores), que ficam só na máquina de quem rodou - a regra vai escrita por extenso. Sem as seções "Como revisar" e "Checklist" |
 | `decisions.md` | `decisions-writer` (do `decisions_log.py`) | Decisões: em tabela - contexto, pergunta, opções, recomendação e decisão tomada -, as decisões tomadas por falta de informação na história do Jira (inclusive as premissas assumidas) e todas as perguntas feitas durante o fluxo |
 
-O gate `python scripts/validate_resume.py <ID_Task> --docs <pr,decisions | pr | decisions | none>` confere só os documentos selecionados e encadeia o gate da Validation (que encadeia o de conclusão); documento com referência a um artefato do fluxo reprova, e o `decisions.md` precisa trazer todas as perguntas registradas durante o fluxo (`decisions_log.py`, chamado a cada pergunta respondida ou premissa assumida). Para gerar de novo (ex.: depois de ajustes na PR): `/jarvis-dev delivery <ID_Task>`. A etapa não abre a PR; isso só com pedido explícito. O único push do fluxo é o do fechamento da Validation.
+O gate `python scripts/validate_resume.py <ID_Task> --docs <pr,decisions | pr | decisions | none>` confere só os documentos selecionados e encadeia o gate da Validation (que encadeia o de conclusão); documento com referência a um artefato do fluxo reprova, e o `decisions.md` precisa trazer todas as perguntas registradas durante o fluxo (`decisions_log.py`, chamado a cada pergunta respondida ou premissa assumida). Com o gate verde, a etapa abre o pull request (`open_pr.py open`: um por branch de destino, a partir do commit publicado, com a conta da empresa) e lê o CI dele: verde marca como pronto para revisão; os links vão para a mensagem de fechamento, o Handoff e o painel. Para gerar de novo (ex.: depois de ajustes na PR): `/jarvis-dev delivery <ID_Task>` - um `pull-request.md` novo atualiza os pull requests abertos. O único push do fluxo é o do fechamento da Validation; o merge é sempre de uma pessoa.
+
+## Pull request e seus guardrails
+
+No fim da Entrega - e do fluxo compacto, depois do push - o próprio fluxo abre o pull request da feature (`open_pr.py open`), autorizado de uma vez por todas como o push. O merge nunca é do fluxo: uma pessoa revisa, aprova e faz o merge.
+
+- **Quando.** Antes da seleção da Entrega, o `open_pr.py check <ID_Task>` responde `ON` quando a empresa não definiu `pr.enabled: false` e o remoto é do GitHub: o `pull-request.md` passa a ser obrigatório e a seleção só pergunta pelo `decisions.md`. `OFF` (pull request desligado, sem remoto, outra forja) mantém as quatro opções e não abre nada.
+- **O agente de pull request da empresa.** O `custom_agents.pull_request` aponta para um arquivo cujo frontmatter diz a branch e as branches de destino, e cujo corpo traz as regras do texto. Quando existe, ele vence a configuração:
+
+  ```markdown
+  ---
+  name: acme-pull-request
+  branch: feature/{key}
+  targets:
+    - base: qa
+      labels: [qa]
+    - base: hml
+      labels: [hml]
+      reviewers: [acme/hml-team]
+    - base: main
+      labels: [prd]
+      draft: true
+      title: "[PRD] {title}"
+  ---
+  Regras do texto: o título, as seções, a ordem delas e o idioma que a empresa quer.
+  ```
+
+  Um pull request por branch de destino do repositório, cada um com seus labels, reviewers (`org/time` = um time), rascunho (`true` = sempre rascunho, nunca marcado como pronto; `false` = nunca; ausente = rascunho enquanto o CI é lido) e modelo de título (`{title}`, `{key}`, `{base}`). O `pull-request-writer` escreve o texto pelas regras do corpo em vez do modelo do Jarvis, e o gate confere só o que nenhuma empresa sobrepõe: o frontmatter, um título e uma descrição, nada que só existe na máquina do fluxo, o card citado com `Refs`, nunca `Closes`. Arquivo ausente ou inválido para o fluxo (`AGENT_INVALID`) - nunca volta para a configuração em silêncio. Um modelo: [setups/pull-request-agent.example.md](../../setups/pull-request-agent.example.md); para conferir um: `python scripts/jarvis_company.py pr-agent acme`.
+- **Nunca a conta errada.** O token é só o da empresa - `pr.token`, o `github.token` da empresa ou `JARVIS_GITHUB_TOKEN_<ID>`; `GITHUB_TOKEN`/`GH_TOKEN` só num runner de CI, e nunca o login do GitHub CLI. Antes de escrever, o dono do remoto precisa estar em `pr.owners` e o login do token precisa ser o `pr.account` (sem conta, o token precisa poder fazer push no repositório): senão `WRONG_ACCOUNT`, e o push e o pull request param, sem nova tentativa com outra conta.
+- **Nunca merge, nunca `main`/`master`.** Acima de todo agente e de toda configuração: nada de merge, aprovação ou auto-merge de pull request, e nada de commit, merge ou push em `main`/`master` - nem com a autorização que libera as outras branches protegidas (o `push_feature.py` responde `FORBIDDEN`). As skills trazem um hook (`git_guard.py hook`) que nega esses comandos no Claude Code e no Codex, e o `jarvis-sdlc` falha o card quando `main`/`master` recebe o trabalho dele ou o pull request dele recebe merge durante uma etapa.
 
 ## Agentes personalizados por empresa
 
