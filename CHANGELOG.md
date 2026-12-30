@@ -25,9 +25,9 @@ the card.**
 - **An unreadable forge stops the card.** Before and after each agent stage, `jarvis-sdlc` reads the card's merged pull
   requests. When the forge cannot be read (two tries), the card now fails with `pr-merged` instead of going on as if
   none had been merged. Offline runs do not read it.
-- **A target that always stays a draft, with no base, stays a draft.** `pr.draft: true` without `pr.base` (or an agent's
-  target with `draft: true` and no `base`) is the remote's default branch. `ci_status.py ready` used to mark it ready
-  for review; now it leaves it a draft. When the default branch cannot be read, no pull request is marked.
+- **A target that always stays a draft, with no base, stays a draft.** `pr.draft: true` without `pr.base` is the remote's
+  default branch (a target of the company's pull request agent always has a base). `ci_status.py ready` used to mark it
+  ready for review; now it leaves it a draft. When the default branch cannot be read, no pull request is marked.
 - **The dashboard follows `ci_status.py ready`.** The pull requests it marks ready are no longer shown as drafts
   (`pull-requests.json`).
 - **Smaller fixes.** The unused `pr.store_token` left the configuration template (`pr.token` is used when present). The
