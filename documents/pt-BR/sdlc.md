@@ -1,6 +1,8 @@
 # jarvis-sdlc - um card do Jira do planejamento ao pull request, sem ninguém no teclado
 
-<p align="center"><a href="../../README.pt-BR.md">← README</a> · <a href="sdlc-setup.md">Guia de configuração</a> · <a href="../sdlc.md">English</a> · <b>Português</b></p>
+<p align="center"><a href="../../README.pt-BR.md">← README</a> · <a href="sdlc-setup.md">Guia de configuração</a> · <a href="https://github.com/awilliamcs/JarvisAI/wiki">Wiki</a> · <a href="../sdlc.md">English</a> · <b>Português</b></p>
+
+**Na Wiki** (em inglês). O que o fluxo sem ninguém no teclado decide e por quê, em linguagem simples: as regras de um card (planejamento, aprovação, paradas, captação) no [Business rules guide](https://github.com/awilliamcs/JarvisAI/wiki/Business-rules-guide); todos os estados de um card e como cada parada é desfeita em [Flows and states](https://github.com/awilliamcs/JarvisAI/wiki/Flows-and-states); as funcionalidades e os casos de uso no [Functional catalog](https://github.com/awilliamcs/JarvisAI/wiki/Functional-catalog).
 
 O `jarvis-sdlc` roda o mesmo fluxo do `jarvis-dev` (Constitution → Specify → Plan → Tasks → Execute → Validation → testes de
 aceitação → push → Entrega) sem uma pessoa no teclado. As pessoas ficam onde importam: respondem às perguntas do
@@ -124,6 +126,20 @@ Regras que não cedem:
   (`sdlc.github_labels`), o `close` fecha a issue, e o pull request a cita com `Refs`, nunca `Closes #N`. Só os
   comentários de donos, membros e colaboradores do repositório são lidos, e nenhuma label ou comentário aprova um
   card. Veja [github-issues.md](github-issues.md).
+
+### As peças
+
+| Peça | O que faz |
+| --- | --- |
+| Orquestrador (`scripts/sdlc_run.py`) | Quem conduz o fluxo é uma máquina de estados em Python, não a LLM. Ela chama a ferramenta de LLM uma vez por etapa, em sessão nova, roda entre as etapas os mesmos gates determinísticos do `jarvis-dev` e guarda o estado em arquivos |
+| Adaptador de ferramenta (`scripts/agent_driver.py`) | Roda Claude Code (referência), Codex, GitHub Copilot CLI ou Google Antigravity CLI (`agy`) sob um mesmo contrato. O que falta numa ferramenta roda por um caminho neutro e aparece como `reduced` no resultado |
+| Provedores e credenciais (`scripts/agent_pool.py`) | Uma assinatura e uma chave de API por provedor (Claude, Codex, Gemini, DeepSeek...). As assinaturas são usadas pela prioridade da `agents.order`; só quando todas estão no limite, as chaves de API na mesma ordem. Contas do mesmo provedor nunca são trocadas |
+| Aprovação (`scripts/card_ready.py`, `scripts/approval.py`) | O desenvolvimento só começa com o OK de uma pessoa listada em `sdlc.approvers`, gravado nos checkpoints como `sdlc (OK by <aprovador>, <link>)` |
+| Integrações | Jira (`jira_client.py`: ler, comentar, mover) ou, para uma empresa que planeja no GitHub, a issue (`github_issues_client.py`: ler, comentar, labels ou a coluna do quadro do GitHub Projects, fechar - [documents/pt-BR/github-issues.md](github-issues.md)), GitHub (`open_pr.py`: branch - uma worktree por card - e pull request, aberto como rascunho e marcado como pronto quando o CI do commit publicado fica verde - `ci_status.py` -, nunca merge), Slack, quando a empresa tem (`slack_notify.py`: mensagem de início e de fim de toda execução, na thread do card; sem ele o `card_notify.py` escreve cada parada como um comentário no card), artefatos levados de um runner a outro num repositório git (`artifacts_sync.py`) |
+| Intake (`scripts/sdlc_intake.py`, `sdlc_run.py intake`) | Coleta os cards no Jira - só os que estão no quadro, com o responsável e na coluna de uma regra da empresa (`sdlc.intake.rules`) - e põe para andar de novo os que pararam, pelos comentários que as pessoas escrevem neles (`@jarvis <resposta>`, `@jarvis ok` de um aprovador, `@jarvis retomar` (ou `@jarvis resume`)) ou por um aprovador movendo o card. Um comando para todas as empresas (`intake --all`), rodado num agendamento: `setups/windows/schedule-intake.ps1` ou o workflow `jarvis-sdlc-intake`. O Jira nunca chama a máquina |
+| Runner (`setups/github/`) | Cinco workflows do GitHub Actions: o fluxo, o intake agendado, a retomada dos cards que pararam no limite de uso, o encerramento depois da publicação e a reserva dos futuros testes automatizados |
+| Ponte do Slack (`setups/slack/`, opcional) | Transforma menções ao bot em `plan`, `answer` e `approve`; só aceita o OK dos ids de usuário do Slack listados como aprovadores |
+| Painel central (`setups/dashboard/`, opcional) | Uma página com todos os cards e a etapa de cada um, alimentada pelo que as execuções enviam; `dashboard.public_url` é o endereço dos links quando a página é acessada por um túnel |
 
 ## Onde um card começa e onde as pessoas respondem
 
