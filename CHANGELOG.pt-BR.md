@@ -6,6 +6,51 @@ Versões do Jarvis IA. A fonte única da versão é o arquivo [`VERSION`](VERSIO
 `python setups/bump_version.py <nova>` (grava `VERSION`, `.claude-plugin/plugin.json`, as SKILL.md e os READMEs e abre a
 seção aqui e no [CHANGELOG.md](CHANGELOG.md)) e reinstale com `python setups/setup.py --non-interactive`. `/jarvis version` mostra a versão instalada.
 
+## [2.16] - 2026-12-30
+
+**jarvis-sdlc sem Slack: os cards são coletados do quadro do Jira e as pessoas respondem no card.** O Slack passa a
+ser opcional, a empresa diz quais cards o fluxo pega (quadro, responsável e coluna), e as paradas de um card são
+avisadas e respondidas nos comentários dele. Guia:
+[sdlc.md](documents/pt-BR/sdlc.md#onde-um-card-começa-e-onde-as-pessoas-respondem); configuração:
+[sdlc-setup.md](documents/pt-BR/sdlc-setup.md#passo-9---intake-cards-coletados-do-quadro).
+
+- **O Slack é opcional.** `sdlc.slack.enabled` (`null`/`true` = usado quando configurado, `false` = desligado). Com o
+  Slack desligado ou não configurado, uma execução não é mais recusada: cada parada que precisa de uma pessoa (uma
+  pergunta, o planejamento esperando o OK, uma falha, o limite de uso) é escrita como um comentário no card, que começa
+  com `[jarvis-sdlc]` e diz como pôr o card para andar de novo (`card_notify.py`). Com o Slack ligado nada muda, e
+  nenhum comentário desses é escrito. O `slack_notify.py check` responde `result=DISABLED` para a empresa com o Slack
+  desligado.
+- **Intake: os cards vêm do quadro.** O `sdlc_run.py intake` (`sdlc_intake.py`) coleta os cards
+  que atendem a uma regra de `sdlc.intake.rules` - o quadro (a URL dele), o responsável (e-mail, id de conta ou `me`) e
+  a coluna, os três juntos; uma regra incompleta é erro de configuração, nunca uma busca mais ampla - e roda o
+  planejamento deles, no máximo `max_per_run` por execução. O card que começa o planejamento vai para
+  `sdlc.jira_status.picked`. Funciona por consulta (pull): o Jira nunca chama a máquina que roda o Jarvis.
+- **Respostas, aprovações e novas tentativas no card.** Os cards que pararam são encontrados no estado do fluxo, não
+  numa coluna, e voltam a andar por comentários que começam com `sdlc.intake.prefix` (padrão `@jarvis`):
+  `@jarvis <resposta>`, `@jarvis prosseguir` (ou `proceed`), `@jarvis ok` (aprovação, com `approval: "comment"`),
+  `@jarvis replanejar` (ou `replan`), `@jarvis retomar` (ou `resume`). Com `approval: "column"`, em vez disso um
+  aprovador move o card para `jira_status.approved`. Quem aprova é conferido pelo id de conta da Atlassian
+  (`sdlc.intake.approvers` o mapeia para o nome em `sdlc.approvers`), nunca pelo nome de exibição; um OK de qualquer
+  outra pessoa é avisado uma vez no card. `sdlc.intake.responders` limita quem responde (vazio = qualquer pessoa que
+  consiga comentar). Um card parado no limite de uso é retomado sem comentário. Cada comentário é tratado uma única
+  vez.
+- **Um agendamento para todas as empresas.** O `intake --all` trabalha em cada empresa com `sdlc.enabled` e
+  `sdlc.intake.enabled`, cada uma com as próprias credenciais. O `setups/windows/schedule-intake.ps1` cria uma tarefa
+  do Windows para todas elas (a cada 5 minutos por padrão; `-Status`, `-DryRun`, `-Remove`), instalado com o Jarvis em
+  `setups/windows/`. Num runner, o novo workflow `jarvis-sdlc-intake` faz o mesmo num agendamento que fica desligado
+  até a variável do repositório `JARVIS_INTAKE` ser `true`, e o `jarvis-sdlc` aceita o comando `intake` (com uma
+  chave, para uma regra de automação do Jira que quer o card olhado na hora). O `install.py` do `setups/github` agora
+  grava cinco workflows.
+- **Cliente do Jira.** `jira_client.py board <URL>` (as colunas e os status delas; com `--column`, os cards que estão
+  nela), `user <e-mail | id de conta | me>` (o id de conta) e `changelog <CHAVE>`. O `get` e os comentários agora
+  trazem os ids de conta, e uma menção num comentário é lida como o texto dela.
+- **Endereço público do painel.** `dashboard.public_url` (ou `JARVIS_DASHBOARD_PUBLIC_URL`) é o endereço em que as
+  pessoas abrem o painel central quando ele é diferente daquele para o qual as execuções enviam - um painel na
+  máquina, atrás de um túnel. Com um painel central configurado, as mensagens do Slack e os avisos no card levam o
+  link do card.
+- **Ainda não exercitado contra os serviços reais:** o intake (quadros, ids de conta, histórico), os avisos no card e
+  a tarefa agendada com um card real. Tudo é coberto pelos testes automatizados com um Jira falso.
+
 ## [2.15] - 2026-12-29
 
 **O painel acompanha o fluxo onde não há hooks, e mostra o trabalho enquanto ele acontece.** Um fluxo executado numa

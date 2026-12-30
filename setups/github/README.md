@@ -2,7 +2,7 @@
 
 <p align="center"><a href="../../README.md">← README</a> · <a href="../../documents/sdlc.md">How jarvis-sdlc works</a> · <a href="../../documents/sdlc-setup.md">Setup guide</a> · <b>English</b> · <a href="README.pt-BR.md">Português</a></p>
 
-Four workflows take a card (a Jira card, or a GitHub issue for a company with `tracker: "github"`) through the flow on a runner. They are installed in the **code repository** of the company, one repository per company:
+Five workflows take a card (a Jira card, or a GitHub issue for a company with `tracker: "github"`) through the flow on a runner. They are installed in the **code repository** of the company, one repository per company:
 
 ```bash
 python setups/github/install.py --repo <path of the code repository>
@@ -10,7 +10,8 @@ python setups/github/install.py --repo <path of the code repository>
 
 | Workflow | Runs when | What it does |
 | --- | --- | --- |
-| `jarvis-sdlc.yml` | `repository_dispatch` of type `jarvis-sdlc`, or by hand | One command of the flow for one card: `plan`, `answer`, `approve`, `run`, `resume`, `review`, `close` |
+| `jarvis-sdlc.yml` | `repository_dispatch` of type `jarvis-sdlc`, or by hand | One command of the flow for one card: `plan`, `answer`, `approve`, `run`, `resume`, `review`, `close`, or `intake` (looks at one card, or at every card of the company's rules) |
+| `jarvis-sdlc-intake.yml` | Every 10 minutes, only with the variable `JARVIS_INTAKE = true`; or by hand | The intake: picks the cards of the company's Jira board (board, assignee and column of `sdlc.intake.rules`) and reads the answers, approvals and retries written as comments on the cards that stopped |
 | `jarvis-sdlc-retry.yml` | Twice an hour | Resumes the cards that stopped because every subscription and API key was at its limit |
 | `jarvis-sdlc-close.yml` | Called by the deploy pipeline, by hand, or on the merge of the card's pull request | Card to its final status and message in the thread |
 | `jarvis-sdlc-test.yml` | Called or by hand | Holds the place of the automated tests of the card (jarvis-test, not available yet); runs nothing |
@@ -44,6 +45,7 @@ curl -X POST https://api.github.com/repos/<owner>/<repo>/dispatches \
 | Command | Extra fields of `client_payload` |
 | --- | --- |
 | `plan`, `run`, `resume`, `review`, `close` | none |
+| `intake` | none; `key` is optional (without it, every card of the rules). The card is checked in Jira against the company's rules, so this request starts nothing by itself - it only makes the flow look now. It is what a Jira automation rule sends when a card enters the column or gets a comment |
 | `answer` | `text` (the answer), `by` (who answered) |
 | `approve` | `approver` (exactly as in `sdlc.approvers`), `reference` (link or id of the OK message) |
 
@@ -62,10 +64,11 @@ Whoever can send this request can record an approval: give the token only to the
 | `JARVIS_TOOL` | No | Provider placed first in the order: `claude`, `codex`, `copilot`, `antigravity` or one of `agents.tools` (default: `agents.default`, else the first of `agents.order`, else `claude`) |
 | `JARVIS_TOOL_INSTALL` | No | Command that installs the LLM tools, replacing the default one (which installs the tool of each provider of `agents.order`) |
 | `JARVIS_RUNNER` | No | Runner label (default `ubuntu-latest`) |
+| `JARVIS_INTAKE` | No | `true` = the schedule of `jarvis-sdlc-intake.yml` runs. On a hosted runner every execution spends Actions minutes, even with no card to pick: prefer a self-hosted runner, a wider `cron` in the file, or a Jira automation rule that sends the `intake` command |
 | `JARVIS_CLOSE_ON_MERGE` | No | `true` = the merge of the card's pull request closes the card. Use only where the merge is the publication |
 | `JARVIS_BRANCH_PREFIX` | No | Prefix of the cards' branches (default `feature/`) |
 
-In `JARVIS_CONFIG_JSON`, the company needs at least: `jira.base_url`, `jira.email`, `sdlc.enabled`, `sdlc.approvers`, `sdlc.slack.channel`, `sdlc.jira_status` and `sdlc.artifacts_repo`. Without `artifacts_repo` each job starts with no artifacts, and a card planned in one job cannot be developed in the next.
+In `JARVIS_CONFIG_JSON`, the company needs at least: `jira.base_url`, `jira.email`, `sdlc.enabled`, `sdlc.approvers`, `sdlc.jira_status` and `sdlc.artifacts_repo` - plus `sdlc.slack.channel` for a company with Slack and `sdlc.intake` for one whose cards are picked from the board (the `root` of a rule is not needed here: the checkout of the job is used). Without `artifacts_repo` each job starts with no artifacts, and a card planned in one job cannot be developed in the next.
 
 A company whose cards are GitHub issues (`tracker: "github"`) needs `tracker` instead of `jira.*` and `sdlc.jira_status` (`sdlc.github_labels` is optional) and, when the issues are not in this repository, `github.repo`. The card key is then `GH-<number>`. See [documents/github-issues.md](../../documents/github-issues.md).
 
@@ -74,7 +77,7 @@ A company whose cards are GitHub issues (`tracker: "github"`) needs `tracker` in
 | Secret | Needed | Value |
 | --- | --- | --- |
 | `JARVIS_AGENT_KEYS` | Yes | Credentials of the LLM providers, a JSON object: `{"claude": {"subscription": "...", "api_key": "..."}, "codex": {"api_key": "..."}}`. At most one subscription and one API key per provider. The subscriptions are used by the priority of `agents.order`, then the API keys in the same order ([sdlc.md](../../documents/sdlc.md#llm-tools-and-providers)) |
-| `JARVIS_SLACK_TOKEN` | Yes | Bot token with `chat:write` (or `JARVIS_SLACK_WEBHOOK`, which cannot reply in a thread) |
+| `JARVIS_SLACK_TOKEN` | Only with Slack | Bot token with `chat:write` (or `JARVIS_SLACK_WEBHOOK`, which cannot reply in a thread). Without Slack for the company, the stops of a card are written as comments on it |
 | `JARVIS_JIRA_TOKEN` | Yes, for Jira cards | API token of the company's Jira service account (not used when the cards are GitHub issues) |
 | `JARVIS_PR_TOKEN` | Recommended | Token (GitHub App or fine-grained) with `contents` and `pull requests` write and `checks` and `commit statuses` read on the code repository, and write on the artifacts repository; with cards in GitHub Issues, also `issues` write on the repository of the issues |
 | `JARVIS_DASHBOARD_TOKEN` | No | Token of the central dashboard, when `dashboard.url` is in the configuration (setups/dashboard/README.md) |

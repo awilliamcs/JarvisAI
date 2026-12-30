@@ -6,6 +6,47 @@ Versions of Jarvis IA. The single source of the version is the [`VERSION`](VERSI
 `python setups/bump_version.py <new>` (writes `VERSION`, `.claude-plugin/plugin.json`, the SKILL.md files and the READMEs
 and opens the section here and in [CHANGELOG.pt-BR.md](CHANGELOG.pt-BR.md)) and reinstall with `python setups/setup.py --non-interactive`. `/jarvis version` shows the installed version.
 
+## [2.16] - 2026-12-30
+
+**jarvis-sdlc without Slack: the cards are picked from the Jira board and people answer on the card.** Slack becomes
+optional, a company says which cards the flow takes (board, assignee and column), and the stops of a card are told and
+answered in its comments. Guide: [sdlc.md](documents/sdlc.md#where-a-card-starts-and-where-people-answer); setup:
+[sdlc-setup.md](documents/sdlc-setup.md#step-9---intake-cards-picked-from-the-board).
+
+- **Slack is optional.** `sdlc.slack.enabled` (`null`/`true` = used when configured, `false` = off). With Slack turned
+  off or not configured an execution is no longer refused: each stop that needs a person (a question, the planning
+  waiting for the OK, a failure, the usage limit) is written as one comment on the card, starting with `[jarvis-sdlc]`
+  and saying how to set the card going again (`card_notify.py`). With Slack on nothing changes, and no such comment is
+  written. `slack_notify.py check` answers `result=DISABLED` for a company with Slack turned off.
+- **Intake: the cards come from the board.** `sdlc_run.py intake` (`sdlc_intake.py`) picks the cards that meet a rule
+  of `sdlc.intake.rules` - the board (its URL), the assignee (e-mail, account id or `me`) and the column, the three
+  together; an incomplete rule is a configuration error, never a wider search - and runs their planning, at most
+  `max_per_run` per execution. A card that starts its planning moves to `sdlc.jira_status.picked`. It is a pull: Jira
+  never calls the machine that runs Jarvis.
+- **Answers, approvals and retries on the card.** The cards that stopped are found in the state of the flow, not in a
+  column, and set going again by comments that start with `sdlc.intake.prefix` (default `@jarvis`): `@jarvis <answer>`,
+  `@jarvis proceed`, `@jarvis ok` (approval, with `approval: "comment"`), `@jarvis replan`, `@jarvis resume`. With
+  `approval: "column"` an approver moves the card to `jira_status.approved` instead. Who approves is checked by the
+  Atlassian account id (`sdlc.intake.approvers` maps it to the name in `sdlc.approvers`), never by the display name; an
+  OK from anybody else is told once on the card. `sdlc.intake.responders` limits who answers (empty = anybody who can
+  comment). A card stopped at the usage limit is resumed with no comment. Each comment is acted on once.
+- **One schedule for every company.** `intake --all` works on each company with `sdlc.enabled` and
+  `sdlc.intake.enabled`, each with its own credentials. `setups/windows/schedule-intake.ps1` creates one Windows task
+  for all of them (every 5 minutes by default; `-Status`, `-DryRun`, `-Remove`), installed with Jarvis under
+  `setups/windows/`. On a runner, the new `jarvis-sdlc-intake` workflow does the same on a schedule that is off until
+  the repository variable `JARVIS_INTAKE` is `true`, and `jarvis-sdlc` accepts the command `intake` (with a key, for a
+  Jira automation rule that wants the card looked at right away). `install.py` of `setups/github` now writes five
+  workflows.
+- **Jira client.** `jira_client.py board <URL>` (columns and their statuses; with `--column`, the cards in it),
+  `user <e-mail | account id | me>` (the account id) and `changelog <KEY>`. `get` and the comments now carry the
+  account ids, and a mention in a comment is read as its text.
+- **Public address of the dashboard.** `dashboard.public_url` (or `JARVIS_DASHBOARD_PUBLIC_URL`) is the address people
+  open the central dashboard at when it differs from the one the runs send to - a dashboard on the machine, behind a
+  tunnel. With a central dashboard configured, the Slack messages and the notices on the card carry the link of the
+  card.
+- **Not yet exercised against the real services:** the intake (boards, account ids, history), the notices on the card
+  and the scheduled task with a real card. Everything is covered by the automated tests with a fake Jira.
+
 ## [2.15] - 2026-12-29
 
 **The dashboard follows the flow where there are no hooks, and shows the work as it happens.** A flow run in a tool

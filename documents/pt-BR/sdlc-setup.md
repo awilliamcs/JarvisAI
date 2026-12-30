@@ -9,6 +9,18 @@ acrescentar a seguinte.
 Faça a configuração inteira **uma vez por empresa**. Nada aqui é compartilhado entre empresas: cada uma tem a sua
 conta do Jira, o seu app do Slack, os seus repositórios e os seus segredos.
 
+**Nem toda peça é obrigatória.** A menor configuração que funciona é o Jira, o fluxo ligado e uma máquina com a
+ferramenta de LLM (passos 1 e 4): os cards são coletados do quadro pelo intake (passo 9) e as pessoas respondem nos
+comentários do card. O Slack (passos 3 e 7), um runner (passos 2, 5 e 6) e o painel central (passo 8) entram quando o
+time quiser.
+
+| Você quer | Passos |
+| --- | --- |
+| Cards coletados do Jira e desenvolvidos numa máquina, com a conversa no card | 1, 4, 9 |
+| O mesmo, com o início e o fim de toda execução num canal do Slack | + 3 |
+| As pessoas conduzindo o fluxo pela thread do Slack | + 7 (a ponte precisa de um endereço HTTPS) |
+| O fluxo em runners em vez de uma máquina | + 2, 5, 6 |
+
 **Índice**
 
 <!-- toc -->
@@ -23,6 +35,7 @@ conta do Jira, o seu app do Slack, os seus repositórios e os seus segredos.
 - [Passo 6 - Primeira execução no runner, à mão](#passo-6---primeira-execução-no-runner-à-mão)
 - [Passo 7 - Ponte do Slack](#passo-7---ponte-do-slack)
 - [Passo 8 - Painel central (opcional)](#passo-8---painel-central-opcional)
+- [Passo 9 - Intake: cards coletados do quadro](#passo-9---intake-cards-coletados-do-quadro)
 - [O primeiro card, de ponta a ponta](#o-primeiro-card-de-ponta-a-ponta)
 - [Onde vai cada credencial](#onde-vai-cada-credencial)
 - [Solução de problemas](#solução-de-problemas)
@@ -40,7 +53,8 @@ conta do Jira, o seu app do Slack, os seus repositórios e os seus segredos.
 <a href="#passo-5---github-tokens-workflows-variáveis-e-segredos"><b>5</b> GitHub</a> →
 <a href="#passo-6---primeira-execução-no-runner-à-mão"><b>6</b> Primeira execução no runner</a> →
 <a href="#passo-7---ponte-do-slack"><b>7</b> Ponte do Slack</a> →
-<a href="#passo-8---painel-central-opcional"><b>8</b> Painel central</a>
+<a href="#passo-8---painel-central-opcional"><b>8</b> Painel central</a> →
+<a href="#passo-9---intake-cards-coletados-do-quadro"><b>9</b> Intake</a>
 </sub></p>
 
 <!-- /steps -->
@@ -55,8 +69,9 @@ conta do Jira, o seu app do Slack, os seus repositórios e os seus segredos.
 | Peça | Para que serve | Onde roda |
 | --- | --- | --- |
 | Jira | Origem do card; recebe comentários e mudanças de status | Jira Cloud da empresa |
-| App do Slack | A thread em que as pessoas planejam e aprovam; mensagem de início e de fim de toda execução | Workspace da empresa |
-| Ponte do Slack | Transforma menções ao bot em pedidos ao workflow; confere quem aprovou | Um servidor pequeno que você hospeda (HTTPS) |
+| Intake | Coleta os cards do quadro (quadro, responsável e coluna) e lê as respostas escritas neles | A máquina que roda o Jarvis, num agendamento, ou um runner |
+| App do Slack | Opcional: a thread em que as pessoas planejam e aprovam; mensagem de início e de fim de toda execução | Workspace da empresa |
+| Ponte do Slack | Opcional: transforma menções ao bot em pedidos ao workflow; confere quem aprovou | Um servidor pequeno que você hospeda (HTTPS) |
 | Repositório de código | Onde os workflows rodam, a branch é enviada e o pull request é aberto | GitHub |
 | Repositório de artefatos | Leva spec, plano, tasks e o estado de cada card de um job para o seguinte | GitHub (privado) |
 | Ferramenta de LLM | Executa cada etapa | Instalada pelo workflow no runner |
@@ -70,13 +85,13 @@ conta do Jira, o seu app do Slack, os seus repositórios e os seus segredos.
 | --- | --- | --- |
 | 1 | Uma **conta de serviço** do Jira da empresa (e-mail + API token) que leia o projeto, comente e mova cards | Admin do Jira |
 | 2 | Os nomes exatos de cinco status do quadro: aprovado, em andamento, em revisão, bloqueado, concluído | Quem cuida do quadro |
-| 3 | Um app do Slack no workspace da empresa e o canal em que os cards serão discutidos | Admin do Slack |
-| 4 | As pessoas que podem aprovar um card: nome e id de usuário do Slack de cada uma | Tech lead |
+| 3 | Opcional: um app do Slack no workspace da empresa e o canal em que os cards serão discutidos | Admin do Slack |
+| 4 | As pessoas que podem aprovar um card: o nome de cada uma, mais o id de usuário do Slack (ponte) ou o id de conta da Atlassian (intake) | Tech lead |
 | 5 | O repositório de código, com permissão para adicionar workflows, variáveis e segredos | Admin do repositório |
 | 6 | Um repositório **privado** vazio para os artefatos | Admin do repositório |
 | 7 | Um token do GitHub (GitHub App ou fine-grained) para o pull request e o repositório de artefatos | Admin do repositório |
 | 8 | Credenciais dos provedores de LLM, por prioridade: no máximo uma assinatura e uma chave de API por provedor (Claude, Codex, Gemini, DeepSeek...) | Quem gerencia as contas |
-| 9 | Um host com HTTPS para a ponte do Slack (e para o painel, se usado) | Infraestrutura |
+| 9 | Só com a ponte do Slack ou um painel compartilhado: um host com HTTPS (ou um túnel até a máquina) | Infraestrutura |
 | 10 | O repositório do Jarvis IA acessível pelo runner | Admin do repositório |
 
 <p align="right"><a href="#top">↑ topo</a></p>
@@ -136,6 +151,9 @@ token do passo 5.
 
 ## Passo 3 - App do Slack
 
+Opcional. Sem o Slack, cada parada de um card que precisa de uma pessoa é escrita como um comentário no card, e as
+pessoas respondem lá (passo 9); pule para o passo 4.
+
 1. Crie um app em <https://api.slack.com/apps> ("From scratch") no workspace da empresa.
 2. **OAuth & Permissions** → escopos do bot: `chat:write` e `app_mentions:read`. Instale o app e copie o token do bot
    (`xoxb-...`).
@@ -145,7 +163,7 @@ token do passo 5.
 5. Configure e teste:
 
 ```json
-"sdlc": { "slack": { "channel": "C0123456789", "token": null, "webhook": null } }
+"sdlc": { "slack": { "enabled": null, "channel": "C0123456789", "token": null, "webhook": null } }
 ```
 
 ```bash
@@ -153,9 +171,10 @@ export JARVIS_SLACK_TOKEN_ACME=xoxb-...
 python scripts/slack_notify.py check --company acme
 ```
 
-O Slack é obrigatório: toda execução de um card publica mensagem de início e de fim, e o fluxo se recusa a rodar sem
-ele. Um incoming webhook (`sdlc.slack.webhook`) também funciona, mas não responde em thread - cada mensagem vira uma
-nova no canal - e a ponte precisa do token do bot de qualquer forma.
+Com o Slack configurado, toda execução de um card publica mensagem de início e de fim. `"enabled": false` desliga sem
+remover a configuração (o `check` então responde `result=DISABLED`); desligado ou não configurado, as paradas vão para
+comentários no card. Um incoming webhook (`sdlc.slack.webhook`) também funciona, mas não responde em thread - cada
+mensagem vira uma nova no canal - e a ponte precisa do token do bot de qualquer forma.
 
 <p align="right"><a href="#top">↑ topo</a></p>
 
@@ -172,9 +191,9 @@ Complete o bloco `sdlc`:
   "branch": "feature/{key}",
   "worktree": { "enabled": null, "dir": null },
   "pr": { "enabled": true, "base": "main", "draft": false, "token": null },
-  "slack": { "channel": "C0123456789", "token": null, "webhook": null },
+  "slack": { "enabled": null, "channel": "C0123456789", "token": null, "webhook": null },
   "review": { "max_rounds": 3, "blocking": ["High"], "independent_tool": null },
-  "jira_status": { "approved": "Aprovado", "in_progress": "Em andamento", "in_review": "Em revisão", "blocked": "Bloqueado", "done": "Concluído" }
+  "jira_status": { "picked": null, "approved": "Aprovado", "in_progress": "Em andamento", "in_review": "Em revisão", "blocked": "Bloqueado", "done": "Concluído" }
 }
 ```
 
@@ -214,7 +233,8 @@ python setups/github/install.py --repo <caminho do repositório de código> --dr
 python setups/github/install.py --repo <caminho do repositório de código>
 ```
 
-Faça o commit dos quatro arquivos gravados em `.github/workflows/` na branch padrão do repositório de código.
+Faça o commit dos cinco arquivos gravados em `.github/workflows/` na branch padrão do repositório de código. O
+agendado que coleta os cards (`jarvis-sdlc-intake`) fica desligado até a variável `JARVIS_INTAKE` ser `true` (passo 9).
 
 **Variáveis do repositório** (Settings → Secrets and variables → Actions → Variables):
 
@@ -239,7 +259,7 @@ fechar uma issue do mesmo repositório; uma issue de outro repositório precisa 
 | Segredo | Valor |
 | --- | --- |
 | `JARVIS_JIRA_TOKEN` | API token da conta de serviço do Jira (passo 1); dispensável quando os cards são issues do GitHub |
-| `JARVIS_SLACK_TOKEN` | Token do bot do app do Slack (passo 3) |
+| `JARVIS_SLACK_TOKEN` | Token do bot do app do Slack (passo 3); dispensável sem Slack |
 | `JARVIS_PR_TOKEN` | Token do pull request, do CI dele (leitura de checks e de commit statuses) e do repositório de artefatos |
 | `JARVIS_AGENT_KEYS` | Credenciais dos provedores de LLM, um objeto JSON: `{"claude": {"subscription": "...", "api_key": "..."}, "codex": {"api_key": "..."}, "deepseek": {"api_key": "..."}}`. No máximo uma assinatura e uma chave de API por provedor; as chaves de API só são usadas quando todas as assinaturas estão no limite |
 | `JARVIS_REPO_TOKEN` | Só quando o repositório do Jarvis IA é privado |
@@ -265,14 +285,16 @@ No repositório de código: Actions → **jarvis-sdlc** → Run workflow → com
 
 Espere, em ordem: mensagem de início no canal do Slack; o job rodando as etapas; mensagem de fim na mesma thread
 ("planejamento concluído, aguardando o OK de um aprovador", ou a pergunta); um commit no repositório de artefatos; job
-verde. Job vermelho significa etapa que falhou ou erro de configuração - o motivo está nas últimas linhas do passo e
-na mensagem do Slack.
+verde. Sem o Slack, o fim é um comentário no card que começa com `[jarvis-sdlc]`. Job vermelho significa etapa que
+falhou ou erro de configuração - o motivo está nas últimas linhas do passo e na mensagem do Slack (ou no comentário do
+card).
 
 <p align="right"><a href="#top">↑ topo</a></p>
 
 ## Passo 7 - Ponte do Slack
 
-A ponte é o que permite às pessoas conduzir o fluxo pela thread. Guia completo:
+Opcional. A ponte é o que permite às pessoas conduzir o fluxo pela thread, e o card segue no momento em que alguém
+responde; sem ela, as pessoas respondem no card e o intake lê a resposta na execução seguinte (passo 9). Guia completo:
 [setups/slack/README.pt-BR.md](../../setups/slack/README.pt-BR.md).
 
 ```bash
@@ -306,6 +328,78 @@ Uma página com todos os cards e a etapa de cada um, para os cards que rodaram e
 `JARVIS_DASHBOARD_TOKEN`, acrescente `"dashboard": {"url": "https://..."}` à configuração (e ao `JARVIS_CONFIG_JSON`)
 e crie o segredo `JARVIS_DASHBOARD_TOKEN`.
 
+Para um painel na máquina que roda os cards, aberto pelas pessoas por um túnel, informe os dois endereços:
+`"dashboard": {"url": "http://127.0.0.1:8770", "public_url": "https://<endereço do túnel>"}`. As execuções enviam para
+a `url`; os links das mensagens do Slack e dos avisos no card usam a `public_url`.
+
+<p align="right"><a href="#top">↑ topo</a></p>
+
+## Passo 9 - Intake: cards coletados do quadro
+
+Opcional, e o jeito usual de trabalhar sem a ponte do Slack. O intake coleta os cards que atendem
+às regras da empresa e lê as respostas que as pessoas escrevem nos cards que pararam. Ele funciona por consulta (pull):
+o Jira nunca chama a máquina, então nenhuma porta é aberta. Como ele se comporta:
+[sdlc.md](sdlc.md#onde-um-card-começa-e-onde-as-pessoas-respondem).
+
+1. Descubra o que as regras precisam - o quadro, as colunas dele e as contas:
+
+```bash
+python scripts/jira_client.py --company acme board "https://acme.atlassian.net/jira/software/projects/ABC/boards/12"
+python scripts/jira_client.py --company acme user me                    # a conta do token da empresa
+python scripts/jira_client.py --company acme user maria@acme.com        # o id de conta de um aprovador
+```
+
+2. Configure a empresa. Um card só é coletado quando está nesse quadro, atribuído a essa pessoa e nessa coluna:
+
+```json
+"sdlc": {
+  "intake": {
+    "enabled": true, "max_per_run": 1, "prefix": "@jarvis", "approval": "comment",
+    "responders": [],
+    "approvers": { "712020:1a2b3c4d-0000-0000-0000-000000000000": "Maria Silva" },
+    "rules": [
+      { "board": "https://acme.atlassian.net/jira/software/projects/ABC/boards/12", "assignee": "me",
+        "column": "Pronto para o Jarvis", "jql": null, "root": "C:/repos/acme-app" }
+    ]
+  },
+  "jira_status": { "picked": "Em análise" }
+}
+```
+
+| Propriedade | Significado |
+| --- | --- |
+| `rules[].board` | URL do quadro, copiada do navegador |
+| `rules[].assignee` | A quem o card precisa estar atribuído: um e-mail, um id de conta, ou `me` (a conta do token do Jira da empresa) |
+| `rules[].column` | Nome da coluna do quadro de onde os cards são coletados |
+| `rules[].jql` | Filtro a mais, opcional, por exemplo `labels = jarvis` |
+| `rules[].root` | Pasta local do repositório em que esses cards são desenvolvidos (num runner, o checkout é usado) |
+| `approval` | `comment`: um aprovador comenta `@jarvis ok`. `column`: um aprovador move o card para `jira_status.approved` |
+| `approvers` | Id de conta da Atlassian de cada aprovador → o nome como em `sdlc.approvers` |
+| `responders` | Ids de conta que podem responder a uma pergunta; vazio = qualquer pessoa que consiga comentar no card |
+| `jira_status.picked` | Status para o qual um card vai quando o planejamento dele começa, para que saia da coluna de onde foi coletado |
+
+3. Veja o que ele faria e depois agende:
+
+```bash
+python scripts/sdlc_run.py intake --company acme --dry-run
+```
+
+| Onde | Como |
+| --- | --- |
+| Uma máquina Windows | `powershell -ExecutionPolicy Bypass -File setups\windows\schedule-intake.ps1` cria uma tarefa, a cada 5 minutos, para todas as empresas com o intake ligado (`-Minutes`, `-Status`, `-DryRun`, `-Remove`). Ela roda como o usuário logado, com os tokens e o login de LLM desse usuário, e grava em `%LOCALAPPDATA%\Jarvis\intake\intake.log` |
+| Um runner | Defina a variável do repositório `JARVIS_INTAKE` como `true`: o `jarvis-sdlc-intake` roda a cada 10 minutos. Num runner hospedado cada execução gasta minutos do Actions mesmo sem card - prefira um runner self-hosted ou a regra do Jira abaixo |
+| Na hora, a partir do Jira | Uma regra de automação ("issue transitioned" para a coluna, ou "issue commented") com a ação **Send web request**: `POST https://api.github.com/repos/<owner>/<repo>/dispatches`, cabeçalhos `Authorization: Bearer <token de dispatch>` e `Accept: application/vnd.github+json`, corpo `{"event_type": "jarvis-sdlc", "client_payload": {"command": "intake", "key": "{{issue.key}}"}}`. O workflow confere esse card contra as mesmas regras |
+
+No card, as pessoas então escrevem:
+
+| Para | Comentário |
+| --- | --- |
+| Responder a uma pergunta | `@jarvis <a resposta>` |
+| Aceitar um resultado como está, numa parada com escolha | `@jarvis prosseguir` (ou `@jarvis proceed`) |
+| Aprovar o planejamento (`approval: "comment"`) | `@jarvis ok` |
+| Planejar de novo | `@jarvis replanejar` (ou `@jarvis replan`) |
+| Tentar de novo depois de uma falha | `@jarvis retomar` (ou `@jarvis resume`) |
+
 <p align="right"><a href="#top">↑ topo</a></p>
 
 ## O primeiro card, de ponta a ponta
@@ -323,6 +417,11 @@ e crie o segredo `JARVIS_DASHBOARD_TOKEN`.
 
 Uma parada no meio (pergunta depois da aprovação, achado bloqueante, todas as assinaturas e chaves no limite) é sempre
 informada na thread, e o card vai para o status `blocked` quando o fluxo precisa de uma pessoa.
+
+**Sem o Slack**, o mesmo card: (1) ele é movido para a coluna da regra, atribuído à conta da regra, e o intake o
+coleta; (2-3) cada pergunta é um comentário no card, respondida com um comentário `@jarvis <resposta>`; (4) o aprovador
+comenta `@jarvis ok` (ou move o card para o status aprovado); (5-8) como acima, com as paradas avisadas no card em vez
+de na thread.
 
 <p align="right"><a href="#top">↑ topo</a></p>
 
@@ -346,7 +445,11 @@ informada na thread, e o card vai para o status `blocked` quando o fluxo precisa
 
 | Sintoma | Causa | O que fazer |
 | --- | --- | --- |
-| `Slack is not configured for the company` | Sem canal ou sem token | Passo 3; `slack_notify.py check --company <id>` |
+| Nada chega ao Slack | Sem canal ou sem token, ou `sdlc.slack.enabled` é `false`: as paradas estão indo para comentários no card | Passo 3; `slack_notify.py check --company <id>` |
+| O intake não coleta nada | Falta ao card um dos três critérios, ele já rodou, ou `sdlc.intake.enabled` não é `true` | `sdlc_run.py intake --company <id> --dry-run`; `jira_client.py --company <id> board <URL> --column "<nome>" --assignee me` lista o que a regra enxerga |
+| `sdlc.intake.rules[N] has no ...` ou `the board has no column '...'` | Uma regra incompleta, ou um nome de coluna que não está no quadro | Preencha quadro, responsável e coluna; `jira_client.py --company <id> board <URL>` imprime as colunas |
+| Um comentário `@jarvis ok` não faz nada, ou o card responde que a pessoa não é um aprovador | O id de conta do autor não está em `sdlc.intake.approvers`, ou o nome dele não está em `sdlc.approvers` | `jira_client.py --company <id> user <e-mail>`; acrescente o id com o mesmo nome de `approvers` |
+| Uma resposta no card não é lida | Ela não começa com o prefixo, foi escrita antes da parada, ou o intake ainda não rodou | Comece o comentário com `@jarvis`; `schedule-intake.ps1 -Status` mostra a última execução e o log |
 | `status=AWAITING_APPROVAL ... stop=card-not-ready` no `run` | Falta aprovação, aprovador fora da lista, sem critérios de aceite, ou card fora do status aprovado | Os motivos são impressos; `card_ready.py <CHAVE> --company <id>` repete a checagem |
 | `result=REFUSED` no `approve` | O nome não está em `sdlc.approvers` ou a referência está vazia | Corrija a lista ou os nomes da ponte (precisam ser iguais) |
 | A ponte responde "somente um aprovador pode dar o OK" | O id de usuário do Slack não está em `approvers` do `bridge.json` | Acrescente o id |
@@ -368,8 +471,12 @@ informada na thread, e o card vai para o status `blocked` quando o fluxo precisa
 
 - [ ] Contas de serviço no Jira e no GitHub; nenhum token pessoal em lugar algum.
 - [ ] Nenhum segredo no `JARVIS_CONFIG_JSON`, no `bridge.json` nem em arquivo versionado.
-- [ ] O token de dispatch existe só na ponte: quem consegue enviar um `repository_dispatch` consegue registrar uma aprovação.
-- [ ] `approvers` revisado pelo tech lead, nos dois lugares (`sdlc.approvers` e a ponte).
+- [ ] O token de dispatch existe só na ponte (e na regra de automação do Jira, quando uma inicia o intake): quem
+      consegue enviar um `repository_dispatch` consegue registrar uma aprovação.
+- [ ] `approvers` revisado pelo tech lead, em todos os lugares (`sdlc.approvers`, a ponte e `sdlc.intake.approvers`).
+- [ ] Com o intake: as regras nomeiam um quadro, um responsável e uma coluna; quem consegue atribuir um card a essa
+      conta e movê-lo para essa coluna consegue iniciar um planejamento (nunca um desenvolvimento - esse precisa do OK
+      de um aprovador).
 - [ ] Branch padrão protegida, com revisão humana obrigatória.
 - [ ] Repositório de artefatos privado.
 - [ ] Ponte e painel atrás de TLS.

@@ -15,7 +15,7 @@
 
 <p><a href="README.md">English</a> · <b>Português</b></p>
 
-**Versão:** 2.15 · [CHANGELOG](CHANGELOG.pt-BR.md) · `/jarvis version` mostra a versão instalada
+**Versão:** 2.16 · [CHANGELOG](CHANGELOG.pt-BR.md) · `/jarvis version` mostra a versão instalada
 
 </div>
 
@@ -45,7 +45,7 @@ Time de 59 agentes especialistas + quatro skills, compatível com **Claude Code*
 | `jarvis` | Roteador: você indica o agente no prompt ("usa o postgres-dba") ou o Jarvis escolhe um ou mais agentes para o pedido. Um pedido que altera código passa por uma triagem em três raias: direta (um agente, quando nenhum código do repositório muda), **fluxo compacto** (`/jarvis quick` - alteração pequena de até três arquivos: spec inline → `tasks.md` → Execute com gate e um commit por tarefa → Validation com validação de negócio e code review → push, com uma única pergunta e a execução no painel) ou o `jarvis-dev` completo |
 | `jarvis-dev` | Primeiro passo de toda sessão: mostra o link do painel de estatísticas e pergunta a empresa (opções lidas do arquivo de configuração - cada uma com o seu Jira e o seu diretório de artefatos). Depois, o fluxo SDD: Constitution → Specify → Plan (opcional) → Tasks (sempre gera `tasks.md`) → Execute (teste primeiro: red → green → refactor por tarefa) → Validation → testes de aceitação (para a empresa com arquivo de testes: o projeto roda, os cenários da feature são executados e a evidência vai para o card) → Entrega (push dos commits depois da Validation e dos testes de aceitação; na Entrega o usuário seleciona os documentos), com validadores determinísticos **encadeados** (um gate chama o anterior), uma única pergunta de confirmação por etapa (ou avanço automático, se pedido no prompt), gate de testes por script (`run_gate.py`, com contagem de testes), Verifier independente, validação final (negócio + code review da feature inteira, a única revisão de código do fluxo, com correção automática em até 5 rodadas) e, no fim, o texto da PR. Enquanto roda, um painel local (`http://127.0.0.1:8765`) mostra início e fim, tokens de entrada e de saída com estimativa de custo em US$ (pela tabela de preços publicada da Anthropic), modelo LLM, agentes utilizados, o fluxo por etapa (nome e status; clique para detalhes), o resumo do prompt inicial, os artefatos gerados com link e a previsão do tempo restante - tudo gravado em `Resume/<ID_Task>/statistics.json` (fonte do painel) e `statistics.md`. Com o **JEV** (TypeSafe "System One", modelo de decisão, não LLM) habilitado para a empresa, as decisões pequenas do fluxo - escopo, agente por tarefa, dimensões implícitas, lint semântico dos critérios, granularidade das tarefas, dedup de lições, relevância das regras do Constitution - vêm com confiança calibrada em ~100 ms, e a skill só segue a resposta quando a confiança passa do limiar |
 | `jarvis-docs` | Documentação de um sistema inteiro, independente de como ele é desenvolvido: **As-Is** (o que existe, por engenharia reversa do código com evidência `caminho:linha` - a base de contexto antes de uma migração, por exemplo monolito → microsserviços), **To-Be** (arquitetura alvo, domínio, decisões, contratos, plano de migração, uma especificação e um runbook por serviço, rastreabilidade As-Is → To-Be), **sync** (atualiza só o que o código alterado afeta, depois do `jarvis-dev` ou de qualquer desenvolvimento) e **publish**. Empresa → Escopo → Tasks (uma task por documento, acompanhada no painel) → Geração (agentes especialistas por pacote, diagramas em PNG) → Verificação (gate + verificador independente) → Aprovação → Publicação, onde **sempre pergunta**: Local (o diretório de documentação do arquivo de configuração) ou Confluence (e então o caminho base do tópico e das subpáginas). Documentos fora do repositório, versionados por execução, no idioma configurado (inglês por padrão); a publicação é só um repositório para eles |
-| `jarvis-sdlc` | Fluxo de um card (Jira ou issue do GitHub) sem ninguém no teclado: planejamento com as pessoas numa thread do Slack (toda dúvida vira pergunta), desenvolvimento só depois do OK de um aprovador nomeado, depois Tasks → Execute → Validation → testes de aceitação → push → Entrega → pull request e rodadas de revisão por agentes, num runner (GitHub Actions). Conduzido por um orquestrador em Python, com os mesmos gates do `jarvis-dev`, neutro de ferramenta (Claude Code, Codex, Copilot CLI, Antigravity CLI). Mensagem de início e de fim de toda execução no Slack; painel central opcional. Veja [documents/pt-BR/sdlc.md](documents/pt-BR/sdlc.md) |
+| `jarvis-sdlc` | Fluxo de um card (Jira ou issue do GitHub) sem ninguém no teclado: planejamento com as pessoas - numa thread do Slack ou nos comentários do card - (toda dúvida vira pergunta), desenvolvimento só depois do OK de um aprovador nomeado, depois Tasks → Execute → Validation → testes de aceitação → push → Entrega → pull request e rodadas de revisão por agentes, num runner (GitHub Actions). Conduzido por um orquestrador em Python, com os mesmos gates do `jarvis-dev`, neutro de ferramenta (Claude Code, Codex, Copilot CLI, Antigravity CLI). Os cards podem ser coletados do quadro do Jira por um intake (quadro, responsável e coluna por empresa); o Slack e o painel central são opcionais. Veja [documents/pt-BR/sdlc.md](documents/pt-BR/sdlc.md) |
 | `jarvis-test` | Em breve |
 
 <p align="center">
@@ -183,7 +183,7 @@ Todos os documentos guardados em subdiretórios deste repositório. Os guias exi
 | jarvis-sdlc | Como funciona o fluxo sem ninguém no teclado: as ferramentas, os blocos de configuração, os comandos, os estados do card e os limites | [sdlc.md](documents/sdlc.md) | [sdlc.md](documents/pt-BR/sdlc.md) |
 | Evals | Como os prompts do próprio Jarvis são medidos: os três tipos de caso, quando rodam, o gate de versão e como uma falha real vira um caso | [evals.md](documents/evals.md) | [evals.md](documents/pt-BR/evals.md) |
 | ai-memory | Memória de longo prazo por empresa (opcional, desligada por padrão): servidor Docker local ou remoto, o que o Jarvis consulta e publica, backup, segurança e o que não foi exercitado | [memory.md](documents/pt-BR/memory.md) |
-| Configuração do jarvis-sdlc | Uma empresa do zero até o primeiro card, passo a passo: Jira + Slack + GitHub | [sdlc-setup.md](documents/sdlc-setup.md) | [sdlc-setup.md](documents/pt-BR/sdlc-setup.md) |
+| Configuração do jarvis-sdlc | Uma empresa do zero até o primeiro card, passo a passo: Jira, o intake dos cards, GitHub e, opcionalmente, Slack | [sdlc-setup.md](documents/sdlc-setup.md) | [sdlc-setup.md](documents/pt-BR/sdlc-setup.md) |
 | OpenAI Codex | Instalação para o Codex, o que difere do Claude Code e o que ainda não foi verificado contra a ferramenta real | [codex.md](documents/codex.md) | [codex.md](documents/pt-BR/codex.md) |
 | Google Antigravity | Instalação para o Antigravity (app, IDE, CLI `agy`), o que difere do Claude Code, o driver `agy` do jarvis-sdlc e o que não foi verificado | [antigravity.md](documents/antigravity.md) | [antigravity.md](documents/pt-BR/antigravity.md) |
 | Acesso à Atlassian | MCP da ferramenta primeiro, API REST como alternativa: a verificação que todo agente e skill faz antes de acessar o Jira ou o Confluence | [atlassian-access.md](documents/atlassian-access.md) | [atlassian-access.md](documents/pt-BR/atlassian-access.md) |
@@ -195,8 +195,8 @@ Todos os documentos guardados em subdiretórios deste repositório. Os guias exi
 
 | Documento | O que cobre | English | Português |
 | --- | --- | --- | --- |
-| GitHub Actions | Os quatro workflows do repositório de código, como iniciar um comando, variáveis e segredos do repositório, Copilot, Codex e Antigravity | [README.md](setups/github/README.md) | [README.pt-BR.md](setups/github/README.pt-BR.md) |
-| Ponte do Slack | O serviço que transforma menções ao bot em `plan`, `answer` e `approve`: quem é autenticado, o app do Slack, o token do GitHub, como executar e os limites | [README.md](setups/slack/README.md) | [README.pt-BR.md](setups/slack/README.pt-BR.md) |
+| GitHub Actions | Os cinco workflows do repositório de código, como iniciar um comando, variáveis e segredos do repositório, Copilot, Codex e Antigravity | [README.md](setups/github/README.md) | [README.pt-BR.md](setups/github/README.pt-BR.md) |
+| Ponte do Slack | Opcional. O serviço que transforma menções ao bot em `plan`, `answer` e `approve`: quem é autenticado, o app do Slack, o token do GitHub, como executar e os limites | [README.md](setups/slack/README.md) | [README.pt-BR.md](setups/slack/README.pt-BR.md) |
 | Painel central | A página opcional com todos os cards: rodar o servidor, apontar as execuções para ele e o que é enviado | [README.md](setups/dashboard/README.md) | [README.pt-BR.md](setups/dashboard/README.pt-BR.md) |
 
 **Referências** (só em inglês)
@@ -266,7 +266,7 @@ Todos os documentos guardados em subdiretórios deste repositório. Os guias exi
 | `documents/jira-api.md` | Referência da API do Jira usada pelos agentes (português: documents/pt-BR/jira-api.md) |
 | `documents/confluence-api.md` | Referência da API do Confluence usada pelo publish\_docs.py (português: documents/pt-BR/confluence-api.md) |
 | `documents/sdlc.md` | jarvis-sdlc: como funciona, configuração, comandos, ferramentas (português: documents/pt-BR/sdlc.md) |
-| `documents/sdlc-setup.md` | jarvis-sdlc: configuração passo a passo de Jira + Slack + GitHub (português: documents/pt-BR/sdlc-setup.md) |
+| `documents/sdlc-setup.md` | jarvis-sdlc: configuração passo a passo de Jira, do intake, do GitHub e (opcional) do Slack (português: documents/pt-BR/sdlc-setup.md) |
 | `documents/evals.md` | Como os prompts do próprio Jarvis são medidos (português: documents/pt-BR/evals.md) |
 | `documents/memory.md` | ai-memory por empresa: servidor, configuração, consulta e publicação (português: documents/pt-BR/memory.md) |
 | `setups/memory.example.json` | Modelo do arquivo de ai-memory de uma empresa |
@@ -288,7 +288,8 @@ Todos os documentos guardados em subdiretórios deste repositório. Os guias exi
 | `setups/gen_docs_toc.py` | Regenera os índices da documentação (marcadores &lt;!-- toc --&gt;); --check no CI |
 | `setups/jira/` | jira.ps1 (cliente da API do Jira) |
 | `setups/github/` | Workflows do jarvis-sdlc para o repositório de código + install.py (README.md; português: README.pt-BR.md) |
-| `setups/slack/` | Ponte do Slack do jarvis-sdlc: planejamento e aprovação na thread (README.md; português: README.pt-BR.md) |
+| `setups/slack/` | Ponte do Slack do jarvis-sdlc (opcional): planejamento e aprovação na thread (README.md; português: README.pt-BR.md) |
+| `setups/windows/` | `schedule-intake.ps1`: uma tarefa agendada que roda o intake do jarvis-sdlc para todas as empresas configuradas |
 | `setups/dashboard/` | Painel central (opcional): como rodar, Dockerfile (README.md; português: README.pt-BR.md) |
 | `setups/jarvis/` | set-artifacts-dir.ps1 (diretório central dos artefatos) |
 
@@ -570,7 +571,7 @@ A publicação é um repositório para os documentos, nunca parte deles: **Local
 
 ## jarvis-sdlc (fluxo sem ninguém no teclado)
 
-O `jarvis-sdlc` leva um card - um card do Jira ou, para a empresa que planeja no GitHub, uma issue - do planejamento ao pull request sem uma pessoa no teclado. As pessoas ficam onde importam: planejam o card numa thread do Slack, um aprovador nomeado dá o OK e uma pessoa revisa e faz o merge do pull request. Tudo fica desligado até o bloco `sdlc` de uma empresa ser configurado, e o `jarvis-dev` e o `jarvis-docs` se comportam exatamente como antes.
+O `jarvis-sdlc` leva um card - um card do Jira ou, para a empresa que planeja no GitHub, uma issue - do planejamento ao pull request sem uma pessoa no teclado. As pessoas ficam onde importam: respondem às perguntas do planejamento - numa thread do Slack ou, sem Slack, nos comentários do card -, um aprovador nomeado dá o OK e uma pessoa revisa e faz o merge do pull request. Tudo fica desligado até o bloco `sdlc` de uma empresa ser configurado, e o `jarvis-dev` e o `jarvis-docs` se comportam exatamente como antes.
 
 <p align="center">
   <img src="documents/assets/sdlc-card-flow.pt-BR.png" alt="jarvis-sdlc: um card do planejamento ao pull request" width="760">
@@ -585,17 +586,19 @@ O `jarvis-sdlc` leva um card - um card do Jira ou, para a empresa que planeja no
 | Adaptador de ferramenta (`scripts/agent_driver.py`) | Roda Claude Code (referência), Codex, GitHub Copilot CLI ou Google Antigravity CLI (`agy`) sob um mesmo contrato. O que falta numa ferramenta roda por um caminho neutro e aparece como `reduced` no resultado |
 | Provedores e credenciais (`scripts/agent_pool.py`) | Uma assinatura e uma chave de API por provedor (Claude, Codex, Gemini, DeepSeek...). As assinaturas são usadas pela prioridade da `agents.order`; só quando todas estão no limite, as chaves de API na mesma ordem. Contas do mesmo provedor nunca são trocadas |
 | Aprovação (`scripts/card_ready.py`, `scripts/approval.py`) | O desenvolvimento só começa com o OK de uma pessoa listada em `sdlc.approvers`, gravado nos checkpoints como `sdlc (OK by <aprovador>, <link>)` |
-| Integrações | Jira (`jira_client.py`: ler, comentar, mover) ou, para uma empresa que planeja no GitHub, a issue (`github_issues_client.py`: ler, comentar, labels, fechar - [documents/pt-BR/github-issues.md](documents/pt-BR/github-issues.md)), GitHub (`open_pr.py`: branch - uma worktree por card - e pull request, aberto como rascunho e marcado como pronto quando o CI do commit publicado fica verde - `ci_status.py` -, nunca merge), Slack (`slack_notify.py`: mensagem de início e de fim de toda execução, na thread do card), artefatos levados de um runner a outro num repositório git (`artifacts_sync.py`) |
-| Runner (`setups/github/`) | Quatro workflows do GitHub Actions: o fluxo, a retomada dos cards que pararam no limite de uso, o encerramento depois da publicação e a reserva dos futuros testes automatizados |
-| Ponte do Slack (`setups/slack/`) | Transforma menções ao bot em `plan`, `answer` e `approve`; só aceita o OK dos ids de usuário do Slack listados como aprovadores |
-| Painel central (`setups/dashboard/`, opcional) | Uma página com todos os cards e a etapa de cada um, alimentada pelo que as execuções enviam |
+| Integrações | Jira (`jira_client.py`: ler, comentar, mover) ou, para uma empresa que planeja no GitHub, a issue (`github_issues_client.py`: ler, comentar, labels, fechar - [documents/pt-BR/github-issues.md](documents/pt-BR/github-issues.md)), GitHub (`open_pr.py`: branch - uma worktree por card - e pull request, aberto como rascunho e marcado como pronto quando o CI do commit publicado fica verde - `ci_status.py` -, nunca merge), Slack, quando a empresa tem (`slack_notify.py`: mensagem de início e de fim de toda execução, na thread do card; sem ele o `card_notify.py` escreve cada parada como um comentário no card), artefatos levados de um runner a outro num repositório git (`artifacts_sync.py`) |
+| Intake (`scripts/sdlc_intake.py`, `sdlc_run.py intake`) | Coleta os cards no Jira - só os que estão no quadro, com o responsável e na coluna de uma regra da empresa (`sdlc.intake.rules`) - e põe para andar de novo os que pararam, pelos comentários que as pessoas escrevem neles (`@jarvis <resposta>`, `@jarvis ok` de um aprovador, `@jarvis retomar` (ou `@jarvis resume`)) ou por um aprovador movendo o card. Um comando para todas as empresas (`intake --all`), rodado num agendamento: `setups/windows/schedule-intake.ps1` ou o workflow `jarvis-sdlc-intake`. O Jira nunca chama a máquina |
+| Runner (`setups/github/`) | Cinco workflows do GitHub Actions: o fluxo, o intake agendado, a retomada dos cards que pararam no limite de uso, o encerramento depois da publicação e a reserva dos futuros testes automatizados |
+| Ponte do Slack (`setups/slack/`, opcional) | Transforma menções ao bot em `plan`, `answer` e `approve`; só aceita o OK dos ids de usuário do Slack listados como aprovadores |
+| Painel central (`setups/dashboard/`, opcional) | Uma página com todos os cards e a etapa de cada um, alimentada pelo que as execuções enviam; `dashboard.public_url` é o endereço dos links quando a página é acessada por um túnel |
 
 **O que o fluxo garante**
 
 - Uma dúvida durante o planejamento vira pergunta para as pessoas; depois da aprovação, uma decisão de produto nunca é presumida - o card para e pergunta.
 - Gate vermelho nunca é pulado: a etapa roda de novo com a saída do gate, até `sdlc.attempts`, e depois o card falha.
 - Um achado Alto da revisão nunca é descartado; a revisão por agentes roda até `sdlc.review.max_rounds` rodadas de correção e, com `sdlc.review.independent_tool`, num provedor que não escreveu código do card.
-- Toda execução publica mensagem de início e de fim no Slack; sem Slack configurado ela não roda.
+- Um card nunca para em silêncio: com o Slack, toda execução publica mensagem de início e de fim; sem ele, cada parada que precisa de uma pessoa é um comentário no card dizendo como pô-lo para andar de novo.
+- Um card só é coletado do Jira quando atende aos três critérios de uma regra (quadro, responsável, coluna), e um OK escrito no card só conta quando vem da conta da Atlassian de um aprovador.
 - O fluxo abre o pull request e nunca faz o merge. Credenciais nunca são compartilhadas entre empresas.
 
 **Comandos**
@@ -609,16 +612,17 @@ python scripts/sdlc_run.py resume  ABC-123 --company acme   # continua o segment
 python scripts/sdlc_run.py review  ABC-123 --company acme   # rodadas de revisão por agentes
 python scripts/sdlc_run.py close   ABC-123 --company acme   # depois do deploy: card para o status final
 python scripts/sdlc_run.py status  ABC-123 --company acme
+python scripts/sdlc_run.py intake  --all                     # todas as empresas: coleta os cards, lê as respostas neles
 ```
 
-Num runner os mesmos comandos são iniciados pelos workflows; no Slack, mencionando o bot. A última linha da saída é `status=<DONE|NEEDS_INPUT|AWAITING_APPROVAL|FAILED> key=<CHAVE> ...` (códigos de saída 0, 10, 11, 1; 12 quando não há credencial disponível).
+Num runner os mesmos comandos são iniciados pelos workflows; no Slack, mencionando o bot; no card, por um comentário que o intake lê. A última linha da saída é `status=<DONE|NEEDS_INPUT|AWAITING_APPROVAL|FAILED> key=<CHAVE> ...` (códigos de saída 0, 10, 11, 1; 12 quando não há credencial disponível).
 
 **Documentação**
 
 | Para | Leia |
 | --- | --- |
 | Entender o fluxo, as ferramentas, os blocos de configuração, os comandos e os limites | [documents/pt-BR/sdlc.md](documents/pt-BR/sdlc.md) |
-| Configurar para uma empresa, passo a passo: Jira + Slack + GitHub | [documents/pt-BR/sdlc-setup.md](documents/pt-BR/sdlc-setup.md) |
+| Configurar para uma empresa, passo a passo: Jira, o intake, GitHub e (opcional) Slack | [documents/pt-BR/sdlc-setup.md](documents/pt-BR/sdlc-setup.md) |
 | Workflows, variáveis e segredos do repositório de código | [setups/github/README.pt-BR.md](setups/github/README.pt-BR.md) |
 | App e ponte do Slack | [setups/slack/README.pt-BR.md](setups/slack/README.pt-BR.md) |
 | Painel central | [setups/dashboard/README.pt-BR.md](setups/dashboard/README.pt-BR.md) |

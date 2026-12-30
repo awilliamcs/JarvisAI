@@ -57,7 +57,21 @@ No arquivo de configuração do Jarvis (nível raiz):
 "dashboard": { "url": "https://jarvis.example.com", "token": null }
 ```
 
-e entregue o token a cada lugar que roda o Jarvis, como a variável de ambiente `JARVIS_DASHBOARD_TOKEN` (no GitHub
+**Na máquina que roda os cards, aberto por um túnel.** As execuções enviam para um endereço e as pessoas abrem
+outro: informe os dois, e os links das mensagens (do Slack, e os avisos no card) usam o público.
+
+```json
+"dashboard": { "url": "http://127.0.0.1:8780", "public_url": "https://<endereço do túnel>", "token": null }
+```
+
+```
+ngrok http 8780        # ou qualquer túnel / proxy reverso com TLS; um domínio fixo mantém os links válidos
+```
+
+A `public_url` (ou `JARVIS_DASHBOARD_PUBLIC_URL`) nunca é usada para enviar. Quem tem o endereço ainda precisa do token
+de leitura para ver alguma coisa; com um túnel, defina `JARVIS_DASHBOARD_READ_TOKEN` e entregue esse às pessoas.
+
+Entregue o token a cada lugar que roda o Jarvis, como a variável de ambiente `JARVIS_DASHBOARD_TOKEN` (no GitHub
 Actions: o segredo `JARVIS_DASHBOARD_TOKEN`, já lido pelos workflows). O `dashboard.token` no arquivo também
 funciona, mas um segredo fica melhor fora de arquivos. Confira com:
 

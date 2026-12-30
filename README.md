@@ -15,7 +15,7 @@
 
 <p><b>English</b> · <a href="README.pt-BR.md">Português</a></p>
 
-**Version:** 2.15 · [CHANGELOG](CHANGELOG.md) · `/jarvis version` shows the installed version
+**Version:** 2.16 · [CHANGELOG](CHANGELOG.md) · `/jarvis version` shows the installed version
 
 </div>
 
@@ -45,7 +45,7 @@ Skills and agents are written in English. Everything the Jarvis generates (artif
 | `jarvis` | Router: you name the agent in the prompt ("use the postgres-dba") or Jarvis picks one or more agents for the request. A request that changes code is triaged into three lanes: direct (an agent, when no code of the repository changes), **compact flow** (`/jarvis quick` - a small change of up to three files: inline spec → `tasks.md` → Execute with gate and one commit per task → Validation with business validation and code review → push, with a single question and the run on the dashboard) or the full `jarvis-dev` |
 | `jarvis-dev` | First step of every session: shows the link to the statistics dashboard and asks which company (options read from the configuration file - each with its own Jira and its own artifacts directory). Then the SDD flow: Constitution → Specify → Plan (optional) → Tasks (always generates `tasks.md`) → Execute (test first: red → green → refactor per task) → Validation → acceptance tests (for a company with a tests file: the project runs, the scenarios of the feature are executed and the evidence goes to the card) → Delivery (`Entrega`) (push of the commits after the Validation and the acceptance tests; in the Entrega stage the user selects the documents), with **chained** deterministic validators (each gate calls the previous one), a single confirmation question per stage (or automatic advance, if requested in the prompt), a scripted test gate (`run_gate.py`, with test counting), an independent Verifier, a final validation (business + code review of the whole feature, the only code review in the flow, with automatic fixes for up to 5 rounds) and, at the end, the PR text. While it runs, a local dashboard (`http://127.0.0.1:8765`) shows start and end, input and output tokens with a cost estimate in US$ (from Anthropic's published price table), the LLM model, the agents used, the flow per stage (name and status; click for details), the summary of the initial prompt, the generated artifacts with links and the forecast of the remaining time - all recorded in `Resume/<ID_Task>/statistics.json` (the dashboard's source) and `statistics.md`. With **JEV** (TypeSafe "System One", a decision model, not an LLM) enabled for the company, the small decisions of the flow - scope, agent per task, implicit dimensions, semantic lint of the criteria, task granularity, lesson dedup, relevance of the Constitution rules - come with calibrated confidence in ~100 ms, and the skill only follows the answer when the confidence is above the threshold |
 | `jarvis-docs` | Documentation of a whole system, independent of how it is developed: **As-Is** (what exists, reverse-engineered from the code with `path:line` evidence - the context base before a migration, e.g. monolith → microservices), **To-Be** (target architecture, domain, decisions, contracts, migration plan, one specification and one runbook per service, traceability As-Is → To-Be), **sync** (updates only what the changed code affects, after `jarvis-dev` or any development) and **publish**. Company → Scope → Tasks (one task per document, followed on the dashboard) → Generation (specialist agents per package, PNG diagrams) → Verification (gate + independent verifier) → Approval → Publication, where it **always asks**: Local (the documentation directory of the configuration file) or Confluence (then the base path of the topic and its subpages). Documents outside the repository, versioned per run, in the configured language (English by default); the publication is only a repository for them |
-| `jarvis-sdlc` | Unattended flow of one card (Jira or GitHub issue): planning with people in a Slack thread (every doubt becomes a question), development only after the OK of a named approver, then Tasks → Execute → Validation → acceptance tests → push → Delivery → pull request and rounds of agent review, on a runner (GitHub Actions). Driven by a Python orchestrator, with the same gates of `jarvis-dev`, tool-neutral (Claude Code, Codex, Copilot CLI, Antigravity CLI). Start and end message of every execution in Slack; optional central dashboard. See [documents/sdlc.md](documents/sdlc.md) |
+| `jarvis-sdlc` | Unattended flow of one card (Jira or GitHub issue): planning with people in the loop - in a Slack thread or in the comments of the card - (every doubt becomes a question), development only after the OK of a named approver, then Tasks → Execute → Validation → acceptance tests → push → Delivery → pull request and rounds of agent review, on a runner (GitHub Actions). Driven by a Python orchestrator, with the same gates of `jarvis-dev`, tool-neutral (Claude Code, Codex, Copilot CLI, Antigravity CLI). The cards can be picked from the Jira board by an intake (board, assignee and column per company); Slack and the central dashboard are optional. See [documents/sdlc.md](documents/sdlc.md) |
 | `jarvis-test` | Coming soon |
 
 <p align="center">
@@ -183,7 +183,7 @@ Every document kept in a subdirectory of this repository. The guides exist in En
 | jarvis-sdlc | How the unattended flow works: the tools, the configuration blocks, the commands, the card states and the limits | [sdlc.md](documents/sdlc.md) | [sdlc.md](documents/pt-BR/sdlc.md) |
 | Evals | How the prompts of Jarvis itself are measured: the three kinds of case, when they run, the version gate and how a real failure becomes a case | [evals.md](documents/evals.md) | [evals.md](documents/pt-BR/evals.md) |
 | ai-memory | Long-term memory per company (optional, off by default): a local Docker server or a remote one, what Jarvis queries and publishes, backup, security and what has not been exercised | [memory.md](documents/memory.md) |
-| jarvis-sdlc setup | One company from nothing to its first card, step by step: Jira + Slack + GitHub | [sdlc-setup.md](documents/sdlc-setup.md) | [sdlc-setup.md](documents/pt-BR/sdlc-setup.md) |
+| jarvis-sdlc setup | One company from nothing to its first card, step by step: Jira, the intake of the cards, GitHub and, optionally, Slack | [sdlc-setup.md](documents/sdlc-setup.md) | [sdlc-setup.md](documents/pt-BR/sdlc-setup.md) |
 | OpenAI Codex | Installing for Codex, what differs from Claude Code and what has not been verified against the real tool | [codex.md](documents/codex.md) | [codex.md](documents/pt-BR/codex.md) |
 | Google Antigravity | Installing for Antigravity (app, IDE, CLI `agy`), what differs from Claude Code, the `agy` driver of jarvis-sdlc and what has not been verified | [antigravity.md](documents/antigravity.md) | [antigravity.md](documents/pt-BR/antigravity.md) |
 | Atlassian access | MCP of the tool first, REST API as the fallback: the check every agent and skill runs before reaching Jira or Confluence | [atlassian-access.md](documents/atlassian-access.md) | [atlassian-access.md](documents/pt-BR/atlassian-access.md) |
@@ -195,8 +195,8 @@ Every document kept in a subdirectory of this repository. The guides exist in En
 
 | Document | What it covers | English | Português |
 | --- | --- | --- | --- |
-| GitHub Actions | The four workflows of the code repository, how to start a command, repository variables and secrets, Copilot, Codex and Antigravity | [README.md](setups/github/README.md) | [README.pt-BR.md](setups/github/README.pt-BR.md) |
-| Slack bridge | The service that turns mentions to the bot into `plan`, `answer` and `approve`: who is authenticated, the Slack app, the GitHub token, running it and its limits | [README.md](setups/slack/README.md) | [README.pt-BR.md](setups/slack/README.pt-BR.md) |
+| GitHub Actions | The five workflows of the code repository, how to start a command, repository variables and secrets, Copilot, Codex and Antigravity | [README.md](setups/github/README.md) | [README.pt-BR.md](setups/github/README.pt-BR.md) |
+| Slack bridge | Optional. The service that turns mentions to the bot into `plan`, `answer` and `approve`: who is authenticated, the Slack app, the GitHub token, running it and its limits | [README.md](setups/slack/README.md) | [README.pt-BR.md](setups/slack/README.pt-BR.md) |
 | Central dashboard | The optional page with every card: running the server, pointing the runs to it and what is sent | [README.md](setups/dashboard/README.md) | [README.pt-BR.md](setups/dashboard/README.pt-BR.md) |
 
 **References** (English only)
@@ -266,7 +266,7 @@ Every document kept in a subdirectory of this repository. The guides exist in En
 | `documents/jira-api.md` | Reference of the Jira API used by the agents (Portuguese: documents/pt-BR/jira-api.md) |
 | `documents/confluence-api.md` | Reference of the Confluence API used by publish\_docs.py (Portuguese: documents/pt-BR/confluence-api.md) |
 | `documents/sdlc.md` | jarvis-sdlc: how it works, configuration, commands, tools (Portuguese: documents/pt-BR/sdlc.md) |
-| `documents/sdlc-setup.md` | jarvis-sdlc: step-by-step setup of Jira + Slack + GitHub (Portuguese: documents/pt-BR/sdlc-setup.md) |
+| `documents/sdlc-setup.md` | jarvis-sdlc: step-by-step setup of Jira, the intake, GitHub and (optional) Slack (Portuguese: documents/pt-BR/sdlc-setup.md) |
 | `documents/evals.md` | How the prompts of Jarvis itself are measured (Portuguese: documents/pt-BR/evals.md) |
 | `documents/memory.md` | ai-memory per company: server, configuration, query and publish (Portuguese: documents/pt-BR/memory.md) |
 | `setups/memory.example.json` | Model of a company's ai-memory file |
@@ -288,7 +288,8 @@ Every document kept in a subdirectory of this repository. The guides exist in En
 | `setups/gen_docs_toc.py` | Regenerates the indexes of the documentation (&lt;!-- toc --&gt; markers); --check in the CI |
 | `setups/jira/` | jira.ps1 (Jira API client) |
 | `setups/github/` | jarvis-sdlc workflows for the code repository + install.py (README.md; Portuguese: README.pt-BR.md) |
-| `setups/slack/` | Slack bridge of jarvis-sdlc: planning and approval in the thread (README.md; Portuguese: README.pt-BR.md) |
+| `setups/slack/` | Slack bridge of jarvis-sdlc (optional): planning and approval in the thread (README.md; Portuguese: README.pt-BR.md) |
+| `setups/windows/` | `schedule-intake.ps1`: one scheduled task that runs the intake of jarvis-sdlc for every configured company |
 | `setups/dashboard/` | Central dashboard (optional): how to run it, Dockerfile (README.md; Portuguese: README.pt-BR.md) |
 | `setups/jarvis/` | set-artifacts-dir.ps1 (central artifacts directory) |
 
@@ -570,7 +571,7 @@ The publication is a repository for the documents, never part of them: **Local**
 
 ## jarvis-sdlc (unattended flow)
 
-`jarvis-sdlc` takes one card - a Jira card or, for a company that plans in GitHub, an issue - from planning to pull request without a person at the keyboard. People stay where they matter: they plan the card in a Slack thread, a named approver gives the OK, and a person reviews and merges the pull request. Everything is off until the `sdlc` block of a company is configured, and `jarvis-dev` and `jarvis-docs` behave exactly as before.
+`jarvis-sdlc` takes one card - a Jira card or, for a company that plans in GitHub, an issue - from planning to pull request without a person at the keyboard. People stay where they matter: they answer the questions of the planning - in a Slack thread or, without Slack, in the comments of the card -, a named approver gives the OK, and a person reviews and merges the pull request. Everything is off until the `sdlc` block of a company is configured, and `jarvis-dev` and `jarvis-docs` behave exactly as before.
 
 <p align="center">
   <img src="documents/assets/sdlc-card-flow.png" alt="jarvis-sdlc: a card from planning to pull request" width="760">
@@ -585,17 +586,19 @@ The publication is a repository for the documents, never part of them: **Local**
 | Tool adapter (`scripts/agent_driver.py`) | Runs Claude Code (reference), Codex, GitHub Copilot CLI or Google Antigravity CLI (`agy`) behind one contract. What a tool lacks runs through a neutral path and is reported as `reduced` in the result |
 | Providers and credentials (`scripts/agent_pool.py`) | One subscription and one API key per provider (Claude, Codex, Gemini, DeepSeek...). The subscriptions are used by the priority of `agents.order`; only when all are at their limit, the API keys in the same order. Accounts of the same provider are never switched |
 | Approval (`scripts/card_ready.py`, `scripts/approval.py`) | Development starts only with the OK of a person listed in `sdlc.approvers`, recorded in the checkpoints as `sdlc (OK by <approver>, <link>)` |
-| Integrations | Jira (`jira_client.py`: read, comment, move) or, for a company that plans in GitHub, the issue (`github_issues_client.py`: read, comment, labels, close - [documents/github-issues.md](documents/github-issues.md)), GitHub (`open_pr.py`: branch - one worktree per card - and pull request, opened as a draft and marked ready once the CI of the published commit is green - `ci_status.py` -, never merged), Slack (`slack_notify.py`: start and end message of every execution, in the card's thread), artifacts carried between runners in a git repository (`artifacts_sync.py`) |
-| Runner (`setups/github/`) | Four GitHub Actions workflows: the flow, the retry of cards that stopped at the usage limit, the closing after the publication and the placeholder of the future automated tests |
-| Slack bridge (`setups/slack/`) | Turns mentions to the bot into `plan`, `answer` and `approve`; accepts the OK only from the Slack user ids listed as approvers |
-| Central dashboard (`setups/dashboard/`, optional) | One page with every card and its stage, fed by what the runs send |
+| Integrations | Jira (`jira_client.py`: read, comment, move) or, for a company that plans in GitHub, the issue (`github_issues_client.py`: read, comment, labels, close - [documents/github-issues.md](documents/github-issues.md)), GitHub (`open_pr.py`: branch - one worktree per card - and pull request, opened as a draft and marked ready once the CI of the published commit is green - `ci_status.py` -, never merged), Slack, when the company has it (`slack_notify.py`: start and end message of every execution, in the card's thread; without it `card_notify.py` writes each stop as a comment on the card), artifacts carried between runners in a git repository (`artifacts_sync.py`) |
+| Intake (`scripts/sdlc_intake.py`, `sdlc_run.py intake`) | Picks the cards in Jira - only the ones on the board, with the assignee and in the column of a rule of the company (`sdlc.intake.rules`) - and sets going again the ones that stopped, by the comments people write on them (`@jarvis <answer>`, `@jarvis ok` from an approver, `@jarvis resume`) or by an approver moving the card. One command for every company (`intake --all`), run on a schedule: `setups/windows/schedule-intake.ps1` or the `jarvis-sdlc-intake` workflow. Jira never calls the machine |
+| Runner (`setups/github/`) | Five GitHub Actions workflows: the flow, the scheduled intake, the retry of cards that stopped at the usage limit, the closing after the publication and the placeholder of the future automated tests |
+| Slack bridge (`setups/slack/`, optional) | Turns mentions to the bot into `plan`, `answer` and `approve`; accepts the OK only from the Slack user ids listed as approvers |
+| Central dashboard (`setups/dashboard/`, optional) | One page with every card and its stage, fed by what the runs send; `dashboard.public_url` is the address of the links when the page is reached through a tunnel |
 
 **What the flow guarantees**
 
 - A doubt during the planning becomes a question to people; after the approval, a product decision is never assumed - the card stops and asks.
 - A red gate is never skipped: the stage runs again with the gate's output, up to `sdlc.attempts`, and then the card fails.
 - A High finding of the review is never discarded; the agent review runs up to `sdlc.review.max_rounds` rounds of fix and, with `sdlc.review.independent_tool`, on a provider that wrote none of the card's code.
-- Every execution posts a start and an end message in Slack; without Slack configured it does not run.
+- A card never stops in silence: with Slack, every execution posts a start and an end message; without it, each stop that needs a person is a comment on the card saying how to set it going again.
+- A card is picked from Jira only when it meets the three criteria of a rule (board, assignee, column), and an OK written on the card counts only from the Atlassian account of an approver.
 - The flow opens the pull request and never merges it. Credentials are never shared between companies.
 
 **Commands**
@@ -609,16 +612,17 @@ python scripts/sdlc_run.py resume  ABC-123 --company acme   # continues the segm
 python scripts/sdlc_run.py review  ABC-123 --company acme   # agent review rounds
 python scripts/sdlc_run.py close   ABC-123 --company acme   # after the deploy: card to its final status
 python scripts/sdlc_run.py status  ABC-123 --company acme
+python scripts/sdlc_run.py intake  --all                     # every company: picks the cards, reads the answers on them
 ```
 
-On a runner the same commands are started by the workflows; in Slack, by mentioning the bot. The last line of the output is `status=<DONE|NEEDS_INPUT|AWAITING_APPROVAL|FAILED> key=<KEY> ...` (exit codes 0, 10, 11, 1; 12 when no credential is left).
+On a runner the same commands are started by the workflows; in Slack, by mentioning the bot; on the card, by a comment that the intake reads. The last line of the output is `status=<DONE|NEEDS_INPUT|AWAITING_APPROVAL|FAILED> key=<KEY> ...` (exit codes 0, 10, 11, 1; 12 when no credential is left).
 
 **Documentation**
 
 | To | Read |
 | --- | --- |
 | Understand the flow, the tools, the configuration blocks, the commands and the limits | [documents/sdlc.md](documents/sdlc.md) |
-| Set it up for a company, step by step: Jira + Slack + GitHub | [documents/sdlc-setup.md](documents/sdlc-setup.md) |
+| Set it up for a company, step by step: Jira, the intake, GitHub and (optional) Slack | [documents/sdlc-setup.md](documents/sdlc-setup.md) |
 | Workflows, variables and secrets of the code repository | [setups/github/README.md](setups/github/README.md) |
 | Slack app and bridge | [setups/slack/README.md](setups/slack/README.md) |
 | Central dashboard | [setups/dashboard/README.md](setups/dashboard/README.md) |
