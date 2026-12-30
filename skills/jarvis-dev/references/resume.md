@@ -118,6 +118,8 @@ Each writer **runs its own gate before returning** (`validate_resume.py <ID_Task
 
 The `pull-request.md` **does not cite** `decisions.md` nor any other artifact of the flow: whoever reviews the PR does not have those files.
 
+**The company's pull request agent** (`custom_agents.pull_request` - [delegation.md › Pull request agent of the company](delegation.md#pull-request-agent-of-the-company)): when the company has one, `delivery_prepare.py` adds `## Pull request rules of the company` to the package and prints `pull-request.md by the rules of the company's pull request agent: <name>`; the `pull-request-writer` writes the text by the agent's rules instead of the template, and `validate_resume.py --company <id>` checks only the rules of Jarvis no company overrides. Nothing else changes in the payload.
+
 **Without subagents:** generate the selected documents yourself, one at a time, following the definitions above and the templates below - reading the package is then the first step.
 
 **Constitution:** the digest, not the three documents - the package carries the command with its `--company` and `--root`, and the `pull-request-writer` runs it **once**, at the start: `validate_constitution.py --digest resume --company <id>` (BR rules, glossary, API standards, versioning, DoD, stack). `decisions.md` needs no digest.
@@ -149,7 +151,9 @@ The gate accepts the English structure and the Portuguese one (`N/A porque ...`,
 
 It always **chains the Validation gate** (`validate_validation.py`, which chains `validate_state.py`): an Entrega over a feature without an approved Validation or without a real PASS fails - including with `--docs none`, which checks only the chain and exits with 0 (`selected documents: none - Entrega closed without documents`). Non-zero code = hand the errors back to the agent that generated the file and run again (at most 3 iterations; after that, escalate to the user).
 
-### 6b. Custom agent of the company (`delivery`)
+### 6b. Custom agent of the company (`delivery`) and the pull request agent
+
+With the company's pull request agent and `pull-request.md` generated, the agent checks the text once, right after the gate of step 6 and before the guardrails: the procedure of [delegation.md › Custom agents of the company](delegation.md#custom-agents-of-the-company) with the agent file of `jarvis_company.py pr-agent <id>`, `--stage delivery` and the description `[custom] Entrega - <agent>`; its payload is the path of `pull-request.md` and the contract adds *"Judge the text against the rules above"*. FAIL → regenerate `pull-request.md` (steps 5-6) and check again, once.
 
 With the gate of step 6 at 0 - also with `--docs none`, and also in the Entrega requested on demand for a compact feature (`/jarvis dev delivery <ID_Task>`) - run the check of the company's guardrails, when configured ([delegation.md › Guardrails of the company](delegation.md#guardrails-of-the-company)), and then the company's custom agent of `delivery`, when configured ([delegation.md › Custom agents of the company](delegation.md#custom-agents-of-the-company)). Its payload carries the paths of the generated documents and that of `delivery-package.md`. FAIL → question (regenerate the affected document · proceed anyway · adjust; automatic mode stops and asks); regenerating = steps 5-6 for that document and the custom agent once more.
 

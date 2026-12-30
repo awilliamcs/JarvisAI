@@ -171,5 +171,69 @@ class SettingsTest(unittest.TestCase):
         self.assertEqual(self.cli("pr-agent", "acme")[0], 1)
 
 
+class CompanyTextTest(unittest.TestCase):
+    """pull-request.md pelas regras do agente: o modelo do Jarvis sai, as regras do Jarvis ficam."""
+
+    TEXT = """---
+created_at: 2026-12-30
+updated_at: 2026-12-30
+task: NN-1
+---
+
+# [NN-1] feat: aprovação acima do limite
+
+## Contexto
+
+Pedidos acima do limite esperam o gerente.
+
+## Checklist
+
+- [ ] Migrations revisadas
+"""
+
+    def check(self, text):
+        import validate_resume as vr
+        return vr.check_pr_company(text.splitlines(), ROOT, None, (), "acme-pr")
+
+    def test_modelo_da_empresa_passa(self):
+        errors, _ = self.check(self.TEXT)
+        self.assertEqual(errors, [])
+
+    def test_regras_do_jarvis_continuam(self):
+        errors, _ = self.check(self.TEXT + "\nConforme a spec.md e o BR-012.\n")
+        self.assertTrue(any("spec.md" in e for e in errors), errors)
+        errors, _ = self.check(self.TEXT + "\nCloses #12\n")
+        self.assertTrue(any("closes the issue" in e for e in errors), errors)
+        errors, _ = self.check(self.TEXT.replace("# [NN-1] feat: aprovação acima do limite\n", ""))
+        self.assertTrue(any("title missing" in e for e in errors), errors)
+        errors, _ = self.check(self.TEXT.replace("created_at: 2026-12-30\n", ""))
+        self.assertTrue(errors)
+
+    def test_sem_agente_o_modelo_do_jarvis_recusa_checklist(self):
+        import validate_resume as vr
+        errors, _ = vr.check_pr(self.TEXT.splitlines(), ROOT, "HEAD~1..HEAD")
+        self.assertTrue(any("Checklist" in e for e in errors), errors)
+
+    def test_titulo_sem_frontmatter_vai_para_a_forja(self):
+        self.assertEqual(open_pr.split_text(self.TEXT)[0], "[NN-1] feat: aprovação acima do limite")
+        self.assertFalse(open_pr.split_text(self.TEXT)[1].startswith("---"))
+
+
+class PackageTest(SettingsTest):
+    def test_pacote_traz_as_regras_da_empresa(self):
+        import delivery_prepare
+        import types
+        self.config()
+        args = types.SimpleNamespace(company="acme", config=self.cfg_path, target="NN-1")
+        out = []
+        self.assertEqual(delivery_prepare.pr_agent_section(args, out), "acme-pr")
+        text = "\n".join(out)
+        self.assertIn("## Pull request rules of the company", text)
+        self.assertIn("hml", text)
+        self.assertIn("never asks to merge", text)
+        self.config(agent=None)
+        self.assertIsNone(delivery_prepare.pr_agent_section(args, []))
+
+
 if __name__ == "__main__":
     unittest.main()

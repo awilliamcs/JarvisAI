@@ -125,6 +125,36 @@ def acceptance_section(args, plan_dir):
     return out, result
 
 
+def pr_agent_section(args, out):
+    """`## Pull request rules of the company` in the package, when the company has a valid pull request agent: its
+    rules replace the template of Jarvis for pull-request.md. Returns the agent's name, or None."""
+    if not getattr(args, "company", None):
+        return None
+    try:
+        import jarvis_company
+        import pr_settings
+        path, cfg, _ = jarvis_company.load(getattr(args, "config", None))
+        company = jarvis_company.resolve(args.company, getattr(args, "config", None))
+        agent = pr_settings.agent(cfg, company["id"], os.path.dirname(path))
+    except Exception:  # noqa: BLE001
+        return None
+    if not agent or agent["errors"]:
+        return None
+    targets = ", ".join(t["base"] + (f" (title: `{t['title']}`)" if t.get("title") else "") for t in agent["targets"]) \
+        or "the configuration's base"
+    out += ["", "## Pull request rules of the company (pull-request-writer)", "",
+            f"- Agent: `{agent['name']}` - read the body of `{agent['path']}` once and write `pull-request.md` by ITS rules "
+            "(title format, sections, order, language of the text), instead of the template of Jarvis.",
+            f"- Pull requests that will be opened with this text: {targets}. The title of the file is the `# ` line; a "
+            "target with a title template wraps it.",
+            "- What no company rule overrides: the frontmatter of the file (created_at, updated_at, task), never invent, "
+            "nothing that only exists on the flow's machine (documents, tools and IDs of the flow), nothing sensitive, the "
+            "card cited with `Refs`, never closed (`Closes #N`), and the text never asks to merge, approve or turn on "
+            "auto-merge - the merge is always a person's.",
+            f"- Own gate: `validate_resume.py {args.target} --only pr --company {args.company}` checks only those rules."]
+    return agent["name"]
+
+
 def build_package(args, paths, plan_dir, resume_dir, selected, writes, rng):
     root, common = args.root, " ".join(common_argv(args))
     language = jp.resolve_language(getattr(args, "company", None), None)
@@ -180,14 +210,16 @@ def build_package(args, paths, plan_dir, resume_dir, selected, writes, rng):
     else:
         out += ["", "## Areas and tests reached", "", "Code graph unavailable for this range - use the git surface above."]
     acceptance = "-"
+    agent = None
     if "pr" in selected:
+        agent = pr_agent_section(args, out)
         lines, acceptance = acceptance_section(args, plan_dir)
         out += lines
     package = os.path.join(plan_dir, PACKAGE_NAME)
     with open(package, "w", encoding="utf-8", newline="\n") as f:
         f.write("\n".join(out) + "\n")
     return package, {"commits": len(log.splitlines()), "files": len(names.splitlines()), "branch": branch, "base": base,
-                     "language": language, "graph": rc == 0 and bool(impact), "acceptance": acceptance}
+                     "language": language, "graph": rc == 0 and bool(impact), "acceptance": acceptance, "agent": agent}
 
 
 def main(argv=None):
@@ -241,6 +273,8 @@ def main(argv=None):
           f" · acceptance tests: {info['acceptance']}")
     for doc in sorted(selected):
         print(f"  {DOC_NAMES[doc]}.md → {DOC_AGENTS[doc]} → {writes[doc]}")
+    if info.get("agent"):
+        print(f"  pull-request.md by the rules of the company's pull request agent: {info['agent']}")
     print("  payload of each agent: the path of the package, its write path and the language - nothing pasted")
     return 0
 

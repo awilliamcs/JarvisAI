@@ -46,6 +46,12 @@ What it checks (heuristic markdown inspection, not a full parser):
              merged, the pull request would close the card's issue before the deploy - the card is cited with
              "Refs", and the flow closes it after the publication
 
+  pull-request.md with the company's pull request agent (custom_agents.pull_request, valid - pr_agent.py)
+    The agent's rules replace Jarvis's template: no Conventional Commits title, no mandatory sections, no ban on
+    "Checklist". What stays: the frontmatter, a title and a description, no reference to the flow's documents, tools
+    or IDs, no closing keyword, and the changed-files cross-check when the text has that table. The acceptance tests
+    line is a warning.
+
   Chaining (without --no-chain and without --only): before the files, it runs the gate of the
   Validation stage, validate_validation.py <feature> (which chains the completion gate
   validate_state.py) - a Resume on a feature without an approved Validation or a real PASS fails.
@@ -392,6 +398,64 @@ def check_pr(lines, root, rng, spec_req_ids=()):
     return errors, warnings
 
 
+def check_pr_company(lines, root, rng, spec_req_ids=(), agent_name="the company's agent"):
+    """pull-request.md written by the rules of the company's pull request agent (pr_agent.py): its template, sections and
+    title format replace Jarvis's, so only the rules of Jarvis that no company overrides are checked - the frontmatter of
+    the flow, a title, a description, nothing that only exists on the flow's machine, no closing keyword (the card is
+    closed by the flow after the publication) and, when the text has a changed-files table, its cross-check with git."""
+    name = PR_FILE
+    lines = canonical(lines, "pull-request")
+    errors = check_frontmatter(lines, name)
+    warnings = []
+    title = next((ln[2:].strip() for ln in lines if ln.startswith("# ")), None)
+    if not title:
+        errors.append(f"{name}: title missing (the first '# ' line - in the format of {agent_name})")
+    body = [ln for ln in lines if ln.strip() and not ln.startswith("# ") and not ln.strip().startswith(("---", "created_at",
+            "updated_at", "criado_em", "atualizado_em", "task:"))]
+    if len(body) < 2:
+        errors.append(f"{name}: the description is empty - write it by the rules of {agent_name}")
+    for n, token, kind in local_references(lines, spec_req_ids):
+        errors.append(f"{name}: L{n}: reference to {kind} ('{token}') - whoever reviews the PR has no access to it; write the rule or the result out in full")
+    for n, token in closing_references(lines):
+        errors.append(f"{name}: L{n}: '{token}' closes the issue when the pull request is merged, before the deploy - "
+                      "reference the card with 'Refs <card>' instead (the flow closes it after the publication)")
+    b = section_bounds(lines, "Arquivos alterados")
+    if b:
+        listed = set()
+        for n, row in table_rows(lines, b):
+            cells = split_row(row)
+            if cells and cells[0]:
+                m = PATH_CELL_RE.search(cells[0])
+                path = (m.group(1) if m else cells[0]).strip().replace("\\", "/")
+                if path not in TEMPLATE_PATHS and not PLACEHOLDER_RE.match(path):
+                    listed.add(path)
+        if not rng:
+            commits = header_value(lines, "Commits") or ""
+            m = RANGE_RE.search(f"`{commits}`")
+            rng = m.group(1) if m else None
+        diff = git_diff_files(root, rng) if rng and listed else None
+        if diff is not None:
+            for f in sorted(diff - listed):
+                errors.append(f"{name}: file of the diff ({rng}) missing from '{_b('Arquivos alterados', name)}': {f}")
+    warnings += placeholder_warnings(lines, name)
+    return errors, warnings
+
+
+def company_pr_agent(args):
+    """The company's pull request agent when it is configured and valid ({name, path}), else None."""
+    if not getattr(args, "company", None):
+        return None
+    try:
+        import jarvis_company
+        import pr_settings
+        path, cfg, _ = jarvis_company.load(getattr(args, "config", None))
+        company = jarvis_company.resolve(args.company, getattr(args, "config", None))
+        found = pr_settings.agent(cfg, company["id"], os.path.dirname(path))
+    except Exception:  # noqa: BLE001
+        return None
+    return found if found and not found["errors"] else None
+
+
 def check_pr_acceptance(lines, state, name=PR_FILE):
     """(errors, warnings): the PR text says what happened to the acceptance tests of the feature. `state` is
     validate_acceptance.state(); a feature the stage does not apply to (SKIP) asks for nothing."""
@@ -547,14 +611,22 @@ def main(argv=None):
         if not os.path.isfile(path):
             errors.append(f"{PR_FILE}: missing in {resume_dir}")
         else:
-            e, w = check_pr(read_lines(path), os.path.abspath(args.root), args.range, spec_ids)
+            agent = company_pr_agent(args)
+            if agent:   # the company's rules decide the structure; only the rules of Jarvis are checked
+                print(f"  pull-request.md by the rules of the company's pull request agent: {agent['name']} ({agent['path']})")
+                e, w = check_pr_company(read_lines(path), os.path.abspath(args.root), args.range, spec_ids, agent["name"])
+            else:
+                e, w = check_pr(read_lines(path), os.path.abspath(args.root), args.range, spec_ids)
             errors += e
             warnings += w
             if os.path.isdir(plan_dir) and os.path.isdir(args.root):
                 import validate_acceptance
                 state = validate_acceptance.state(plan_dir, args.root, *(getattr(args, flag, None) for flag in ("company", "project", "base", "group")))
                 e, w = check_pr_acceptance(read_lines(path), state)
-                errors += e
+                if agent:   # the company's template may report the acceptance tests in its own way
+                    warnings += e
+                else:
+                    errors += e
                 warnings += w
 
     if "decisions" in selected:

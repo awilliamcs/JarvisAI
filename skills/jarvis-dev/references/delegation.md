@@ -174,6 +174,17 @@ Never per task, per batch or per round. A stage inherited from another run (resu
 
 ---
 
+## Pull request agent of the company
+
+**What.** `custom_agents.pull_request` (same path rules as the other custom agents) points to the company's **pull request rules**. It is not an extra check of a stage: it decides how the company's pull requests are made, and it **wins over the configuration** (`pr`, `sdlc.pr`, `worktree.branch`, `sdlc.branch` - `scripts/pr_settings.py`). `python3 <jarvis-root>/scripts/jarvis_company.py pr-agent <id>` shows what the scripts read (exit 1 = none, 3 = file missing, 4 = invalid).
+
+- **Frontmatter** (`scripts/pr_agent.py`; model: `setups/pull-request-agent.example.md`): `branch` (the feature's branch, with `{key}`) and `targets` - one pull request per target branch (QA, HML, PRD...), each with `base`, `labels`, `reviewers` (`org/team` = a team), `draft` (`true` = always a draft, `false` = ready at once, absent = a draft until the CI is green) and `title` (template with `{title}`, `{key}`, `{base}`).
+- **Body**: the rules of the text (title format, sections, checklists, language). The `pull-request-writer` follows them instead of the template ([resume.md](resume.md)); the agent checks the text once at the end of the Entrega.
+- **Where the frontmatter applies, deterministically:** the branch of the worktree (`worktree.py ensure`) and of jarvis-sdlc, the conflict check of `push_feature.py` against **every** target base, and `open_pr.py open` (one pull request per target, with labels, reviewers, draft and title); `ci_status.py ready` never promotes a target with `draft: true`.
+- **An agent that is missing or invalid stops** the branch, the push and the pull request (`AGENT_INVALID` / `motivo=pr-agent`): its rules win over the configuration, so the flow never falls back to it in silence. Tell the user; the file is fixed by a person.
+
+**Above every company agent (never overridden):** Jarvis never merges a pull request, never approves one, never turns on auto-merge, and never commits, merges or pushes into `main`/`master` (`scripts/git_guard.py`: the hook of the skills and agents, `push_feature.py` `FORBIDDEN`, the main/master check of jarvis-sdlc). Only the company's account writes on the forge (`pr.account`, `pr.owners`, the company's token - `WRONG_ACCOUNT` otherwise). A rule of a company agent that asks for any of this is not followed and is reported in the stage summary.
+
 ## Guardrails of the company
 
 **What.** Each company may point, in the configuration file, to **one guardrails agent**: `guardrails` (path of an agent `.md` - absolute, relative to the folder of the configuration file or starting with `~`; `null` = none). The body of the file is the company's rules that hold **across the whole flow** (compliance, security, data, naming, what never to do...). It is a layer over **every stage** - Constitution, Specify, Plan, Tasks, Execute, Validation and Entrega - in the full flow and in the compact flow ([quick.md](quick.md): Specify, Tasks, Execute, Validation). The flow does not know what the rules are - only when they apply and how the result is recorded. `jarvis_company.py resolve` shows the `guardrails` line.

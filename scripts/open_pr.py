@@ -220,8 +220,10 @@ def remove_worktree(root, block, key, company=None):
 
 
 def split_text(text):
-    """(title, body) of pull-request.md: the first heading is the title, the rest the description."""
-    lines = text.replace("\r\n", "\n").split("\n")
+    """(title, body) of pull-request.md: the first heading is the title, the rest the description. The frontmatter of the
+    file (created_at, updated_at, task) is the flow's metadata and never goes to the forge."""
+    text = re.sub(r"\A\ufeff?\s*---[ \t]*\n.*?\n---[ \t]*(?:\n|\Z)", "", text.replace("\r\n", "\n"), count=1, flags=re.S)
+    lines = text.split("\n")
     for i, line in enumerate(lines):
         if line.strip():
             if line.lstrip().startswith("#"):

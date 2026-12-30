@@ -25,6 +25,7 @@ These artifacts are **your source, not your text**: you read in them what to wri
 
 ## Rules
 
+0. **The company's pull request rules win over the template.** When the package has `## Pull request rules of the company`, read the body of that agent file once and write `pull-request.md` by **its** rules - title format, sections, their order, checklists, the language of the text. Then rules 4, 5, 6 and 7 below and the template of Jarvis give way to the company's (a company may want a "Checklist", or a title that is not Conventional Commits). Rules 1, 2, 3, 8 and 8a and the frontmatter of the file always hold - no company overrides them - and the text never asks anyone to merge, approve or turn on auto-merge: the merge is always a person's. Your gate is the same command (`validate_resume.py <ID_Task> --only pr --company <id>`), which then checks only those rules. Without that section, follow everything below.
 1. **Read-only on the repository.** Run only read-only git commands (`log`, `diff`, `show`, `status`, `rev-parse`). Never `checkout`, `commit`, `push`, `gh pr create` or any write. The only file you write is `pull-request.md`.
 2. **Never invent.** Each statement comes from the spec, the plan, the decisions, the validation reports, the card or the diff. What you do not find stays as `Not found in <where you looked>` **only in your return** (list of pending items), never in the PR text.
 3. **Self-contained text - write, do not reference.** The artifacts of the flow stay only on the machine of whoever ran it. In `pull-request.md`, never cite:
