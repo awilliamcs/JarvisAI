@@ -24,8 +24,8 @@ o card.**
 - **Uma forja ilegível para o card.** Antes e depois de cada etapa de agente, o `jarvis-sdlc` lê os pull requests
   mesclados do card. Quando a forja não pode ser lida (duas tentativas), o card agora reprova com `pr-merged`, em vez
   de seguir como se nenhum tivesse sido mesclado. Execuções offline não a leem.
-- **Um destino que fica sempre em rascunho, sem base, continua rascunho.** `pr.draft: true` sem `pr.base` (ou um destino
-  do agente com `draft: true` e sem `base`) é a branch padrão do remoto. O `ci_status.py ready` marcava esse pull
+- **Um destino que fica sempre em rascunho, sem base, continua rascunho.** `pr.draft: true` sem `pr.base` é a branch padrão
+  do remoto (um destino do agente de pull request da empresa sempre tem base). O `ci_status.py ready` marcava esse pull
   request como pronto para revisão; agora ele continua rascunho. Quando a branch padrão não pode ser lida, nenhum pull
   request é marcado.
 - **O painel acompanha o `ci_status.py ready`.** Os pull requests que ele marca como prontos deixam de aparecer como
