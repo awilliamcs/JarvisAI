@@ -14,6 +14,7 @@ escolha é por empresa; uma empresa sem `tracker` (ou com `"jira"`) funciona exa
 - [Configurar uma empresa](#configurar-uma-empresa)
 - [Como citar uma issue](#como-citar-uma-issue)
 - [Canais de leitura e a origem do card](#canais-de-leitura-e-a-origem-do-card)
+- [Acesso dos agentes](#acesso-dos-agentes)
 - [O cliente de linha de comando](#o-cliente-de-linha-de-comando)
 - [Segurança](#segurança)
 - [jarvis-sdlc com issues do GitHub](#jarvis-sdlc-com-issues-do-github)
@@ -120,6 +121,26 @@ campos ficam assim: título → resumo, corpo → descrição, labels e mileston
 
 O fluxo desassistido (`jarvis-sdlc`) roda como scripts num runner, que não conseguem chamar o MCP de uma ferramenta:
 ele sempre usa a API REST com o token da empresa.
+
+## Acesso dos agentes
+
+Os agentes que trabalham num card a pedido do usuário - `jira-story`, `pre-refinement-dev`, `pre-refinement-qa`,
+`design-feasibility` e `e2e-qa` - seguem as mesmas regras nas issues de uma empresa cujos cards são issues do GitHub
+(`python3 scripts/card_source.py --company <id>` imprime `github`):
+
+| O quê | Canal |
+| --- | --- |
+| Ler a issue e os comentários | A ordem da tabela acima: o MCP do GitHub, `gh issue view <n> --repo <repositório da empresa>`, `github_issues_client.py get` / `comments`, conteúdo colado |
+| Escrever: comentar, criar, atualizar, mover | Só `github_issues_client.py --company <id>` (`comment`, `create`, `update`, `transition`), com o token da empresa. Nunca o MCP nem o `gh`: eles escrevem como quem está autenticado neles, não como a empresa |
+
+- Um agente só escreve depois que o usuário aprovou aquele texto: os pré-refinamentos e a viabilidade do design
+  analisam numa execução e publicam em outra, depois do "sim".
+- Sem o token da empresa, o agente devolve o texto para uma pessoa publicar à mão.
+- Uma issue não recebe anexos pela API: o `e2e-qa` publica o texto e lista os arquivos para arrastar para o
+  comentário.
+- O modo teste dos pré-refinamentos lê o corpo atual: o histórico de edição de uma issue não é lido.
+- O `jira-story` escreve a story como corpo da issue, no mesmo formato; não há campo de tipo, épico nem story points,
+  então a estimativa fica na seção dela no corpo.
 
 ## O cliente de linha de comando
 

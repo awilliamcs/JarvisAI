@@ -14,6 +14,7 @@ end. The choice is per company; a company without `tracker` (or with `"jira"`) w
 - [Configure a company](#configure-a-company)
 - [Referencing an issue](#referencing-an-issue)
 - [Reading channels and the card source](#reading-channels-and-the-card-source)
+- [Agent access](#agent-access)
 - [The command-line client](#the-command-line-client)
 - [Security](#security)
 - [jarvis-sdlc with GitHub issues](#jarvis-sdlc-with-github-issues)
@@ -119,6 +120,26 @@ list (`- [ ]`) in the body → acceptance criteria.
 
 The unattended flow (`jarvis-sdlc`) runs as scripts on a runner, which cannot call the MCP of a tool: it always uses the
 REST API with the company's token.
+
+## Agent access
+
+The agents that work on one card at the user's request - `jira-story`, `pre-refinement-dev`, `pre-refinement-qa`,
+`design-feasibility` and `e2e-qa` - follow the same rules on the issues of a company whose cards are GitHub issues
+(`python3 scripts/card_source.py --company <id>` prints `github`):
+
+| What | Channel |
+| --- | --- |
+| Read the issue and its comments | The order of the table above: the GitHub MCP, `gh issue view <n> --repo <company's repository>`, `github_issues_client.py get` / `comments`, pasted content |
+| Write: comment, create, update, move | Only `github_issues_client.py --company <id>` (`comment`, `create`, `update`, `transition`), with the company's token. Never the MCP or `gh`: they write as whoever is signed in to them, not as the company |
+
+- An agent writes only after the user approved that text: the pre-refinements and the design feasibility analyze in
+  one run and publish in a second one, after the "yes".
+- Without the company's token, the agent returns the text for a person to publish by hand.
+- An issue takes no attachments through the API: `e2e-qa` publishes the text and lists the files to drag into the
+  comment.
+- The test mode of the pre-refinements reads the current body: the edit history of an issue is not read.
+- `jira-story` writes the story as the body of the issue, in the same format; there is no issue type, epic or story
+  points field, so the estimate stays in its section of the body.
 
 ## The command-line client
 
