@@ -515,6 +515,10 @@ def configure_github(company, args, targeted):
         return False
     if parsed and parsed[0] and parsed[0] != "github.com" and not api_url:
         api_url = f"https://{parsed[0]}/api/v3"
+    if api_url and not str(api_url).strip().lower().startswith("https://"):
+        print(f"setup: invalid GitHub API address for {label}: {api_url} (it must be https://; the token would travel in "
+              "clear text)", file=sys.stderr)
+        return False
     repo = parsed[1] if parsed else ""
     if not token:
         step("Create a fine-grained token with the permission Issues (read and write) of the repository; the same token "

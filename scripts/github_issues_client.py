@@ -67,7 +67,7 @@ DEFAULT_LABELS = {
 TRUSTED_ASSOCIATIONS = ("OWNER", "MEMBER", "COLLABORATOR")
 PAGE = 100
 
-URL_RE = re.compile(r"^https?://(?P<host>[^/\s]+)/(?P<owner>[^/\s]+)/(?P<repo>[^/\s#?]+)/issues/(?P<number>\d+)(?:[/?#]\S*)?$", re.I)
+URL_RE = re.compile(r"^https?://(?:[^/@\s]+@)?(?P<host>[^/\s@]+)/(?P<owner>[^/\s]+)/(?P<repo>[^/\s#?]+)/issues/(?P<number>\d+)(?:[/?#]\S*)?$", re.I)
 FULL_RE = re.compile(r"^(?P<owner>[A-Za-z0-9_.-]+)/(?P<repo>[A-Za-z0-9_.-]+)#(?P<number>\d+)$")
 KEY_RE = re.compile(r"^GH-(?P<number>\d+)$", re.I)
 SHORT_RE = re.compile(r"^#?(?P<number>\d+)$")
@@ -76,8 +76,10 @@ TEXT_RE = re.compile(r"https?://[^/\s]+/[^/\s]+/[^/\s]+/issues/\d+|\b[A-Za-z0-9_
 
 
 class GitHubIssuesError(Exception):
+    """Its message is masked (github_api.redact): a reference pasted with a token never shows it back."""
+
     def __init__(self, message, code=3):
-        super().__init__(message)
+        super().__init__(github_api.redact(message))
         self.code = code
 
 
@@ -112,7 +114,7 @@ def key_for(number):
 
 def find_refs(text):
     """References to an issue found in a free text, in order (a bare `#123` is not looked for in the middle of a text)."""
-    return [m.group(0) for m in TEXT_RE.finditer(str(text or ""))]
+    return [github_api.redact(m.group(0)) for m in TEXT_RE.finditer(str(text or ""))]
 
 
 def status_labels(block):
@@ -346,6 +348,11 @@ def from_company(company_id, config=None, root=None, ref=None, labels=None, open
         raise GitHubIssuesError(f"the company '{company['id']}' plans in Jira (companies[].tracker): its cards are not "
                                 "GitHub issues", 2)
     gh = company["github"]
+    if gh.get("api_url"):
+        try:
+            github_api.require_https(gh["api_url"])
+        except github_api.GitHubApiError as e:
+            raise GitHubIssuesError(f"companies[].github.api_url of '{company['id']}': {e}", 2)
     configured = parse_repo(gh.get("repo"))
     from_origin = None if configured else origin_repo(os.path.abspath(root or "."))
     host, repo = configured or from_origin or (None, None)
