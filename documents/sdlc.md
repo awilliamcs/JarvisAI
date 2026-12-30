@@ -118,8 +118,9 @@ Rules that do not bend:
   with the company's e-mail and token (`JIRA_API_TOKEN_<ID>`).
 - **Or a GitHub issue.** For a company with `companies[].tracker = "github"`, the card is an issue of the company's
   repository, with the key `GH-<number>` (`#123`, `owner/repo#123` and the issue URL become `GH-123`). It is read and
-  commented through the REST API with the company's GitHub token (`JARVIS_GITHUB_TOKEN_<ID>`), the statuses become
-  labels (`sdlc.github_labels`), `close` closes the issue, and the pull request cites it with `Refs`, never `Closes #N`.
+  commented through the REST API with the company's GitHub token (`JARVIS_GITHUB_TOKEN_<ID>`), the statuses are the
+  columns of the company's GitHub Projects board (`github.project`, `sdlc.github_status`) or, without a board, labels
+  (`sdlc.github_labels`), `close` closes the issue, and the pull request cites it with `Refs`, never `Closes #N`.
   Only comments of the repository's owners, members and collaborators are read, and no label or comment approves a
   card. See [github-issues.md](github-issues.md).
 
@@ -352,10 +353,11 @@ Next to `sdlc`, two blocks of the company, also read by `jarvis-dev`:
 (names of checks to leave out, with `*`) and `merged_build` (`true` = the Build also runs on the merge with the base
 before the push).
 
-For a company whose cards are GitHub issues, `jira_status` gives way to `github_labels` (the label of each status;
+For a company whose cards are GitHub issues, `jira_status` gives way to `github_status` (the column of each status on
+the company's board, `github.project`) or, without a board, to `github_labels` (the label of each status;
 `null` = the default `jarvis:approved`, `jarvis:in-progress`, `jarvis:in-review`, `jarvis:blocked`, no label for
-`done`; `false` = no label). `done` always closes the issue, and an `approved` label set explicitly is also required by
-`card_ready.py` ([github-issues.md](github-issues.md#jarvis-sdlc-with-github-issues)).
+`done`; `false` = no label). `done` always closes the issue, and an `approved` column or label set explicitly is also
+required by `card_ready.py` ([github-issues.md](github-issues.md#jarvis-sdlc-with-github-issues)).
 
 **Long-term memory (optional).** With `companies[].memory` on ([memory.md](memory.md)), the orchestrator queries the
 company's ai-memory server before the constitution, specify and plan stages (the prompt cites the file with the hits,
@@ -444,5 +446,5 @@ server). Not yet done at the time of version 2.0:
 
 Known limits: `jarvis-test` (automated tests of the card between the agent review and the person's review) is only a
 placeholder workflow; the Slack bridge uses the Events API (no Socket Mode); an answer is accepted only while the card
-waits for one; the intake reads Jira boards only (a company whose cards are GitHub issues starts its cards by command
-or by the bridge), and an execution of the intake works on one card at a time.
+waits for one; the intake reads Jira boards and GitHub Projects boards (a company whose cards are GitHub issues and
+has no board starts its cards by command or by the bridge), and an execution of the intake works on one card at a time.

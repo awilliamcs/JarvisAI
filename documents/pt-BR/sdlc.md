@@ -119,7 +119,8 @@ Regras que não cedem:
   o e-mail e o token da empresa (`JIRA_API_TOKEN_<ID>`).
 - **Ou uma issue do GitHub.** Para uma empresa com `companies[].tracker = "github"`, o card é uma issue do repositório
   da empresa, com a chave `GH-<número>` (`#123`, `owner/repo#123` e a URL da issue viram `GH-123`). Ela é lida e
-  comentada pela API REST com o token do GitHub da empresa (`JARVIS_GITHUB_TOKEN_<ID>`), os status viram labels
+  comentada pela API REST com o token do GitHub da empresa (`JARVIS_GITHUB_TOKEN_<ID>`), os status são as colunas do
+  quadro do GitHub Projects da empresa (`github.project`, `sdlc.github_status`) ou, sem quadro, labels
   (`sdlc.github_labels`), o `close` fecha a issue, e o pull request a cita com `Refs`, nunca `Closes #N`. Só os
   comentários de donos, membros e colaboradores do repositório são lidos, e nenhuma label ou comentário aprova um
   card. Veja [github-issues.md](github-issues.md).
@@ -358,10 +359,11 @@ check, 180), `required` (`true` = um commit sem CI para o card), `max_rounds` (r
 2), `ignore` (nomes de checks a deixar de fora, com `*`) e `merged_build` (`true` = o Build também roda no merge com a
 base antes do push).
 
-Para uma empresa cujos cards são issues do GitHub, o `jira_status` dá lugar ao `github_labels` (a label de cada status;
+Para uma empresa cujos cards são issues do GitHub, o `jira_status` dá lugar ao `github_status` (a coluna de cada status
+no quadro da empresa, `github.project`) ou, sem quadro, ao `github_labels` (a label de cada status;
 `null` = o padrão `jarvis:approved`, `jarvis:in-progress`, `jarvis:in-review`, `jarvis:blocked`, sem label para `done`;
-`false` = sem label). `done` sempre fecha a issue, e uma label de `approved` definida explicitamente também é exigida
-pelo `card_ready.py` ([github-issues.md](github-issues.md#jarvis-sdlc-com-issues-do-github)).
+`false` = sem label). `done` sempre fecha a issue, e uma coluna ou label de `approved` definida explicitamente também é
+exigida pelo `card_ready.py` ([github-issues.md](github-issues.md#jarvis-sdlc-com-issues-do-github)).
 
 **Memória de longo prazo (opcional).** Com `companies[].memory` ligado ([memory.md](memory.md)), o orquestrador consulta
 o servidor ai-memory da empresa antes das etapas constitution, specify e plan (o prompt cita o arquivo com os
@@ -451,5 +453,5 @@ real). Ainda não feito na data da versão 2.0:
 
 Limites conhecidos: o `jarvis-test` (testes automatizados do card entre a revisão dos agentes e a da pessoa) é só um
 workflow de reserva; a ponte do Slack usa a Events API (sem Socket Mode); uma resposta só é aceita enquanto o card
-espera por uma; o intake lê só quadros do Jira (a empresa cujos cards são issues do GitHub começa os cards por comando
-ou pela ponte), e uma execução do intake trabalha em um card por vez.
+espera por uma; o intake lê quadros do Jira e do GitHub Projects (a empresa cujos cards são issues do GitHub e que não
+tem quadro começa os cards por comando ou pela ponte), e uma execução do intake trabalha em um card por vez.

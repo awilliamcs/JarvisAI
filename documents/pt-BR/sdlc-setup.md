@@ -100,8 +100,10 @@ time quiser.
 
 **Cards no GitHub Issues?** Pule este passo. Configure a empresa com `"tracker": "github"` e o bloco `github`
 (`python setups/setup.py --company acme --tracker github --github-repo owner/nome`); o token é o token do GitHub do
-passo 5, que então também precisa de **Issues** leitura/escrita no repositório das issues. Os status viram labels
-(`sdlc.github_labels` em vez de `sdlc.jira_status`). Detalhes: [github-issues.md](github-issues.md).
+passo 5, que então também precisa de **Issues** leitura/escrita no repositório das issues. Com um quadro do GitHub
+Projects (`--github-project <URL do quadro>`), os status são as colunas dele (`sdlc.github_status` em vez de
+`sdlc.jira_status`) e o token também precisa da permissão **Projects** do dono do quadro; sem quadro, eles viram labels
+(`sdlc.github_labels`). Detalhes: [github-issues.md](github-issues.md).
 
 1. Crie o API token da conta de serviço em <https://id.atlassian.com/manage-profile/security/api-tokens>, logado
    **como a conta de serviço**.
@@ -340,6 +342,10 @@ Opcional, e o jeito usual de trabalhar sem a ponte do Slack. O intake coleta os 
 às regras da empresa e lê as respostas que as pessoas escrevem nos cards que pararam. Ele funciona por consulta (pull):
 o Jira nunca chama a máquina, então nenhuma porta é aberta. Como ele se comporta:
 [sdlc.md](sdlc.md#onde-um-card-começa-e-onde-as-pessoas-respondem).
+
+**Cards no GitHub Issues?** O intake lê o quadro do GitHub Projects da empresa: uma regra diz só o responsável (um
+login, ou `me`) e a coluna, os aprovadores são logins do GitHub e o prefixo é `/jarvis`. Configure pelo
+[github-issues.md](github-issues.md#o-intake-num-quadro-do-github) e pule o item 1 abaixo.
 
 1. Descubra o que as regras precisam - o quadro, as colunas dele e as contas:
 

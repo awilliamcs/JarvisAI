@@ -100,8 +100,10 @@ team wants them.
 
 **Cards in GitHub Issues?** Skip this step. Configure the company with `"tracker": "github"` and its `github` block
 (`python setups/setup.py --company acme --tracker github --github-repo owner/name`); the token is the GitHub token of
-step 5, which then also needs **Issues** read/write on the repository of the issues. The statuses become labels
-(`sdlc.github_labels` instead of `sdlc.jira_status`). Details: [github-issues.md](github-issues.md).
+step 5, which then also needs **Issues** read/write on the repository of the issues. With a GitHub Projects board
+(`--github-project <URL of the board>`), the statuses are its columns (`sdlc.github_status` instead of
+`sdlc.jira_status`) and the token also needs the **Projects** permission of the board's owner; without a board they
+become labels (`sdlc.github_labels`). Details: [github-issues.md](github-issues.md).
 
 1. Create the API token of the service account at <https://id.atlassian.com/manage-profile/security/api-tokens>,
    signed in **as the service account**.
@@ -336,6 +338,10 @@ For a dashboard on the machine that runs the cards, opened by people through a t
 Optional, and the usual way to work without the Slack bridge. The intake picks the cards that meet the rules of the
 company and reads the answers people write on the cards that stopped. It is a pull: Jira never calls the machine, so no
 port is opened. How it behaves: [sdlc.md](sdlc.md#where-a-card-starts-and-where-people-answer).
+
+**Cards in GitHub Issues?** The intake reads the company's GitHub Projects board instead: a rule names only the
+assignee (a login, or `me`) and the column, the approvers are GitHub logins, and the prefix is `/jarvis`. Set it up
+with [github-issues.md](github-issues.md#the-intake-on-a-github-board) and skip item 1 below.
 
 1. Find what the rules need - the board, its columns and the accounts:
 
