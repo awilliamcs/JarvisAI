@@ -44,7 +44,7 @@
 **Entry gate:**
 
 - With `plan.md`: `python3 <jarvis-root>/scripts/validate_plan.py <feature> --checkpoint` must pass (the Architectural Review was approved). If it fails, go back to [Plan](plan.md) - do not break an unreviewed plan into tasks.
-- Plan skipped (with the user's confirmation): `python3 <jarvis-root>/scripts/validate_spec.py <feature> --checkpoint` must pass. Small inline spec: the one-line spec confirmed in the chat goes into the header of the `tasks.md` (`**Spec**: inline - <sentence>`).
+- Plan skipped (with the user's confirmation): `python3 <jarvis-root>/scripts/validate_spec.py <feature> --checkpoint` must pass. Small inline spec: the one-line spec confirmed in the chat goes into the header of the `tasks.md` (`**Spec**: inline - <sentence>`), together with its development decisions (`**Decisions**: <topic: decision> · ...`, or `none - <reason>`; `**Decisões**` in a Portuguese one): with no `clarify.md`, that line is where the Execute finds them. `validate_tasks.py` requires it for an inline spec.
 - Plan missing without the user having confirmed the skip: stop and ask - do not go on in silence.
 
 **Inputs of the phase (read them before creating the tasks):**
@@ -80,7 +80,7 @@ If the scan reveals that the Constitution is out of date (a command that no long
 **Decision:**
 
 - **There are tests in the repository** → infer the matrix and the gate commands by sampling the codebase.
-- **There are no tests at all** → ask the user: "Which test types will this project use (unit / integration / e2e / none)? Which commands run them?" <!-- stop:no-tests -->
+- **There are no tests at all** → first read the development decisions (the `How to test` topic of the `## Development Decisions` of `clarify.md`, or the `**Decisions**` line of an inline spec): when they already say which tests and commands, use them without asking. Otherwise ask the user: "Which test types will this project use (unit / integration / e2e / none)? Which commands run them?" <!-- stop:no-tests -->
 
 **How to infer (path 1 - existing tests):**
 

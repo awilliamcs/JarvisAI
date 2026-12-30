@@ -125,5 +125,5 @@ The `plan.md` template is in [plan-template.md](plan-template.md) (English struc
 - **Keep it visual** - Diagrams are worth more than a thousand words
 - **Small components** - If a component does 3+ things, split it
 - **Flag concerns inline** - Risks found during research go in Risks and Concerns, with a mitigation
-- **New dependency = amendment first** - Nothing outside the Constitution enters the plan without approval <!-- stop:new-dependency -->
+- **New dependency = amendment first** - Nothing outside the Constitution enters the plan without approval; a dependency the Specify's development decisions already settled (with the Constitution amended when it was outside the allowed list) is not asked again <!-- stop:new-dependency -->
 - **Review before the Tasks** - The Architectural Review checkpoint is approved and `validate_plan.py --checkpoint` passes before breaking the plan into tasks

@@ -18,6 +18,9 @@ What it checks (heuristic markdown inspection, not a full parser):
   ERROR  - Gate Check Commands without the Quick/Full/Build levels with a filled-in command
   ERROR  - a task lacks the `Tests`, `Gate` or `Requirement` field
   ERROR  - `Gate` outside check|quick|full|build, or still a placeholder
+  ERROR  - inline spec (`**Spec**: inline - ...`: Small scope or the compact flow) without the header
+           `**Decisions**:` (`**Decisões**:`) - the development decisions taken in the Specify, or `none - <reason>` -,
+           or with it still a placeholder; approved tasks (older than the field) get a WARN
   WARN   - Gate Check Commands without the Check row (end of phase falls back to the full Build) or Sensor
   WARN   - Quick that runs the whole suite (`./...`, runner without a slice, same as Full) or turns off
            the test cache (`-count=1`): the per-task gate must be a slice ({changed...})
@@ -874,6 +877,23 @@ def load_spec_ids(feature_dir):
     return info["req_ids"]
 
 
+def check_decisions(lines, errors, warnings):
+    """An inline spec has no clarify.md: its development decisions (scope boundary, new dependency, existing tests
+    in conflict, contract change, data migration, how to test) live in the `**Decisions**` header, so the Execute
+    applies them instead of stopping to ask (references/specify.md › Development Decisions)."""
+    value = header_field(lines, "Decisões")
+    status = (header_field(lines, "Status") or "").strip("` ").lower()
+    if value is None:
+        msg = ("header `**Decisions**:` missing - an inline spec records there the development decisions taken in the "
+               "Specify (`topic: decision · topic: decision`, or `none - <reason>`), as in the template")
+        if status in APPROVED_STATUS:
+            warnings.append(msg + " (approved before the field existed)")
+        else:
+            errors.append(msg)
+    elif not value.strip() or PLACEHOLDER_RE.match(value) or value.strip().startswith(("<", "[")):
+        errors.append(f"`Decisions` = '{value}' is a placeholder - write the decisions, or `none - <reason>`")
+
+
 def check(tasks_path, require_cycle=False, scenarios="optional", pre_pr="optional"):
     lines = read_tasks(tasks_path)
     errors, warnings = [], []
@@ -904,6 +924,8 @@ def check(tasks_path, require_cycle=False, scenarios="optional", pre_pr="optiona
     # Field presence + granularity signal.
     spec_header = (header_field(lines, "Spec") or "").lower()
     inline_spec = spec_header.startswith("inline") or " inline" in spec_header
+    if inline_spec:
+        check_decisions(lines, errors, warnings)
     for tid, t in tasks.items():
         if t["tests"] is None:
             errors.append(f"{tid}: field `Tests` missing")

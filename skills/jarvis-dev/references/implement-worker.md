@@ -6,7 +6,8 @@ Operational checklist of the `phase-batch-worker`: the complete per-task cycle, 
 
 1. Confirm the branch (`git branch --show-current`) against the one given in the payload. Different = stop and report.
 2. Run the Constitution digest command of the payload **once**, before the first task, and do not run it again in this batch (`--digest execute`: code standards, errors and logs, tests, security, Definition of Done, AI rules, allowed and forbidden dependencies). Its rules beat general preferences. Dependency outside the list = stop and report.
-3. Read [coding-principles.md](coding-principles.md) and, for each task with `Agent` (`Agente` in a Portuguese `tasks.md`) in `Tools`, that agent's conventions section that came in the payload.
+3. Read the development decisions of the payload (the `## Development Decisions` of `clarify.md`, or the `**Decisions**` line of an inline spec): a doubt they settle - an existing test in conflict, a dependency, the scope boundary, a contract, existing data, how to test - is applied, not reported as a blocker. They never override the Constitution.
+4. Read [coding-principles.md](coding-principles.md) and, for each task with `Agent` (`Agente` in a Portuguese `tasks.md`) in `Tools`, that agent's conventions section that came in the payload.
 
 **Code: locate before reading.** The payload carries the code graph slice for the batch's tasks (outline of the `Where` files, who uses them, neighboring tests). For whatever is missing: `python3 <jarvis-root>/scripts/code_graph.py outline <arquivo>`, `symbol <Nome>` (body only), `usages <Nome>`, always with `--root <repositório> --company <id>`. No `cat` of the whole file and no blind `sed -n`. The graph locates; before editing an excerpt, read it from the real file, and a `by name`, `stale` or empty answer is confirmed in the code.
 
@@ -27,7 +28,7 @@ Success: [how to verify]
 
 - Write the tests from the task's "Done when" criteria and from the ACs in the spec excerpt. Each criterion → at least one assertion whose value matches the **outcome defined by the spec**.
 - Spec without a precise outcome → record a **spec-precision gap** (`Lacuna de precisão da spec`) in the summary; do not write a vague assertion.
-- NEVER weaken, delete, skip or disable tests. Genuinely wrong test = stop and report.
+- NEVER weaken, delete, skip or disable tests. Genuinely wrong test = stop and report - unless the development decisions of the payload already settle it (e.g. "the new rule wins; that test is updated"): then apply them and name the test and the decision in the summary.
 - Task without tests (`Tests: none`) → skip to step 3.
 - **Red, before touching any implementation file:**
 

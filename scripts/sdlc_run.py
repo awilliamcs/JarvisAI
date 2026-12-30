@@ -139,6 +139,10 @@ UNREAD_MERGED = ("stage {stage}: the pull requests of the card's branch could no
                  "go on without knowing: a person checks the pull request and retries the card.")
 MAIN_MOVED_STOP = "main-moved"   # an agent stage put the card's work into main/master (git_guard.py): never retried
 ANSWER_MAX = 4000   # characters of one answer: it is repeated in the prompt of every stage that follows
+RUN_DECISIONS = ("autonomous", "ask")   # sdlc.run_decisions: who decides what the development needs after the OK
+# an answer that takes the recommended option of every question of the stop
+ACCEPT_RECOMMENDATIONS = re.compile(r"^\W*(accept(ed)?( all)?( the)? recommendations?|recommended|aceit\w*( todas)?( as| a)? "
+                                    r"recomenda\w*|recomendad\w*|ok,? (as|a|the) recomenda\w*)\W*$", re.I)
 # the last `result=` word of push_feature.py -> (stop, what a person has to fix). None of them is unlocked by an answer.
 PUSH_STOPS = {
     "FORBIDDEN": ("push-forbidden", "The card's branch is main or master. Jarvis never commits, merges nor pushes straight "
@@ -230,6 +234,21 @@ class Context:
 # --------------------------------------------------------------------------- #
 # Gates: the same scripts of jarvis-dev
 # --------------------------------------------------------------------------- #
+
+def run_decisions(block):
+    """sdlc.run_decisions of the company: "autonomous" (the default) or "ask"."""
+    value = str((block or {}).get("run_decisions") or "autonomous").strip().lower()
+    return value if value in RUN_DECISIONS else "autonomous"
+
+
+def max_questions(block):
+    """sdlc.plan.max_questions: independent questions one stop asks at once, 1 to sr.MAX_QUESTIONS (the default)."""
+    plan = (block or {}).get("plan") if isinstance((block or {}).get("plan"), dict) else {}
+    try:
+        return min(sr.MAX_QUESTIONS, max(1, int(plan.get("max_questions") or sr.MAX_QUESTIONS)))
+    except (TypeError, ValueError):
+        return sr.MAX_QUESTIONS
+
 
 def acceptance_applies(ctx):
     """True when the company has a tests file, turned on, with an entry for the card's repository."""
@@ -378,6 +397,8 @@ def build_prompt(stage, ctx, attempt=1, feedback=None, references=REFERENCES, co
         "approval_mark": f"sdlc (OK by {approval.get('approver')}, {approval.get('reference')})" if approval else "",
         "approved_at": (approval.get("at") or "")[:10],
         "delivery_docs": DELIVERY_DOCS,
+        "max_questions": max_questions(ctx.block),
+        "run_decisions": run_decisions(ctx.block),
     }
     parts = [_read(os.path.join(references, "contract.md")), _read(os.path.join(references, "policy.md")),
              _read(os.path.join(references, "stages", stage + ".md"))]
@@ -1124,7 +1145,7 @@ class Orchestrator:
                 close("failed")
                 why = "every subscription and every API key of the providers reached its usage limit"
                 return self._finish(result, sr.FAILED, limit=True, stop="limit", error=f"stage {stage}: {why}")
-            data, problems = sr.read_stage(ctx.stage_file)
+            data, problems = sr.read_stage(ctx.stage_file, max_questions(ctx.block))
             if data is None:
                 feedback = "The stage ended without a valid stage.json:\n- " + "\n- ".join(problems)
                 if not run.get("ok"):
@@ -1210,7 +1231,9 @@ class Orchestrator:
                     self.jira(self.ctx, "blocked", None if getattr(self.ctx, "card_notices", False) else _blocked_comment(result))
                 return code
         if segment == "plan":
-            return self._finish(result, sr.AWAITING_APPROVAL, stage=None)
+            # the development decisions the planning took as assumptions go with the request for the OK: they are what
+            # the development applies without asking
+            return self._finish(result, sr.AWAITING_APPROVAL, stage=None, dev_defaults=dev_defaults(self.ctx))
         urls = result.get("pr_urls") or ([result["pr_url"]] if result.get("pr_url") else [])
         self.jira(self.ctx, "in_review", (f"Development finished. Pull request: {urls[0]}" if len(urls) == 1 else
                                           "Development finished. Pull requests: " + ", ".join(urls)) if urls else None)
@@ -1453,7 +1476,9 @@ class Orchestrator:
             raise UsageError("the answer is empty")
         question = result.get("question") or {}
         sr.append_jsonl(self.ctx.sdlc_dir, sr.ANSWERS_FILE, {"stage": result.get("stage"), "question": question.get("text"),
-                                                             "stop": question.get("stop"), "text": clean_answer(text), "by": by})
+                                                             "stop": question.get("stop"),
+                                                             "text": expand_recommendations(clean_answer(text), question),
+                                                             "by": by})
         result.update(status=sr.RUNNING, question=None, stop=None, error=None)
         sr.save(self.ctx.sdlc_dir, result)
         return result
@@ -1476,6 +1501,30 @@ class Orchestrator:
         self.jira(ctx, "approved", f"Approved for development by {record['approver']} ({record['reference']}).")
         self.out(f"result=APPROVED approver={record['approver']}")
         return 0
+
+
+def expand_recommendations(text, question):
+    """An answer that only accepts the recommendations ("accept the recommendations", "aceito as recomendações") becomes
+    the recommended option of each question of the stop, written out, so that every stage that follows reads the
+    decision itself and not a reference to a message it never saw. Any other answer is kept as it was written."""
+    if not ACCEPT_RECOMMENDATIONS.match(str(text or "")):
+        return text
+    items = (question or {}).get("items") or ([question] if (question or {}).get("recommended") else [])
+    picked = [f"{i}: {q['recommended']}" for i, q in enumerate(items, 1) if q.get("recommended")]
+    return f"{text} -> " + "; ".join(picked) if picked else text
+
+
+def dev_defaults(ctx, limit=15, chars=240):
+    """The Development Decisions of the card's clarify.md taken as assumptions (status Premissa / Assumption):
+    [{id, question, answer}], cut for a message. [] when there is no clarify.md or no such row."""
+    try:
+        import jarvis_paths as jp
+        import validate_spec
+        rows = validate_spec.development_decisions(jp.latest(ctx.task_dir, "clarify.md"))
+    except Exception:  # noqa: BLE001 - the notice goes without the list, never without the stop
+        return []
+    return [{"id": r["id"], "question": r["question"][:chars], "answer": r["answer"][:chars]}
+            for r in rows if r["status"] == "premissa"][:limit]
 
 
 def clean_answer(text):

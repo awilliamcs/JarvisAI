@@ -4,6 +4,7 @@
     ["Casos de Borda", "Edge Cases"],
     ["Estados Vazios", "Empty States"],
     ["Tratamento de Erros", "Error Handling"],
+    ["Decisões de Desenvolvimento", "Development Decisions"],
     ["Dimensões Implícitas", "Implicit Dimensions"],
     ["Checkpoint do Desenvolvedor", "Developer Checkpoint"]
   ],
