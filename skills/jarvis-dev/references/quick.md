@@ -1,10 +1,10 @@
 # Compact flow (`/jarvis quick`)
 
-**Goal**: implement a small code change with the protections of the `jarvis-dev` - Constitution digest, acceptance criteria, tests derived from them, scripted gate, one Conventional Commit per task, independent Validation (business + code review) and push - without the ceremony that a one-to-three-file change does not pay for: no Constitution regeneration, no `spec.md`/`clarify.md`/`plan.md`, no Verifier with discrimination sensor, no Entrega documents. Four stages, one question.
+**Goal**: implement a small code change with the protections of the `jarvis-dev` - Constitution digest, acceptance criteria, tests derived from them, scripted gate, one Conventional Commit per task, independent Validation (business + code review) and push - without the ceremony that a one-to-three-file change does not pay for: no Constitution regeneration, no `spec.md`/`clarify.md`/`plan.md`, no Verifier with discrimination sensor, no Entrega stage - only the pull request text, when the flow opens the pull request. Four stages, one question.
 
 ```
 ┌─────────┐  ┌─────────┐  ┌───────┐  ┌─────────┐  ┌────────────┐
-│ COMPANY │→ │ SPECIFY │→ │ TASKS │→ │ EXECUTE │→ │ VALIDATION │→ push → end
+│ COMPANY │→ │ SPECIFY │→ │ TASKS │→ │ EXECUTE │→ │ VALIDATION │→ push → pull request → end
 └─────────┘  └─────────┘  └───────┘  └─────────┘  └────────────┘
  question°     inline       1-3       per task      2 rounds max
                 spec       tasks     (no Verifier)  (same verifiers as the flow)
@@ -33,7 +33,7 @@ A Jira card is fine (a small bug or adjustment): the key becomes the ID_Task and
 4. **Stage marks for the dashboard.** The compact flow does not read the `specify.md`/`tasks.md` references, so it tells the dashboard where it is: `stats.py mark specify|tasks|execute|validation --company <id> --task <ID_Task>` at the start of each stage and `stats.py mark end --company <id> --task <ID_Task>` after the push. Never skip a mark.
 5. **Artifacts versioned per run and in the configured language**, as in the flow ([artifacts.md](artifacts.md)): `tasks.md` and `final-validation.md` exist on disk as `<nome>_vN.md`; get the path with `jarvis_paths.py --company <id> --task <ID_Task> --doc <tasks|final-validation> --write` and write only to it. Portuguese language → the `*-template.pt-BR.md` structure; otherwise the English one. Never rename a heading, label or status.
 6. **The execution contract of the Execute holds in full** ([implement.md](implement.md) steps 3 to 8): tests derived from the acceptance criteria, never from the implementation, written first and seen failing (`run_gate.py --level red`) before the implementation; never weaken, skip or delete tests; gate through `run_gate.py` before the commit; one atomic Conventional Commit per task, message checked by `check_commit.py` (no task, spec or artifact IDs in the message; `Refs: <CHAVE>` only with a card); commit first, then the `**Hash**` and the box in `tasks.md`; scope protection.
-7. **Blast radius:** the approval of the single question authorizes implementation and local commits. The only push is the one of the Validation closing, through `push_feature.py` (permanently authorized by the user). No deploy, no PR, no comment on GitHub or Jira, no history rewriting.
+7. **Blast radius:** the approval of the single question authorizes implementation and local commits. The only push is the one of the Validation closing, through `push_feature.py`, and the only write on the forge is opening the change's pull request, through `open_pr.py open` (both permanently authorized by the user). No merge - never, not even when the company's agent asks for it -, no deploy, no comment on GitHub or Jira, no history rewriting, nothing into `main`/`master`.
 8. **Every answered question and every assumption is recorded** with `decisions_log.py add <ID_Task> --stage <specify|tasks|execute|validation> --kind <gap|flow> ... --company <id> --root <repository>` ([SKILL.md rule 12](../SKILL.md#critical-rules-read-before-acting)). Assumptions taken instead of a question: `--by assumption`.
 9. **Automatic mode** only by a literal request in the prompt, with the same false signals excluded as in the flow ([SKILL.md › Transitions](../SKILL.md#transitions-between-stages)). In automatic mode the single question is announced instead of asked and `**Approved by**` quotes the prompt. The escalation offers and the Validation escalation after round 2 **stop and ask anyway**.
 
@@ -103,9 +103,17 @@ With `**Profile**: quick` in the header the gate does not require `validation.md
 - **Lessons:** each High/Medium finding and each ⚠️/❌ business item becomes a lesson (`lessons.py add ... --feature <ID_Task> --company <id>`), as in the flow.
 - **Gate, custom agent and push:** `validate_validation.py <ID_Task> --company <id> --root <repositório>` (it chains `validate_state.py`, which reads the quick profile), then the check of the company's guardrails and the company's custom agent of `validation`, when configured ([delegation.md › Custom agents of the company](delegation.md#custom-agents-of-the-company); FAIL → question, fixing = one more round within the limit of 2), then the [acceptance tests](acceptance.md) only when this `tasks.md` carries `## Acceptance Scenarios` (never required in the compact flow), then `push_feature.py <ID_Task> --company <id> --root <repositório>` and the `result=` table of [final-validation.md › step 8](final-validation.md#8-publish-the-commits-push-and-close) (`PROTECTED`/`REJECTED`/`REMOTE_MOVED`/`CONFLICT` stop and ask, even in automatic mode), then `ci_status.py wait <ID_Task>` and the table of [step 8.5](final-validation.md#85-the-ci-of-the-published-commit) (`RED` stops and asks).
 
+## The pull request (after the push)
+
+`open_pr.py check <ID_Task> --company <id> --root <repositório>` - `OFF` (pull request off, no remote, another forge): one line in the closing message with the reason, and the run ends. `AGENT_INVALID`: stop and ask. **`ON`**, without a question - the change's pull request is part of the run, and of the Validation on the dashboard (no new mark):
+
+1. `delivery_prepare.py <ID_Task> --docs pr --company <id> --root <repositório>` (it accepts the quick profile) and dispatch the `pull-request-writer` with the path of the package - the same writer of the full flow, which writes **by the rules of the company's pull request agent** when there is one (the package carries them) and, for a change this small, a short text: what and why, the files, the tests, the risk.
+2. `validate_resume.py <ID_Task> --docs pr --company <id> --root <repositório>`; with the company's pull request agent, its check of the text ([resume.md](resume.md) step 6b, first paragraph) - FAIL → regenerate once.
+3. `open_pr.py open <ID_Task> --company <id> --root <repositório>` and the table and the CI of [resume.md › step 6c](resume.md#6c-open-the-pull-request-check-on): one pull request per target branch, `WRONG_ACCOUNT`/`NO_TOKEN`/`AGENT_INVALID`/`NOT_PUSHED`/`FAILED` stop and ask, even in automatic mode; never a merge.
+
 ## Closing
 
-`stats.py mark end --company <id> --task <ID_Task>`. Then, in the user's language, only this - no Entrega question (the stage is not part of the compact flow):
+`stats.py mark end --company <id> --task <ID_Task>`, after the pull request. Then, in the user's language, only this - no Entrega question (the stage is not part of the compact flow):
 
 ```markdown
 ## Compact flow: [ID_Task] - done
@@ -116,11 +124,12 @@ With `**Profile**: quick` in the header the gate does not require `validation.md
 - Push: `<branch>` → `<remote>/<branch>` ([N] commits) | already published | no remote | not published - [reason]
 - Guardrails: specify PASS | WARN | FAIL · tasks ... · execute ... · validation ...   (only when the company has them)
 - Custom agents: execute `<agent>` PASS | WARN | FAIL · validation `<agent>` ...   (only when the company has them)
+- Pull request: `<base>` ← <url> (draft | ready for review | always a draft), one line per target | not opened - [OFF reason | stop and its result]
 - Report: `<artefatos>/Plan/[ID_Task]/final-validation.md` · Dashboard: <url>
-- PR text or decisions document, if needed: `/jarvis dev delivery [ID_Task]`
+- Decisions document, if needed: `/jarvis dev delivery [ID_Task]`
 ```
 
-`/jarvis dev delivery <ID_Task>` generates the Entrega documents of a compact feature on demand (its entry gate, `validate_validation.py`, accepts the quick profile); the company's custom agent of `delivery` runs there, after `validate_resume.py` ([resume.md](resume.md) step 6b).
+`/jarvis dev delivery <ID_Task>` generates the Entrega documents of a compact feature on demand (with the pull request on, `pull-request.md` already exists and a new version updates the open pull requests) (its entry gate, `validate_validation.py`, accepts the quick profile); the company's custom agent of `delivery` runs there, after `validate_resume.py` ([resume.md](resume.md) step 6b).
 
 ## Rules
 
