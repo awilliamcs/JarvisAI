@@ -1,5 +1,5 @@
-# jarvis-sdlc - the intake: picks the cards of the company's Jira board (board, assignee and column of
-# `companies[].sdlc.intake.rules`) and reads the answers, approvals and retries written as comments on the cards that
+# jarvis-sdlc - the intake: picks the cards of the company's Jira board, or of its GitHub Projects board (board,
+# assignee and column of `companies[].sdlc.intake.rules`) and reads the answers, approvals and retries written as comments on the cards that
 # stopped. Installed by setups/github/install.py of Jarvis IA. The schedule is off until the repository variable
 # JARVIS_INTAKE is `true`, and it picks nothing while `sdlc.intake.enabled` is not true in the configuration.
 #
@@ -7,6 +7,10 @@
 # self-hosted runner (JARVIS_RUNNER), widen the schedule, or remove it and start the intake of one card from a Jira
 # automation (repository_dispatch, command `intake`). On the machine that runs Jarvis, the same intake is a scheduled
 # task: setups/windows/schedule-intake.ps1.
+#
+# A GitHub Projects board belongs to an organization or a user, which the job's own token cannot read: a company that
+# picks its issues from a board needs JARVIS_PR_TOKEN with the Projects permission of the board's owner (read; write to
+# move the card between its columns).
 name: jarvis-sdlc-intake
 
 on:

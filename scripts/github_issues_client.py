@@ -102,6 +102,19 @@ GQL_PROJECT = """query($owner: String!, $number: Int!) { repositoryOwner(login: 
   ... on ProjectV2Owner { projectV2(number: $number) { id title closed } } } }"""
 GQL_FIELD = """query($project: ID!, $field: String!) { node(id: $project) { ... on ProjectV2 {
   field(name: $field) { ... on ProjectV2SingleSelectField { id name options { id name } } } } } }"""
+GQL_BOARD_ITEMS = """query($project: ID!, $field: String!, $query: String!, $cursor: String) { node(id: $project) {
+  ... on ProjectV2 { items(first: 100, after: $cursor, query: $query) {
+    nodes { isArchived fieldValueByName(name: $field) { ... on ProjectV2ItemFieldSingleSelectValue { name } }
+      content { __typename ... on Issue { number state repository { nameWithOwner } assignees(first: 20) { nodes { login } } } } }
+    pageInfo { hasNextPage endCursor } } } } }"""
+GQL_STATUS_EVENTS = """query($owner: String!, $name: String!, $number: Int!, $cursor: String) {
+  repository(owner: $owner, name: $name) { issue(number: $number) {
+    timelineItems(itemTypes: [PROJECT_V2_ITEM_STATUS_CHANGED_EVENT], first: 100, after: $cursor) {
+      nodes { ... on ProjectV2ItemStatusChangedEvent { id createdAt status previousStatus wasAutomated actor { login }
+        project { number owner { ... on Organization { login } ... on User { login } } } } }
+      pageInfo { hasNextPage endCursor } } } } }"""
+GQL_VIEWER = """query { viewer { login } }"""
+MAX_PAGES = 20
 GQL_ADD = """mutation($project: ID!, $content: ID!) {
   addProjectV2ItemById(input: {projectId: $project, contentId: $content}) { item { id } } }"""
 GQL_MOVE = """mutation($project: ID!, $item: ID!, $field: ID!, $option: String!) {
@@ -445,6 +458,76 @@ class Client:
         field = self.status_field(project["id"])
         return {"project": self.board_label(), "title": project["title"], "field": field["name"],
                 "options": [name for _, name in field["options"].values()]}
+
+    # -- the intake of jarvis-sdlc (the same calls as jira_client) -------- #
+
+    def resolve_user(self, value):
+        """Login of an assignee of an intake rule: a login (with or without @), or `me` = the account of the token."""
+        value = str(value or "").strip().lstrip("@")
+        if value.lower() != "me":
+            return value
+        return str(((self.gql(GQL_VIEWER, {}).get("viewer")) or {}).get("login") or "")
+
+    def board_issues(self, column, assignee, number=None):
+        """The open issues of THIS repository that are on the company's board, in `column` and assigned to `assignee`
+        (a login): [{key, number, status, assignees}]. The board's search narrows the list; each item is checked again
+        here, and an issue of another repository on the same board is left out (its GH-<n> would name another card)."""
+        if not self.board:
+            raise GitHubIssuesError("the company has no board (companies[].github.project): the intake reads a board", 2)
+        project = self.project()
+        query = f"is:issue is:open assignee:{assignee}"
+        out, cursor = [], None
+        for _ in range(MAX_PAGES):
+            data = self.gql(GQL_BOARD_ITEMS, {"project": project["id"], "field": self.board["status_field"],
+                                              "query": query, "cursor": cursor})
+            items = (((data.get("node") or {}).get("items")) or {})
+            for node in items.get("nodes") or []:
+                content = (node or {}).get("content") or {}
+                if node.get("isArchived") or content.get("__typename") != "Issue" or content.get("state") != "OPEN":
+                    continue
+                repo = str(((content.get("repository") or {}).get("nameWithOwner")) or "")
+                logins = [str(a.get("login") or "") for a in ((content.get("assignees") or {}).get("nodes")) or []]
+                status = ((node.get("fieldValueByName") or {}).get("name")) or ""
+                if repo.lower() != self.repo.lower() or status.lower() != str(column).lower():
+                    continue
+                if str(assignee).lower() not in {login.lower() for login in logins}:
+                    continue
+                if number is not None and content.get("number") != number:
+                    continue
+                out.append({"key": key_for(content["number"]), "number": content["number"], "status": status,
+                            "assignees": logins})
+            page = items.get("pageInfo") or {}
+            if not page.get("hasNextPage"):
+                break
+            cursor = page.get("endCursor")
+        return out
+
+    def changelog(self, ref):
+        """The moves of the issue between the columns of the company's board made by a person (a move of a workflow of
+        the board is left out), oldest first, in the shape of jira_client.changelog:
+        [{id, author, author_id, created, items: [{field: "status", from, to}]}]. GitHub records these moves for the
+        board's built-in Status field only."""
+        if not self.board:
+            raise GitHubIssuesError("the company has no board (companies[].github.project)", 2)
+        owner, name = self.repo.split("/", 1)
+        n, out, cursor = self.number(ref), [], None
+        for _ in range(MAX_PAGES):
+            data = self.gql(GQL_STATUS_EVENTS, {"owner": owner, "name": name, "number": n, "cursor": cursor})
+            timeline = ((((data.get("repository") or {}).get("issue")) or {}).get("timelineItems")) or {}
+            for event in timeline.get("nodes") or []:
+                project = (event or {}).get("project") or {}
+                owner_login = str(((project.get("owner") or {}).get("login")) or "")
+                if (not event or event.get("wasAutomated") or project.get("number") != self.board["number"]
+                        or owner_login.lower() != self.board["owner"].lower()):
+                    continue
+                login = str(((event.get("actor") or {}).get("login")) or "")
+                out.append({"id": str(event.get("id")), "author": login, "author_id": login, "created": event.get("createdAt"),
+                            "items": [{"field": "status", "from": event.get("previousStatus"), "to": event.get("status")}]})
+            page = timeline.get("pageInfo") or {}
+            if not page.get("hasNextPage"):
+                break
+            cursor = page.get("endCursor")
+        return out
 
     # -- status ------------------------------------------------------------ #
 
