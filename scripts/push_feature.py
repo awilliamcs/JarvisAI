@@ -21,8 +21,8 @@ What it does, in this order:
      Jarvis above any company agent or answer: git_guard.py). Another protected branch (develop, development,
      release/*, hotfix/* or the remote's default branch): does NOT publish, `result=PROTECTED`, exits with 3 - the
      orchestrator stops and asks; with the user's answer, it runs again with --allow-protected.
-  5. The merge with the base of the pull request (`--base-branch`, else `sdlc.pr.base` of the company, else the
-     remote's default branch; fetched first) is computed without touching any tree (`git merge-tree`): a conflict is
+  5. The merge with the base of EACH pull request (`--base-branch`, else one per target of the company's pull request
+     agent or `pr.base` - pr_settings.py -, else the remote's default branch; fetched first) is computed without touching any tree (`git merge-tree`): a conflict is
      `result=CONFLICT`, exits with 5, with the conflicted files - the orchestrator stops and asks (the flow never
      merges nor rebases on its own; `--allow-conflict` publishes anyway, only with the user's decision). With
      `companies[].ci.merged_build` true and the base ahead, the Build also runs on that merge
@@ -224,13 +224,34 @@ def _wrong_owner(args, root, remote):
     return None
 
 
-def _check_base(args, root, remote):
-    """Step 5: the branch merges with the base of the pull request (and, with ci.merged_build, the Build passes on the
-    merge). None to go on, or the exit of the script."""
-    import worktree
-    sdlc, ci = _company_blocks(args)
+def _bases(args, sdlc):
+    """Target branches of the pull requests (None = the remote's default branch): --base-branch, else one per target of the
+    company's pull request agent or configuration (pr_settings.py), without repeats."""
+    if args.base_branch:
+        return [args.base_branch]
     pr = sdlc.get("pr") if isinstance(sdlc.get("pr"), dict) else {}
-    base_ref = worktree.base_ref_for(root, args.base_branch or str(pr.get("base") or "").strip() or None)
+    found = []
+    for t in pr.get("targets") or [{"base": str(pr.get("base") or "").strip() or None}]:
+        base = (t.get("base") if isinstance(t, dict) else None) or None
+        if base not in found:
+            found.append(base)
+    return found or [None]
+
+
+def _check_base(args, root, remote):
+    """Step 5: the branch merges with the base of EACH pull request (one per target) and, with ci.merged_build, the Build
+    passes on each merge. None to go on, or the exit of the script."""
+    sdlc, ci = _company_blocks(args)
+    for base in _bases(args, sdlc):
+        code = _check_one_base(args, root, base, ci)
+        if code is not None:
+            return code
+    return None
+
+
+def _check_one_base(args, root, base, ci):
+    import worktree
+    base_ref = worktree.base_ref_for(root, base)
     if not base_ref:
         return None
     worktree.fetch_base(root, base_ref, timeout=min(args.timeout, 120))

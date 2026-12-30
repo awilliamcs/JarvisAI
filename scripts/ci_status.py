@@ -285,24 +285,34 @@ READY_MUTATION = ("mutation($id: ID!) { markPullRequestReadyForReview(input: {pu
                   "{ pullRequest { number isDraft } } }")
 
 
+def always_draft(block):
+    """Target branches whose pull request stays a draft (`draft: true` of a target of the pull request agent)."""
+    pr = (block or {}).get("pr") if isinstance((block or {}).get("pr"), dict) else {}
+    return {t.get("base") for t in pr.get("targets") or [] if isinstance(t, dict) and t.get("draft") is True and t.get("base")}
+
+
 def mark_ready(forge, branch):
-    """READY (it was a draft and is ready now), ALREADY (it was not a draft) or NO_PR. Returns (result, url)."""
+    """Marks ready for review every open pull request of the branch that is a draft, except the targets that stay a draft
+    (always_draft). READY (at least one marked now), ALREADY (none was a draft, or only the ones that stay one) or NO_PR.
+    Returns (result, url of the first pull request)."""
     query = urllib.parse.urlencode({"head": f"{forge.owner}:{branch}", "state": "open"})
     found = forge.get(f"/pulls?{query}") or []
     if not found:
         return "NO_PR", None
-    pr = found[0]
-    if not pr.get("draft"):
-        return "ALREADY", pr.get("html_url")
-    if not pr.get("node_id"):
+    keep = always_draft(forge.block)
+    pending = [pr for pr in found if pr.get("draft") and ((pr.get("base") or {}).get("ref") not in keep)]
+    if not pending:
+        return "ALREADY", found[0].get("html_url")
+    if any(not pr.get("node_id") for pr in pending):
         raise CiError("FAILED", "the forge did not give the id of the pull request")
     import open_pr
     try:   # a write on the forge: only with the company's account (pr_settings.py)
         open_pr.verify_account(forge.host, forge.owner, forge.repo, forge.token, forge.source, forge.block, forge.opener)
     except open_pr.PrError as e:
         raise CiError(e.result, str(e))
-    forge.graphql(READY_MUTATION, {"id": pr["node_id"]})
-    return "READY", pr.get("html_url")
+    for pr in pending:
+        forge.graphql(READY_MUTATION, {"id": pr["node_id"]})
+    return "READY", pending[0].get("html_url")
 
 
 # --------------------------------------------------------------------------- CLI

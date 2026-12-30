@@ -1045,6 +1045,8 @@ class Orchestrator:
                 url = re.search(r"\burl=(\S+)", output or "")
                 if kind == "pr" and url:
                     result["pr_url"] = url.group(1)
+                    urls = re.search(r"\burls=(\S+)", output or "")   # one pull request per target of the company
+                    result["pr_urls"] = urls.group(1).split(",") if urls else [url.group(1)]
                 sr.save(ctx.sdlc_dir, result)
                 return None
             if kind == "push" and re.search(r"^result=CONFLICT\b", output or "", re.M):
@@ -1196,8 +1198,9 @@ class Orchestrator:
                 return code
         if segment == "plan":
             return self._finish(result, sr.AWAITING_APPROVAL, stage=None)
-        url = result.get("pr_url")
-        self.jira(self.ctx, "in_review", f"Development finished. Pull request: {url}" if url else None)
+        urls = result.get("pr_urls") or ([result["pr_url"]] if result.get("pr_url") else [])
+        self.jira(self.ctx, "in_review", (f"Development finished. Pull request: {urls[0]}" if len(urls) == 1 else
+                                          "Development finished. Pull requests: " + ", ".join(urls)) if urls else None)
         self._memory_publish()
         return self._finish(result, sr.DONE, stage=None)
 

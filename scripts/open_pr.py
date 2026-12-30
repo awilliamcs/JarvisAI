@@ -5,9 +5,11 @@ open_pr.py - the branch and the pull request of one card in jarvis-sdlc.
   branch <KEY>   before the development: puts the repository on the card's own branch (created from the remote's
                  default branch, or checked out when it already exists). Development never happens on a protected
                  branch, so `push_feature.py` can publish without asking.
-  open <KEY>     after the Delivery: opens the pull request of the card's branch with the text of `pull-request.md`
-                 (first heading = title, the rest = description). A pull request already open for the branch is
-                 updated instead of duplicated. Only from the commit push_feature.py published (push.json). With the
+  open <KEY>     after the Delivery: opens one pull request per target of the card's branch (the targets of the
+                 company's pull request agent, else `pr.base` - pr_settings.py) with the text of `pull-request.md`
+                 (first heading = title - or the target's title template -, the rest = description), with the target's
+                 labels and reviewers. A pull request already open for the branch and target is updated instead of
+                 duplicated. A target with `draft: true` stays a draft. Only from the commit push_feature.py published (push.json). With the
                  CI check on (`companies[].ci.enabled`, the default), it is opened as a draft: ci_status.py marks it
                  ready for review when the checks of that commit are green.
   worktree <KEY> with worktrees on: the card's branch in a worktree of its own, outside the repository
@@ -307,9 +309,9 @@ class GitHub:
             raise PrError("FAILED", f"the forge {e}".replace(f"/repos/{self.owner}/{self.repo}", "", 1))
 
     def open_or_update(self, head, base, title, body, draft=False, details=None):
-        """(OPENED | UPDATED, url). One pull request per branch: an open one is updated. `details`, when given, is filled
-        with what the CI check needs: number, head_sha, node_id, draft."""
-        query = urllib.parse.urlencode({"head": f"{self.owner}:{head}", "state": "open"})
+        """(OPENED | UPDATED, url). One pull request per branch and target: an open one is updated. `details`, when given,
+        is filled with what the CI check needs: number, head_sha, node_id, draft."""
+        query = urllib.parse.urlencode({"head": f"{self.owner}:{head}", "base": base, "state": "open"})
         existing = self.request("GET", f"/pulls?{query}") or []
         if existing:
             number = existing[0]["number"]
@@ -319,6 +321,24 @@ class GitHub:
         created = self.request("POST", "/pulls", {"title": title, "head": head, "base": base, "body": body, "draft": bool(draft)})
         _details(details, created or {}, {})
         return "OPENED", (created or {}).get("html_url")
+
+
+    def decorate(self, number, labels=(), reviewers=(), team_reviewers=()):
+        """Labels and reviewers of one pull request. Returns the warnings: a label or a reviewer the forge refuses (a
+        reviewer who is the author, a team the token cannot see) never undoes the pull request."""
+        warnings = []
+        if labels:
+            try:
+                self.request("POST", f"/issues/{number}/labels", {"labels": list(labels)})
+            except PrError as e:
+                warnings.append(f"labels {', '.join(labels)} not applied: {e}")
+        if reviewers or team_reviewers:
+            try:
+                self.request("POST", f"/pulls/{number}/requested_reviewers",
+                             {"reviewers": list(reviewers), "team_reviewers": list(team_reviewers)})
+            except PrError as e:
+                warnings.append(f"reviewers not requested: {e}")
+        return warnings
 
 
 def _details(target, pr, fallback):
@@ -371,8 +391,28 @@ def merged_prs(root, block, company_id, opener=None, env=None):
             if p.get("merged_at")]
 
 
+def render_title(template, title, key, base):
+    """The title of one target: its template ({title}, {key}, {base}) or the heading of pull-request.md."""
+    if not template:
+        return title
+    return template.replace("{title}", title).replace("{key}", str(key or "")).replace("{base}", str(base or ""))
+
+
 def open_pr(root, block, company_id, key, text, opener=None, env=None, pushed=None, draft=None, details=None):
-    """Opens (or updates) the pull request of the card's branch. Returns (result, url).
+    """The first target of open_all, as (result, url), with `details` of that pull request - for the callers that know a
+    single pull request."""
+    found = open_all(root, block, company_id, key, text, opener, env, pushed, draft)
+    if not found:
+        return "DISABLED", None
+    if details is not None:
+        details.update({k: v for k, v in found[0].items() if k in ("number", "head_sha", "node_id", "draft", "url", "account")})
+    return found[0]["result"], found[0]["url"]
+
+
+def open_all(root, block, company_id, key, text, opener=None, env=None, pushed=None, draft=None):
+    """Opens (or updates) one pull request per target of the card's branch (pr_settings.py: the targets of the company's
+    pull request agent, else `pr.base`). Returns [{base, result, url, number, head_sha, node_id, draft, account,
+    warnings}] in the order of the targets; [] when the pull request is turned off.
 
     pushed: the push.json of the feature (push_feature.py) - the pull request is only opened from the commit that was
     validated and published: HEAD must still be that commit, and the pull request's head must be it too.
@@ -380,7 +420,7 @@ def open_pr(root, block, company_id, key, text, opener=None, env=None, pushed=No
     are green). details: filled with number, head_sha, node_id, draft and url."""
     pr = block.get("pr") if isinstance(block.get("pr"), dict) else {}
     if pr.get("enabled") is False:
-        return "DISABLED", None
+        return []
     agent_check(block)
     title, body = split_text(text or "")
     if not title or not body:
@@ -390,10 +430,12 @@ def open_pr(root, block, company_id, key, text, opener=None, env=None, pushed=No
     if not remote:
         raise PrError("UNSUPPORTED", "the repository has no remote to open a pull request on")
     default = remote_default_branch(root, remote)
-    base = str(pr.get("base") or "").strip() or default
-    if not base:
-        raise PrError("FAILED", "could not tell the target branch: fill in sdlc.pr.base")
-    if head == base or is_protected(head, default):
+    import pr_settings
+    targets = pr.get("targets") or pr_settings.default_targets(pr)
+    bases = [str(t.get("base") or "").strip() or default for t in targets]
+    if not all(bases):
+        raise PrError("FAILED", "could not tell the target branch: fill in pr.base (or the targets of the pull request agent)")
+    if head in bases or is_protected(head, default) or git_guard.is_forbidden(head):
         raise PrError("FAILED", f"the repository is on '{head}', not on the card's branch: there is nothing to open a pull request from")
     if git(root, "rev-parse", "--verify", "--quiet", f"refs/remotes/{remote}/{head}")[0] != 0 or \
             git(root, "rev-list", "--count", f"{remote}/{head}..HEAD")[1] not in ("0", ""):
@@ -412,14 +454,26 @@ def open_pr(root, block, company_id, key, text, opener=None, env=None, pushed=No
     if not token:
         raise PrError("NO_TOKEN", "no token to open the pull request (pr.token, JARVIS_GITHUB_TOKEN_<ID>, or GITHUB_TOKEN "
                                   "on a CI runner)")
-    info = {} if details is None else details
-    info["account"] = verify_account(host, owner, repo, token, source, block, opener)
-    as_draft = pr.get("draft") is True if draft is None else bool(draft)
-    result = GitHub(host, owner, repo, token, opener).open_or_update(head, base, title, body, as_draft, info)
-    if pushed and info.get("head_sha") and info["head_sha"] != pushed.get("sha"):
-        raise PrError("FAILED", f"the pull request's head is {info['head_sha'][:12]}, not the validated commit "
-                                f"{pushed['sha'][:12]}: someone moved the branch - a person decides")
-    return result
+    account = verify_account(host, owner, repo, token, source, block, opener)
+    hub = GitHub(host, owner, repo, token, opener)
+    found = []
+    for target, base in zip(targets, bases):
+        # draft: the target's own (true = always, false = never); else the caller's (the CI check opens it as a draft
+        # and marks it ready when the checks are green); else pr.draft
+        if target.get("draft") is not None:
+            as_draft = bool(target["draft"])
+        else:
+            as_draft = pr.get("draft") is True if draft is None else bool(draft)
+        info = {}
+        result, url = hub.open_or_update(head, base, render_title(target.get("title"), title, key, base), body, as_draft, info)
+        if pushed and info.get("head_sha") and info["head_sha"] != pushed.get("sha"):
+            raise PrError("FAILED", f"the pull request's head is {info['head_sha'][:12]}, not the validated commit "
+                                    f"{pushed['sha'][:12]}: someone moved the branch - a person decides")
+        warnings = hub.decorate(info.get("number"), target.get("labels") or [], target.get("reviewers") or [],
+                                target.get("team_reviewers") or []) if info.get("number") else []
+        found.append(dict(info, base=base, result=result, url=url, account=account, warnings=warnings,
+                          always_draft=target.get("draft") is True))
+    return found
 
 
 def main(argv=None):
@@ -471,11 +525,22 @@ def main(argv=None):
         # when they are green (ci_status.py ready) - a person never gets a pull request whose CI is red
         import ci_status
         ci_on = ci_status.settings(card_ready.company_block(cfg, company["id"], "ci"))["enabled"]
-        details = {}
-        result, url = open_pr(root, block, company["id"], args.key, text, pushed=pushed,
-                              draft=True if ci_on and ci_status.github_remote(root) else None, details=details)
-        extra = "".join(f" {k}={details[k]}" for k in ("number", "head_sha", "draft", "account") if details.get(k) is not None)
-        print(f"result={result}" + (f" url={url}" if url else "") + extra)
+        found = open_all(root, block, company["id"], args.key, text, pushed=pushed,
+                         draft=True if ci_on and ci_status.github_remote(root) else None)
+        if not found:
+            print("result=DISABLED")
+            return 0
+        for pr_ in found:
+            print(f"  {pr_['result'].lower()}: {pr_['base']} <- {pr_.get('url') or '?'}"
+                  + (" (draft)" if pr_.get("draft") else "") + (" (always a draft)" if pr_.get("always_draft") else ""))
+            for w in pr_["warnings"]:
+                print(f"  WARN  {w}")
+        first = found[0]
+        result = "OPENED" if any(p["result"] == "OPENED" for p in found) else "UPDATED"
+        extra = "".join(f" {k}={first[k]}" for k in ("number", "head_sha", "draft", "account") if first.get(k) is not None)
+        urls = ",".join(p["url"] for p in found if p.get("url"))
+        print(f"result={result}" + (f" url={first['url']}" if first.get("url") else "") + extra
+              + (f" urls={urls} count={len(found)}" if len(found) > 1 else ""))
         return 0
     except PrError as e:
         print(f"open_pr: {e}", file=sys.stderr)
