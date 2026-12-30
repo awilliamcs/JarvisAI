@@ -408,6 +408,13 @@ class ApprovalTest(IntakeCase):
         self.assertEqual(self.calls[0][:2] + self.calls[0][-2:], ["plan", "NN-1", "--from", "constitution"])
         self.assertFalse(os.path.exists(os.path.join(folder, sr.APPROVAL_FILE)))
 
+    def test_replanejar_nao_ocupa_a_vaga_de_um_card_novo(self):
+        self.awaiting()
+        board = FakeBoard([issue("NN-2")], comments={"NN-1": [comment(50, "aviso"), comment(51, "@jarvis replanejar")]})
+        self.assertEqual(self.intake(board), 0)                           # max_per_run = 1
+        self.assertEqual(self.commands(), [("plan", "NN-1"), ("plan", "NN-2")])
+        self.assertIn("picked=1 replanned=1", self.lines[-1])
+
     def test_card_aprovado_que_nao_estava_pronto_roda_de_novo_sem_nova_aprovacao(self):
         folder = self.awaiting(stop="card-not-ready")
         sr._write_json(os.path.join(folder, sr.APPROVAL_FILE), {"approver": "Maria Souza"})

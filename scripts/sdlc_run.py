@@ -132,6 +132,19 @@ ACCEPTANCE_STOPS = ("acceptance-invalid", "acceptance-rounds")
 # more round (or one more wait); an answer that starts with "proceed" hands the pull request over as it is
 CI_STOPS = ("ci-red", "ci-pending", "ci-none")
 BASE_CONFLICT_STOP = "base-conflict"
+# the last `result=` word of push_feature.py -> (stop, what a person has to fix). None of them is unlocked by an answer.
+PUSH_STOPS = {
+    "PROTECTED": ("push-protected", "The card's branch is a protected one (main, master, develop, development, release/*, "
+                                    "hotfix/* or the default branch of the remote) and the flow never publishes to it: put "
+                                    "the card's commits on a branch of its own."),
+    "REJECTED": ("push-rejected", "The remote refused the push of the card's commits (rejected, no credentials, no network "
+                                  "or timeout); the output of the push is in the error of the card."),
+    "REMOTE_MOVED": ("push-moved", "The branch on the remote has commits that the card's branch does not have: someone "
+                                   "moved it after the validation. Bring them into the card's branch, or take them out of "
+                                   "the remote."),
+    "BLOCKED": ("push-blocked", "The push did not start: the repository or the branch is not in a state to be published "
+                                "(the reason is in the error of the card)."),
+}
 # an answer to a guardrail FAIL that starts with one of these accepts the result as it is; any other answer is the fix
 GUARDRAIL_ACCEPT = re.compile(r"^\W*(proceed|accept|go on|go ahead|prosseguir|prossiga|seguir|siga|aceit\w*|continuar|continue)\b", re.I)
 
@@ -1036,9 +1049,13 @@ class Orchestrator:
                                                       "publish it as it is.", "options": ["proceed", "base brought in"],
                                               "stop": BASE_CONFLICT_STOP})
             if kind == "push":
-                return self._finish(result, sr.NEEDS_INPUT, stop="push-protected", error=output[-FEEDBACK_CHARS:],
-                                    question={"text": "The push of the feature's commits was refused (protected branch or rejected "
-                                                      "push). What should be done with the branch?", "options": [], "stop": "push-protected"})
+                # the flow never forces a push nor publishes to a protected branch: a person fixes the cause and any
+                # answer runs the push again
+                words = re.findall(r"^result=(\w+)", output or "", re.M)
+                stop, text = PUSH_STOPS.get(words[-1] if words else "", PUSH_STOPS["REJECTED"])
+                return self._finish(result, sr.NEEDS_INPUT, stop=stop, error=output[-FEEDBACK_CHARS:],
+                                    question={"text": text + " Fix the cause and answer to try the push again.",
+                                              "options": ["try again"], "stop": stop})
             return self._finish(result, sr.FAILED, stop="pr-open" if kind == "pr" else "gate-red", error=output[-FEEDBACK_CHARS:])
 
         for attempt in range(1, ctx.attempts + 1):
@@ -1216,7 +1233,12 @@ class Orchestrator:
         if problems:
             for problem in problems:
                 print(f"sdlc_run: {problem}", file=sys.stderr)
-            return self._finish(result, sr.AWAITING_APPROVAL, stop="card-not-ready", error="; ".join(problems))
+            code = self._finish(result, sr.AWAITING_APPROVAL, stop="card-not-ready", error="; ".join(problems))
+            # nothing started, so there is no start message; the refusal is still told where people follow the card
+            link = getattr(ctx, "dashboard_url", None)
+            self.notify(slack_notify.end_text(self._load(), ctx.language, link))
+            self.notice(self._load())
+            return code
         return self._session("run", lambda: self._develop(start))
 
     def resume(self):
@@ -1287,8 +1309,14 @@ class Orchestrator:
         code = self._enter_branch("review")
         if code is not None:
             return code
-        # each answer of a person to "the rounds are over" buys one more round
-        max_rounds += sum(1 for a in sr.read_jsonl(ctx.sdlc_dir, sr.ANSWERS_FILE) if a.get("stop") == "review-rounds")
+        # a person's answer to "the rounds are over": "proceed" / "accept" ends the review with the findings open, any
+        # other answer buys one more round
+        given = [a for a in sr.read_jsonl(ctx.sdlc_dir, sr.ANSWERS_FILE) if a.get("stop") == "review-rounds"]
+        accepts = lambda a: bool(GUARDRAIL_ACCEPT.match(str(a.get("text") or "")))  # noqa: E731
+        asked = result["review"].get("asked_at")
+        fresh = [a for a in given if asked and (a.get("at") or "") >= asked]
+        accepted = fresh[-1] if fresh and accepts(fresh[-1]) else None
+        max_rounds += sum(1 for a in given if not accepts(a))
         while True:
             n = sum(1 for r in rounds if r.get("closed")) + 1
             if len(rounds) < n:
@@ -1320,12 +1348,24 @@ class Orchestrator:
                 self.jira(ctx, None, f"Agent review finished after {n} round(s): no {' / '.join(levels)} finding left. "
                                      f"The pull request is waiting for a person's review.")
                 return self._finish(result, sr.DONE, stage=None)
+            listing = "; ".join(f"{f.get('file')}:{f.get('line') or '?'} {f.get('title')}" for f in blocking)[:900]
+            if accepted:
+                by = accepted.get("by") or "not informed"
+                current.update(closed=True, accepted_by=by)
+                result["review"]["asked_at"] = None
+                self._event(event="review_accepted", stage=f"review-{n}", by=by, blocking=len(blocking))
+                note = (f"Agent review ended after {n} round(s) with {len(blocking)} {' / '.join(levels)} finding(s) left "
+                        f"open, accepted by {by}: {listing}. The pull request is waiting for a person's review.")
+                self.comment(note)
+                self.jira(ctx, None, note)
+                return self._finish(result, sr.DONE, stage=None)
             if n >= max_rounds:
-                listing = "; ".join(f"{f.get('file')}:{f.get('line') or '?'} {f.get('title')}" for f in blocking)[:900]
+                result["review"]["asked_at"] = sr.now()
                 return self._finish(result, sr.NEEDS_INPUT, stop="review-rounds", question={
                     "text": f"After {n} review round(s) the pull request still has {len(blocking)} blocking finding(s): {listing}. "
-                            f"What should be done?",
-                    "options": ["Fix and review once more", "Accept as it is: a person reviews from here"], "stop": "review-rounds"})
+                            f"Answer 'proceed' to accept it as it is (a person reviews from here), or anything else to fix "
+                            f"and review once more.",
+                    "options": ["proceed", "fix and review once more"], "stop": "review-rounds"})
             code = self.run_stage(f"fix-{n}", True, False, result, kind="fix", context=_fix_context(n, blocking)) if \
                 not sr.stage_done(result, f"fix-{n}") else None
             if code is not None:

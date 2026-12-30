@@ -37,7 +37,7 @@ Usage:
   --key       only this card, with the same checks (the entry point of a Jira automation)
   --dry-run   prints what would be done; runs nothing and marks no comment as read
 
-Last line: `result=OK companies=<n> picked=<n> answered=<n> approved=<n> resumed=<n> ignored=<n>`.
+Last line: `result=OK companies=<n> picked=<n> replanned=<n> answered=<n> approved=<n> resumed=<n> ignored=<n>`.
 Exit code: 0 ok · 2 configuration · 3 Jira refused or did not answer · 12 stopped at the usage limit.
 """
 
@@ -63,7 +63,7 @@ APPROVAL_MODES = ("comment", "column")
 APPROVE_WORDS = ("ok", "okay", "approve", "approved", "lgtm", "aprovar", "aprovado", "aprovo")
 RESUME_WORDS = ("resume", "retry", "retomar", "retome")
 REPLAN_WORDS = ("replan", "replanejar", "replaneje")
-COUNTERS = ("picked", "answered", "approved", "resumed", "ignored")
+COUNTERS = ("picked", "replanned", "answered", "approved", "resumed", "ignored")
 EXIT_LIMIT = 12
 
 
@@ -399,7 +399,8 @@ class Intake:
                 os.remove(os.path.join(sdlc_dir, sr.APPROVAL_FILE))
             except OSError:
                 pass
-            self.counts["picked"] += 1
+            # a card planned again was picked before: it does not take the place of a new card (max_per_run)
+            self.counts["replanned"] += 1
             self.call("plan", key, root, "--from", "constitution")
             return
         self.counts["approved" if action == "approve" else "resumed"] += 1

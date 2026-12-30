@@ -632,8 +632,35 @@ class OrchestratorTest(unittest.TestCase):
         orch = self.planned_and_approved(gates=FakeGates({"push_feature.py": 1}))
         self.assertEqual(orch.run(CARD), 10)
         result = sr.load(self.dir)
-        self.assertEqual((result["status"], result["stage"], result["stop"]), (sr.NEEDS_INPUT, "push", "push-protected"))
+        self.assertEqual((result["status"], result["stage"], result["stop"]), (sr.NEEDS_INPUT, "push", "push-rejected"))
         self.assertNotIn("delivery", self.tool.calls)
+
+    def test_cada_recusa_do_push_diz_o_que_corrigir_e_nenhuma_resposta_destrava(self):
+        class RefusedGates(FakeGates):
+            word = "PROTECTED"
+
+            def __call__(self, argv, ctx):
+                if argv[0] == "push_feature.py" and self.word:
+                    self.calls.append(argv)
+                    return 3, f"result={self.word} branch=main"
+                return super().__call__(argv, ctx)
+        expected = {"PROTECTED": ("push-protected", "protected"), "REJECTED": ("push-rejected", "refused the push"),
+                    "REMOTE_MOVED": ("push-moved", "moved it"), "BLOCKED": ("push-blocked", "did not start")}
+        orch = self.planned_and_approved(gates=RefusedGates())
+        self.assertEqual(orch.run(CARD), 10)
+        for word, (stop, said) in expected.items():
+            self.gates.word = word
+            orch.answer("proceed", by="Ana Lima")          # nem "proceed" publica: o push roda de novo, igual
+            self.assertEqual(orch.resume(), 10)
+            result = sr.load(self.dir)
+            self.assertEqual((result["stop"], result["question"]["stop"]), (stop, stop))
+            self.assertIn(said, result["question"]["text"])
+            self.assertEqual(result["question"]["options"], ["try again"])
+        pushes = [g for g in self.gates.calls if g[0] == "push_feature.py"]
+        self.assertFalse(any("--allow-protected" in g or "--force" in g for g in pushes))
+        self.gates.word = None                              # a causa foi corrigida: qualquer resposta segue
+        orch.answer("corrigido", by="Ana Lima")
+        self.assertEqual(orch.resume(), 0)
 
     def test_conflito_com_a_base_vira_pergunta_e_proceed_publica_mesmo_assim(self):
         class ConflictGates(FakeGates):
