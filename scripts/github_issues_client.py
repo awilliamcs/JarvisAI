@@ -39,11 +39,20 @@ Usage:
   python3 <jarvis-root>/scripts/github_issues_client.py --company <id> [--root <repo>] comment <REF> (--text "..." | --file <path>) [--marker <token>]
   python3 <jarvis-root>/scripts/github_issues_client.py --company <id> [--root <repo>] transition <REF> --to <picked|approved|in_progress|in_review|blocked|done>
   python3 <jarvis-root>/scripts/github_issues_client.py --company <id> [--root <repo>] board [--json]
+  python3 <jarvis-root>/scripts/github_issues_client.py --company <id> [--root <repo>] create --title "..." [--body-file <path>]
+          [--labels a,b] [--assignees u1,u2] [--repo owner/name] [--no-board] [--json]
+  python3 <jarvis-root>/scripts/github_issues_client.py --company <id> [--root <repo>] update <REF> [--title "..."]
+          [--body-file <path>] [--add-labels a,b] [--remove-labels a,b] [--assignees u1,u2] [--state open|closed] [--json]
 
   <REF>      GH-123, #123, 123, owner/repo#123 or https://github.com/owner/repo/issues/123
   key        Only resolves the reference (no request): prints `key=GH-123 repo=owner/repo number=123 url=...`.
   --marker   Keeps ONE comment per marker, as in jira_client.py.
   board      The company's board: title, status field and its options (what sdlc.github_status may name).
+  create     A new issue in the company's repository (or --repo, on the same GitHub); with a board, the new issue is
+             added to it (--no-board skips that). The only case in which the flow adds an issue to a board.
+  update     Changes the title, the body, the labels (added / removed, never replaced: the status labels stay), the
+             assignees or the state of an issue. Writing commands: an interactive agent runs them only after the user
+             approved the text.
 
 Exit code: 0 ok · 2 configuration · 3 GitHub refused, did not answer, or the number is not an issue · 4 status unknown,
 not mapped, or the issue is not on the board.
@@ -93,6 +102,8 @@ GQL_PROJECT = """query($owner: String!, $number: Int!) { repositoryOwner(login: 
   ... on ProjectV2Owner { projectV2(number: $number) { id title closed } } } }"""
 GQL_FIELD = """query($project: ID!, $field: String!) { node(id: $project) { ... on ProjectV2 {
   field(name: $field) { ... on ProjectV2SingleSelectField { id name options { id name } } } } } }"""
+GQL_ADD = """mutation($project: ID!, $content: ID!) {
+  addProjectV2ItemById(input: {projectId: $project, contentId: $content}) { item { id } } }"""
 GQL_MOVE = """mutation($project: ID!, $item: ID!, $field: ID!, $option: String!) {
   updateProjectV2ItemFieldValue(input: {projectId: $project, itemId: $item, fieldId: $field,
     value: {singleSelectOptionId: $option}}) { projectV2Item { id } } }"""
@@ -496,17 +507,82 @@ class Client:
             changed = True
         return "moved" if changed else "already"
 
+    # -- writing ----------------------------------------------------------- #
+
+    def create_issue(self, title, body="", labels=None, assignees=None, board=True):
+        """Creates an issue: {key, number, reference, url, board, board_error}. With a board (and `board`), the issue is
+        added to it; a failure there does not undo the issue - `board_error` says what happened, so nobody creates it
+        again."""
+        if not str(title or "").strip():
+            raise GitHubIssuesError("an issue needs a title", 2)
+        payload = {"title": str(title).strip(), "body": str(body or "")}
+        if labels:
+            payload["labels"] = list(labels)
+        if assignees:
+            payload["assignees"] = list(assignees)
+        raw = self.request("POST", "/issues", payload) or {}
+        n = raw.get("number")
+        if not n:
+            raise GitHubIssuesError(f"GitHub did not return the number of the new issue of {self.repo}")
+        out = {"key": key_for(n), "number": n, "reference": f"{self.repo}#{n}", "url": raw.get("html_url") or "",
+               "board": None, "board_error": None}
+        if board and self.board:
+            try:
+                project = self.project()
+                self.gql(GQL_ADD, {"project": project["id"], "content": raw.get("node_id")})
+                out["board"] = self.board_label()
+            except GitHubIssuesError as e:
+                out["board_error"] = str(e)
+        return out
+
+    def update_issue(self, ref, title=None, body=None, add_labels=None, remove_labels=None, assignees=None, state=None):
+        """Changes what was given and returns the list of what changed. Labels are added or removed one by one, never
+        replaced as a whole (the status labels of the flow would go with them)."""
+        issue = self.get_issue(ref, board=False)
+        n, changes, patch = issue["number"], [], {}
+        if title is not None:
+            if not str(title).strip():
+                raise GitHubIssuesError("the title of an issue cannot be empty", 2)
+            patch["title"] = str(title).strip()
+        if body is not None:
+            patch["body"] = str(body)
+        if assignees is not None:
+            patch["assignees"] = list(assignees)
+        if state is not None:
+            state = str(state).strip().lower()
+            if state not in ("open", "closed"):
+                raise GitHubIssuesError(f"'{state}' is not a state of an issue (open, closed)", 2)
+            if state != issue["state"]:
+                patch["state"] = state
+                if state == "closed":
+                    patch["state_reason"] = "completed"
+        if patch:
+            self.request("PATCH", f"/issues/{n}", patch)
+            changes += sorted(k for k in patch if k != "state_reason")
+        present = {name.lower() for name in issue["labels"]}
+        wanted = [lbl for lbl in (add_labels or []) if lbl.lower() not in present]
+        if wanted:
+            self.request("POST", f"/issues/{n}/labels", {"labels": wanted})
+            changes.append("labels+")
+        for name in remove_labels or []:
+            if name.lower() in present:
+                self.request("DELETE", f"/issues/{n}/labels/{urllib.parse.quote(name, safe='')}")
+                if "labels-" not in changes:
+                    changes.append("labels-")
+        return changes
+
     def transition(self, ref, target):
         """Same name as jira_client.transition: `target` is a status of the flow."""
         return self.set_status(ref, target)
 
 
-def from_company(company_id, config=None, root=None, ref=None, labels=None, opener=None, statuses=None):
+def from_company(company_id, config=None, root=None, ref=None, labels=None, opener=None, statuses=None, repo=None):
     """Client of the issues of ONE company (its token, its repository). Wrong tracker, no token or no repository -> code 2.
 
     `ref`: when it names a repository (owner/repo#N or URL), the client is for that repository - on the same host as the
     company's; a URL on another host is refused (it belongs to another GitHub, so to another company).
-    `statuses`: the columns of the board for the statuses of the flow (board_statuses of the sdlc block)."""
+    `statuses`: the columns of the board for the statuses of the flow (board_statuses of the sdlc block).
+    `repo`: another repository (owner/name or its URL) of the same GitHub, for an issue to be created there."""
     import jarvis_company
     try:
         company = jarvis_company.resolve(company_id, config)
@@ -521,6 +597,11 @@ def from_company(company_id, config=None, root=None, ref=None, labels=None, open
             github_api.require_https(gh["api_url"])
         except github_api.GitHubApiError as e:
             raise GitHubIssuesError(f"companies[].github.api_url of '{company['id']}': {e}", 2)
+    other = None
+    if repo:
+        other = parse_repo(repo)
+        if not other:
+            raise GitHubIssuesError(f"'{repo}' is not a repository (owner/name)", 2)
     configured = parse_repo(gh.get("repo"))
     from_origin = None if configured else origin_repo(os.path.abspath(root or "."))
     host, repo = configured or from_origin or (None, None)
@@ -532,6 +613,11 @@ def from_company(company_id, config=None, root=None, ref=None, labels=None, open
                                 f"({host or 'github.com'}): never use one company's token on another's issues", 2)
     if parsed and parsed.get("repo"):
         repo = parsed["repo"]
+    if other:
+        if other[0] and other[0] != (host or "github.com").lower():
+            raise GitHubIssuesError(f"'{other[0]}' is not the GitHub of the company '{company['id']}' ({host or 'github.com'}): "
+                                    "never use one company's token on another's repositories", 2)
+        repo = other[1]
     return Client(repo, company.get("_github_token"), api_for(host, gh.get("api_url")), labels, opener, host,
                   gh.get("project"), statuses)
 
@@ -559,7 +645,33 @@ def main(argv=None):
     t.add_argument("--to", required=True)
     b = sub.add_parser("board")
     b.add_argument("--json", action="store_true")
+    n = sub.add_parser("create")
+    n.add_argument("--title", required=True)
+    n.add_argument("--body-file", default=None, help="body of the issue (Markdown), read from a file")
+    n.add_argument("--labels", default="")
+    n.add_argument("--assignees", default="")
+    n.add_argument("--repo", default=None, help="another repository of the company's GitHub (owner/name)")
+    n.add_argument("--no-board", action="store_true", help="do not add the new issue to the company's board")
+    n.add_argument("--json", action="store_true")
+    u = sub.add_parser("update")
+    u.add_argument("ref")
+    u.add_argument("--title", default=None)
+    u.add_argument("--body-file", default=None)
+    u.add_argument("--add-labels", default="")
+    u.add_argument("--remove-labels", default="")
+    u.add_argument("--assignees", default=None, help="the new assignees, comma separated (empty = none)")
+    u.add_argument("--state", default=None, choices=["open", "closed"])
+    u.add_argument("--json", action="store_true")
     args = p.parse_args(argv)
+
+    def listed(value):
+        return [v.strip() for v in str(value or "").split(",") if v.strip()]
+
+    def body_of(path):
+        if not path:
+            return None
+        with open(path, encoding="utf-8-sig") as f:
+            return f.read()
     try:
         import card_ready
         import jarvis_company
@@ -568,8 +680,24 @@ def main(argv=None):
         except jarvis_company.ConfigError:
             block = {}
         client = from_company(args.company, args.config, args.root, getattr(args, "ref", None), status_labels(block),
-                              statuses=board_statuses(block))
-        if args.cmd == "board":
+                              statuses=board_statuses(block), repo=getattr(args, "repo", None))
+        if args.cmd == "create":
+            made = client.create_issue(args.title, body_of(args.body_file) or "", listed(args.labels), listed(args.assignees),
+                                       board=not args.no_board)
+            print(json.dumps(made, ensure_ascii=False) if args.json else
+                  f"result=CREATED key={made['key']} reference={made['reference']} url={made['url']}"
+                  + (f" board={made['board']}" if made["board"] else ""))
+            if made["board_error"]:
+                print(f"github_issues_client: {made['reference']} was created, but not added to the board: "
+                      f"{made['board_error']}", file=sys.stderr)
+                return 3
+        elif args.cmd == "update":
+            changes = client.update_issue(args.ref, args.title, body_of(args.body_file), listed(args.add_labels),
+                                          listed(args.remove_labels),
+                                          listed(args.assignees) if args.assignees is not None else None, args.state)
+            print(json.dumps({"changed": changes}) if args.json else
+                  f"result={'UPDATED' if changes else 'UNCHANGED'} changed={','.join(changes) or '-'}")
+        elif args.cmd == "board":
             info = client.describe_board()
             print(json.dumps(info, ensure_ascii=False) if args.json else
                   f"board={info['project']} title={info['title']} field={info['field']} options={' | '.join(info['options'])}")
