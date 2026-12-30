@@ -552,7 +552,8 @@ class WiringTest(unittest.TestCase):
         orch.plan()
         self.messages.clear()
         self.assertEqual(orch.run(CARD), 11)  # sem aprovação
-        self.assertEqual(self.messages, [])
+        self.assertEqual(len(self.messages), 1)   # só a recusa, com o motivo: nada começou
+        self.assertIn("no approval record", self.messages[0])
         self.assertEqual(self.branches, [])
 
     def test_branch_do_card_antes_da_primeira_etapa_e_falha_de_branch_para_tudo(self):

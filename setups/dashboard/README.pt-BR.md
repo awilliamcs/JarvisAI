@@ -40,12 +40,25 @@ docker run -d --name jarvis-dashboard -p 127.0.0.1:8780:8780 -v jarvis-dashboard
   -e JARVIS_DASHBOARD_TOKEN -e JARVIS_DASHBOARD_READ_TOKEN jarvis-dashboard
 ```
 
+No contêiner todo visitante chega com o endereço da rede do Docker; atrás do proxy, acrescente
+`-e JARVIS_DASHBOARD_TRUST_PROXY=1` ao comando acima.
+
 - O servidor **não sobe sem um token** (16 caracteres ou mais).
 - O `JARVIS_DASHBOARD_TOKEN` envia e lê; o `JARVIS_DASHBOARD_READ_TOKEN`, quando definido, só lê - é esse que se
   entrega às pessoas. O navegador faz o login uma vez na página.
 - Ele fala HTTP puro. Fora de uma única máquina, coloque-o atrás de um proxy reverso com TLS que encaminhe tudo para
   a porta e defina `X-Forwarded-Proto: https` (o cookie de sessão passa a ser marcado como `Secure`). O `/events` é um
   stream de server-sent events: desabilite o buffer de resposta para ele.
+- Um token errado custa tempo, e um endereço que apresenta 10 tokens errados em 15 minutos é recusado (`429`) por 15
+  minutos, seja o que for que apresente. O bloqueio só conta um endereço que seja de um único visitante. Chamadas da
+  própria máquina e de uma rede privada (10.x, 172.16-31.x, 192.168.x) nunca são bloqueadas por si: atrás de um proxy
+  reverso, de um túnel ou da rede de um contêiner todo visitante chega com um desses, então ali o bloqueio fica
+  desligado até o servidor subir com `--trust-proxy` (ou `JARVIS_DASHBOARD_TRUST_PROXY=1`), que conta o último endereço
+  do `X-Forwarded-For`, o que o proxy escreveu. Use só atrás de um proxy - um cliente que alcança a porta direto poderia
+  escrever esse cabeçalho. Pessoas que dividem um endereço público (um escritório com uma única saída) são bloqueadas
+  juntas.
+- Quando ele pode ser alcançado de fora da máquina e não há token de leitura, ou escuta fora da máquina sem
+  `--trust-proxy` (o bloqueio fica então desligado para quem chega por um proxy), o servidor avisa ao subir.
 - Fluxos sem atualização há `--keep-days` (padrão 30) são removidos; os cards são mantidos. Faça backup do diretório
   de dados se o histórico importa.
 
@@ -69,7 +82,9 @@ ngrok http 8780        # ou qualquer túnel / proxy reverso com TLS; um domínio
 ```
 
 A `public_url` (ou `JARVIS_DASHBOARD_PUBLIC_URL`) nunca é usada para enviar. Quem tem o endereço ainda precisa do token
-de leitura para ver alguma coisa; com um túnel, defina `JARVIS_DASHBOARD_READ_TOKEN` e entregue esse às pessoas.
+de leitura para ver alguma coisa; com um túnel, defina `JARVIS_DASHBOARD_READ_TOKEN`, entregue esse às pessoas e suba
+o servidor com `--trust-proxy`. Uma empresa que não abre porta deixa a `public_url` vazia: o painel funciona só na
+máquina, e nada aqui muda para ela.
 
 Entregue o token a cada lugar que roda o Jarvis, como a variável de ambiente `JARVIS_DASHBOARD_TOKEN` (no GitHub
 Actions: o segredo `JARVIS_DASHBOARD_TOKEN`, já lido pelos workflows). O `dashboard.token` no arquivo também

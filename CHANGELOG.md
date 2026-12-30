@@ -6,6 +6,37 @@ Versions of Jarvis IA. The single source of the version is the [`VERSION`](VERSI
 `python setups/bump_version.py <new>` (writes `VERSION`, `.claude-plugin/plugin.json`, the SKILL.md files and the READMEs
 and opens the section here and in [CHANGELOG.pt-BR.md](CHANGELOG.pt-BR.md)) and reinstall with `python setups/setup.py --non-interactive`. `/jarvis version` shows the installed version.
 
+## [2.17] - 2026-12-30
+
+**Stops of a card that say what to do, and a dashboard that resists guessing.** Fixes found while documenting 2.16.
+
+- **Intake: a card planned again does not take the place of a new card.** `@jarvis replan` counted as a picked card
+  and used up `max_per_run`. It has its own counter now: the last line of `intake` is
+  `result=... picked=<n> replanned=<n> answered=<n> approved=<n> resumed=<n> ignored=<n>`.
+- **A card refused at `run` is told.** `card-not-ready` (no approval, no acceptance criteria, card out of the approved
+  status) ended without a word in the thread or on the card. It now sends the refusal with its reasons to the thread,
+  or writes it on the card when Slack is off, with how to try again (`@jarvis resume` after fixing the card).
+- **A refused push says what to fix.** The single stop `push-protected`, whose question had no option and no answer
+  that changed anything, becomes four: `push-protected`, `push-rejected`, `push-moved` and `push-blocked`. Each says
+  what a person has to fix and any answer runs the same push again. No answer publishes to a protected branch nor
+  forces a push.
+- **The review rounds can be ended by a person.** At `review-rounds` the question offered "accept as it is", but every
+  answer bought one more round. An answer starting with "proceed" or "accept" now ends the review as `DONE` with the
+  findings open, listed in a comment on the pull request and on the card with who accepted; any other answer gives
+  one more round.
+- **Answers are kept without secrets and with a limit.** An answer reaches the prompt of every stage that follows.
+  It is now stored with tokens, keys and passwords masked and cut at 4,000 characters.
+- **Central dashboard: an address that guesses is locked.** 10 wrong tokens from one address within 15 minutes refuse
+  that address (`429`) for 15 minutes. Calls from the machine itself or from a private network are never locked on
+  their own, so a dashboard behind a proxy, a tunnel or in a container is never locked as a whole: there the lock
+  works with `--trust-proxy` (or `JARVIS_DASHBOARD_TRUST_PROXY=1`), which counts the last address of
+  `X-Forwarded-For`. The server warns at the start when it can be reached from outside the machine without a read
+  token, or when the lock is off for lack of `--trust-proxy`. A dashboard used only on
+  the machine behaves as before.
+- **Documentation.** Who chooses the shell commands of the tests file (`up`, `seed`, `down`) and of `worktree.setup`,
+  and what that means on a runner, in [setup.md](documents/setup.md) and in the security checklist of
+  [sdlc-setup.md](documents/sdlc-setup.md).
+
 ## [2.16] - 2026-12-30
 
 **jarvis-sdlc without Slack: the cards are picked from the Jira board and people answer on the card.** Slack becomes

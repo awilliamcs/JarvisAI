@@ -138,6 +138,31 @@ class OrchestratorNoticeTest(unittest.TestCase):
         self.assertEqual(len(card.comments), 1)
         self.assertIn("waiting for the OK of an approver", card.comments[0][1])
 
+    def test_card_que_nao_esta_pronto_e_avisado_no_card(self):
+        card = FakeCard()
+        orch = self.make(card)
+        self.assertEqual(orch.plan(), 11)
+        card.comments.clear()
+        with redirect_stdout(io.StringIO()), redirect_stderr(io.StringIO()):
+            code = orch.run({"key": "NN-1", "status": "Approved", "summary": "Limit",
+                             "description": "Acceptance criteria\n- order above the limit waits"})
+        self.assertEqual(code, 11)                              # sem aprovação: nada começa
+        self.assertEqual(len(card.comments), 1)
+        self.assertIn("The card is not ready for development", card.comments[0][1])
+        self.assertIn("sdlc_run.py run NN-1", card.comments[0][1])
+
+    def test_card_que_nao_esta_pronto_e_avisado_no_slack(self):
+        card = FakeCard()
+        orch = self.make(card, notices=False)
+        orch.notify = self.sent.append
+        self.assertEqual(orch.plan(), 11)
+        self.sent.clear()
+        with redirect_stdout(io.StringIO()), redirect_stderr(io.StringIO()):
+            orch.run({"key": "NN-1", "status": "Approved", "summary": "Limit",
+                      "description": "Acceptance criteria\n- order above the limit waits"})
+        self.assertEqual((len(self.sent), card.comments), (1, []))
+        self.assertIn("approval", self.sent[0].lower())
+
     def test_desenvolvimento_concluido_nao_gera_aviso(self):
         card = FakeCard()
         orch = self.make(card)

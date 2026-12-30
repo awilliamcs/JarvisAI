@@ -39,7 +39,7 @@ guarda o estado em arquivos. É isso que o torna independente da ferramenta.
 | --- | --- | --- |
 | `plan` | constitution, specify, plan (opcional) | `NEEDS_INPUT` (pergunta para as pessoas) ou `AWAITING_APPROVAL` |
 | `run` | approve (grava a aprovação nos checkpoints), tasks, execute, validation, tests, push, delivery, pr, ci | `DONE` com o pull request aberto e o CI dele verde |
-| `review` | rodadas de revisão por agentes, cada uma com sua correção e push | `DONE`, ou `FAILED` quando sobram achados bloqueantes depois da última rodada |
+| `review` | rodadas de revisão por agentes, cada uma com sua correção e push | `DONE`, ou `NEEDS_INPUT` (`review-rounds`) quando sobram achados bloqueantes depois da última rodada |
 
 Regras que não cedem:
 
@@ -75,6 +75,15 @@ Regras que não cedem:
   Typecheck, Build, Tests) aponta para a parte do comando de Build que o roda, ou `n/a` com um motivo.
 - **A branch faz merge com a base antes de ser publicada.** O push para quando a branch conflita com a base do pull
   request (`base-conflict`: uma pessoa traz a base, ou responde "prosseguir" (ou "proceed") para publicar como está).
+- **Um push recusado nunca é destravado por uma resposta.** O fluxo não força um push e não publica em branch
+  protegida. A parada diz o que uma pessoa precisa corrigir - `push-protected` (a branch do card é protegida),
+  `push-rejected` (o remoto recusou: rejeitado, credenciais, rede), `push-moved` (a branch no remoto tem commits que a
+  do card não tem) ou `push-blocked` (o repositório não está em condição de ser publicado) - e qualquer resposta roda o
+  mesmo push de novo.
+- **As rodadas de revisão terminam por escolha de uma pessoa.** Quando a última rodada (`review.max_rounds`) ainda tem
+  achado bloqueante o card para (`review-rounds`): uma resposta que começa com "prosseguir" (ou "proceed", "aceitar")
+  encerra a revisão com os achados em aberto - eles são listados num comentário no pull request e no card, com quem
+  aceitou - e qualquer outra resposta dá mais uma rodada.
   Com `companies[].ci.merged_build: true` e uma base que andou, o Build também roda no merge, numa worktree
   descartável, como o CI do pull request faria.
 - **O CI do commit publicado antes de uma pessoa revisar.** Com `companies[].ci` ligado (o padrão) e um remoto no
@@ -133,7 +142,7 @@ Jira nunca chama a máquina que roda o Jarvis, então nenhuma porta precisa ser 
    três e nunca rodou antes; uma regra em que falta um deles é erro de configuração, nunca uma busca mais ampla. A
    coluna é lida da configuração do quadro, então acompanha os status que o time mapeou para ela. O card coletado
    passa pelo `plan` e vai para `sdlc.jira_status.picked` (quando definido), o que o tira da coluna de onde foi
-   coletado. No máximo `max_per_run` cards por execução (padrão 1).
+   coletado. No máximo `max_per_run` cards novos por execução (padrão 1); um card replanejado (`replanejar`) não conta.
 2. **Põe para andar de novo os cards que pararam.** Eles são encontrados no estado que o Jarvis guarda de cada card,
    não numa coluna: um card coletado já foi movido. Para cada um, os comentários escritos depois da parada são lidos,
    e só contam os que começam com o prefixo (`sdlc.intake.prefix`, padrão `@jarvis`):
@@ -141,17 +150,20 @@ Jira nunca chama a máquina que roda o Jarvis, então nenhuma porta precisa ser 
 | O card está | Comentário no card | O que acontece |
 | --- | --- | --- |
 | esperando uma resposta (`NEEDS_INPUT`) | `@jarvis <a resposta>` | `answer` e o card segue; vários comentários são juntados |
-| parado com uma escolha (guardrails, CI, testes de aceitação, conflito com a base) | `@jarvis prosseguir` (ou `@jarvis proceed`) ou `@jarvis <instrução da correção>` | aceita o resultado como está, ou roda a correção |
+| parado com uma escolha (guardrails, CI, testes de aceitação, conflito com a base, rodadas de revisão) | `@jarvis prosseguir` (ou `@jarvis proceed`) ou `@jarvis <instrução da correção>` | aceita o resultado como está, ou roda a correção |
 | esperando o OK (`AWAITING_APPROVAL`), `approval: "comment"` | `@jarvis ok`, de um aprovador | `approve`, `run` e, quando o desenvolvimento termina, `review` |
 | esperando o OK, `approval: "column"` | nenhum: um aprovador move o card para `jira_status.approved` | o mesmo, com a entrada do histórico do card como referência do OK |
 | esperando o OK | `@jarvis replanejar` (ou `@jarvis replan`) | a aprovação é descartada e o planejamento roda de novo a partir da Constitution |
+| aprovado, mas recusado no `run` (`card-not-ready`: sem critérios de aceite, card fora do status aprovado) | `@jarvis retomar` (ou `@jarvis resume`), depois de corrigir o card | `run` de novo, com a mesma aprovação |
 | com falha (`FAILED`) | `@jarvis retomar` (ou `@jarvis resume`) | `resume` |
 | parado no limite de uso | nenhum | `resume` na execução seguinte |
 
 Quem aprova é conferido pelo **id de conta da Atlassian** do autor do comentário (ou da movimentação), nunca pelo nome
 de exibição, que o dono pode mudar: `sdlc.intake.approvers` mapeia cada id de conta para o nome listado em
 `sdlc.approvers`. Um OK de qualquer outra pessoa não é contado e é avisado uma vez no card. `sdlc.intake.responders`
-limita quem pode responder a uma pergunta; vazio, responde qualquer pessoa que consiga comentar no card. Um comentário
+limita quem pode responder a uma pergunta; vazio, responde qualquer pessoa que consiga comentar no card - e uma
+resposta é repetida a todas as etapas seguintes como decisão de uma pessoa, então limite os `responders` num quadro em
+que muita gente escreve. Uma resposta é guardada com os segredos mascarados e cortada em 4.000 caracteres. Um comentário
 é tratado uma única vez (o id dele fica no `intake.json` do card), os avisos do próprio fluxo nunca são lidos como
 respostas, e um card com uma execução em andamento não é tocado. `python scripts/jira_client.py --company <id> user <e-mail>`
 imprime um id de conta, e `... board <URL do quadro>` imprime as colunas de um quadro com os status delas.
@@ -252,7 +264,8 @@ escreveram código, o card para com `stop=review-tool`. O provedor de cada rodad
 worktree do próprio card - `<dir>/<CHAVE>`, por padrão `<pasta-pai do repositório>/<repositório>-worktrees/<CHAVE>`,
 nunca dentro do repositório - em vez de trocar o repositório para a branch do card. O checkout principal nunca é
 tocado (não precisa estar limpo), dois cards rodam lado a lado e os artefatos continuam no mesmo projeto. Uma
-worktree nova recebe os arquivos do `worktree.copy` da empresa e roda o `worktree.setup` dela; uma branch de card sem
+worktree nova recebe os arquivos do `worktree.copy` da empresa e roda o `worktree.setup` dela (um comando de shell,
+executado com o ambiente do processo: quem pode alterar o arquivo de configuração escolhe o que roda); uma branch de card sem
 commits próprios é atualizada com a base quando o card volta a ela (um card planejado dias antes da aprovação começa
 de uma base atual). O `close` remove a worktree quando nada nela está sem commit (a branch fica). O
 `sdlc.worktree.enabled` decide quando diz `true` ou `false`; `null` segue o `worktree.enabled` da empresa (ligado por

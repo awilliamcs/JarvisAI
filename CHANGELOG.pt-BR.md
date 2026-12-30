@@ -6,6 +6,39 @@ Versões do Jarvis IA. A fonte única da versão é o arquivo [`VERSION`](VERSIO
 `python setups/bump_version.py <nova>` (grava `VERSION`, `.claude-plugin/plugin.json`, as SKILL.md e os READMEs e abre a
 seção aqui e no [CHANGELOG.md](CHANGELOG.md)) e reinstale com `python setups/setup.py --non-interactive`. `/jarvis version` mostra a versão instalada.
 
+## [2.17] - 2026-12-30
+
+**Paradas do card que dizem o que fazer, e um painel que resiste a tentativas de adivinhar o token.** Correções
+encontradas ao documentar a 2.16.
+
+- **Intake: um card replanejado não ocupa a vaga de um card novo.** O `@jarvis replanejar` contava como card coletado
+  e consumia o `max_per_run`. Agora tem contador próprio: a última linha do `intake` é
+  `result=... picked=<n> replanned=<n> answered=<n> approved=<n> resumed=<n> ignored=<n>`.
+- **Um card recusado no `run` é avisado.** O `card-not-ready` (sem aprovação, sem critérios de aceite, card fora do
+  status aprovado) terminava sem uma palavra na thread ou no card. Agora envia a recusa com os motivos para a thread,
+  ou escreve no card quando o Slack está desligado, com como tentar de novo (`@jarvis retomar` depois de corrigir o
+  card).
+- **Um push recusado diz o que corrigir.** A parada única `push-protected`, cuja pergunta não tinha opção nem resposta
+  que mudasse alguma coisa, vira quatro: `push-protected`, `push-rejected`, `push-moved` e `push-blocked`. Cada uma diz
+  o que uma pessoa precisa corrigir e qualquer resposta roda o mesmo push de novo. Nenhuma resposta publica em branch
+  protegida nem força um push.
+- **As rodadas de revisão podem ser encerradas por uma pessoa.** No `review-rounds` a pergunta oferecia "aceitar como
+  está", mas toda resposta comprava mais uma rodada. Uma resposta que começa com "prosseguir" (ou "proceed",
+  "aceitar") agora encerra a revisão como `DONE` com os achados em aberto, listados num comentário no pull request e no
+  card com quem aceitou; qualquer outra resposta dá mais uma rodada.
+- **Respostas guardadas sem segredos e com limite.** Uma resposta chega ao prompt de todas as etapas seguintes. Agora
+  é guardada com tokens, chaves e senhas mascarados e cortada em 4.000 caracteres.
+- **Painel central: um endereço que tenta adivinhar é bloqueado.** 10 tokens errados de um endereço em 15 minutos
+  recusam esse endereço (`429`) por 15 minutos. Chamadas da própria máquina ou de uma rede privada nunca são
+  bloqueadas por si, então um painel atrás de proxy, de túnel ou num contêiner nunca é bloqueado por inteiro: ali o
+  bloqueio funciona com o `--trust-proxy` (ou `JARVIS_DASHBOARD_TRUST_PROXY=1`), que conta o último endereço do
+  `X-Forwarded-For`. O servidor avisa ao subir quando pode ser alcançado de fora da máquina sem token de leitura, ou
+  quando o bloqueio está desligado por falta do `--trust-proxy`. Um
+  painel usado só na máquina se comporta como antes.
+- **Documentação.** Quem escolhe os comandos de shell do arquivo de testes (`up`, `seed`, `down`) e do
+  `worktree.setup`, e o que isso significa num runner, no [setup.md](documents/pt-BR/setup.md) e no checklist de
+  segurança do [sdlc-setup.md](documents/pt-BR/sdlc-setup.md).
+
 ## [2.16] - 2026-12-30
 
 **jarvis-sdlc sem Slack: os cards são coletados do quadro do Jira e as pessoas respondem no card.** O Slack passa a

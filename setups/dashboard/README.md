@@ -39,12 +39,24 @@ docker run -d --name jarvis-dashboard -p 127.0.0.1:8780:8780 -v jarvis-dashboard
   -e JARVIS_DASHBOARD_TOKEN -e JARVIS_DASHBOARD_READ_TOKEN jarvis-dashboard
 ```
 
+In the container every visitor arrives from the address of Docker's network, so behind the proxy add
+`-e JARVIS_DASHBOARD_TRUST_PROXY=1` to the command above.
+
 - The server **does not start without a token** (16 characters or more).
 - `JARVIS_DASHBOARD_TOKEN` sends and reads; `JARVIS_DASHBOARD_READ_TOKEN`, when set, only reads - that is the one to
   give to people. The browser signs in once on the page.
 - It speaks plain HTTP. Outside a single machine, put it behind a reverse proxy with TLS that forwards everything to
   the port and sets `X-Forwarded-Proto: https` (the session cookie is then marked `Secure`). `/events` is a
   server-sent events stream: disable response buffering for it.
+- A wrong token costs time, and an address that presents 10 wrong tokens within 15 minutes is refused (`429`) for
+  15 minutes, whatever it presents. The lock counts only an address known to be one visitor. Calls from the machine
+  itself and from a private network (10.x, 172.16-31.x, 192.168.x) are never locked on their own: behind a reverse
+  proxy, a tunnel or the network of a container every visitor arrives from one of them, so there the lock is off until
+  the server is started with `--trust-proxy` (or `JARVIS_DASHBOARD_TRUST_PROXY=1`), which counts the last address of
+  `X-Forwarded-For`, the one the proxy wrote. Use it only behind a proxy - a client that reaches the port directly
+  could write that header itself. People who share one public address (an office behind one exit) are locked together.
+- When it can be reached from outside the machine and there is no read token, or it listens outside the machine
+  without `--trust-proxy` (the lock is then off for whoever arrives through a proxy), the server says so when it starts.
 - Flows not updated for `--keep-days` (default 30) are removed; cards are kept. Back up the data directory if the
   history matters.
 
@@ -68,7 +80,9 @@ ngrok http 8780        # or any tunnel / reverse proxy with TLS; a fixed domain 
 ```
 
 `public_url` (or `JARVIS_DASHBOARD_PUBLIC_URL`) is never used to send. Whoever has the address still needs the read
-token to see anything; with a tunnel, set `JARVIS_DASHBOARD_READ_TOKEN` and give people that one.
+token to see anything; with a tunnel, set `JARVIS_DASHBOARD_READ_TOKEN`, give people that one, and start the server
+with `--trust-proxy`. A company that does not open a port leaves `public_url` empty: the dashboard works on the
+machine only, and nothing here changes for it.
 
 Give the token to each place that runs Jarvis, as the `JARVIS_DASHBOARD_TOKEN` environment variable (in GitHub
 Actions: the `JARVIS_DASHBOARD_TOKEN` secret, already read by the workflows). `dashboard.token` in the file also

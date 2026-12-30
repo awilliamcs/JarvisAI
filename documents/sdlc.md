@@ -39,7 +39,7 @@ keeps the state in files. That is what makes it independent of the tool.
 | --- | --- | --- |
 | `plan` | constitution, specify, plan (optional) | `NEEDS_INPUT` (a question for people) or `AWAITING_APPROVAL` |
 | `run` | approve (writes the approval in the checkpoints), tasks, execute, validation, tests, push, delivery, pr, ci | `DONE` with the pull request open and its CI green |
-| `review` | rounds of agent review, each with its fix and push | `DONE`, or `FAILED` when blocking findings remain after the last round |
+| `review` | rounds of agent review, each with its fix and push | `DONE`, or `NEEDS_INPUT` (`review-rounds`) when blocking findings remain after the last round |
 
 Rules that do not bend:
 
@@ -75,6 +75,15 @@ Rules that do not bend:
   a reason.
 - **The branch merges with the base before it is published.** The push stops when the branch conflicts with the base
   of the pull request (`base-conflict`: a person brings the base in, or answers "proceed" to publish it as it is).
+- **A refused push is never unlocked by an answer.** The flow does not force a push and does not publish to a
+  protected branch. The stop says what a person has to fix - `push-protected` (the card's branch is a protected one),
+  `push-rejected` (the remote refused it: rejected, credentials, network), `push-moved` (the branch on the remote has
+  commits the card's branch does not have) or `push-blocked` (the repository is not in a state to be published) - and
+  any answer runs the same push again.
+- **The review rounds end by a person's choice.** When the last round (`review.max_rounds`) still has a blocking
+  finding the card stops (`review-rounds`): an answer starting with "proceed" or "accept" ends the review with the
+  findings open - they are listed in a comment on the pull request and on the card, with who accepted - and any other
+  answer gives one more round.
   With `companies[].ci.merged_build: true` and a base that moved, the Build also runs on the merge, in a throwaway
   worktree, as the pull request's CI would.
 - **The CI of the published commit before a person reviews.** With `companies[].ci` on (the default) and a GitHub
@@ -132,7 +141,7 @@ Jarvis, so no port has to be opened. One execution does two things.
    three, and it never ran before; a rule that misses one of them is a configuration error, never a wider search. The
    column is read from the board's configuration, so it follows the statuses the team mapped to it. A picked card goes
    through `plan` and moves to `sdlc.jira_status.picked` (when set), which takes it out of the column it was picked
-   from. At most `max_per_run` cards per execution (default 1).
+   from. At most `max_per_run` new cards per execution (default 1); a card planned again (`replan`) does not count.
 2. **Sets going again the cards that stopped.** They are found in the state Jarvis keeps of each card, not in a column:
    a picked card has already moved. For each one, the comments written after the stop are read, and only the ones that
    start with the prefix (`sdlc.intake.prefix`, default `@jarvis`) count:
@@ -140,17 +149,20 @@ Jarvis, so no port has to be opened. One execution does two things.
 | The card is | Comment on the card | What happens |
 | --- | --- | --- |
 | waiting for an answer (`NEEDS_INPUT`) | `@jarvis <the answer>` | `answer` and the card goes on; several comments are joined |
-| stopped with a choice (guardrails, CI, acceptance tests, conflict with the base) | `@jarvis proceed` or `@jarvis <instruction of the fix>` | accepts the result as it is, or runs the fix |
+| stopped with a choice (guardrails, CI, acceptance tests, conflict with the base, review rounds) | `@jarvis proceed` or `@jarvis <instruction of the fix>` | accepts the result as it is, or runs the fix |
 | waiting for the OK (`AWAITING_APPROVAL`), `approval: "comment"` | `@jarvis ok`, by an approver | `approve`, `run` and, when the development ends, `review` |
 | waiting for the OK, `approval: "column"` | none: an approver moves the card to `jira_status.approved` | the same, with the entry of the card's history as the reference of the OK |
 | waiting for the OK | `@jarvis replan` | the approval is dropped and the planning runs again from the Constitution |
+| approved, but refused at `run` (`card-not-ready`: no acceptance criteria, card out of the approved status) | `@jarvis resume`, after fixing the card | `run` again, with the same approval |
 | failed (`FAILED`) | `@jarvis resume` | `resume` |
 | stopped at the usage limit | none | `resume` at the next execution |
 
 Who approves is checked by the **Atlassian account id** of the author of the comment (or of the move), never by the
 display name, which its owner can change: `sdlc.intake.approvers` maps each account id to the name listed in
 `sdlc.approvers`. An OK from anybody else is not counted and is told once on the card. `sdlc.intake.responders` limits
-who can answer a question; empty, anybody who can comment on the card answers. A comment is acted on once (its id is
+who can answer a question; empty, anybody who can comment on the card answers - and an answer is repeated to every
+stage that follows as a decision of a person, so limit `responders` on a board that many people can write on. An
+answer is kept with its secrets masked and cut at 4,000 characters. A comment is acted on once (its id is
 kept in the card's `intake.json`), the notices of the flow itself are never read as answers, and a card with a run in
 progress is left alone. `python scripts/jira_client.py --company <id> user <e-mail>` prints an account id, and
 `... board <board URL>` prints the columns of a board with their statuses.
@@ -247,7 +259,8 @@ card stops with `stop=review-tool`. The provider of each round is in the events 
 the card's own - `<dir>/<KEY>`, by default `<parent of the repository>/<repository>-worktrees/<KEY>`, never inside the
 repository - instead of switching the repository to the card's branch. The main checkout is never touched (it does
 not need to be clean), two cards run side by side, and the artifacts still resolve to the same project. A new worktree
-gets the company's `worktree.copy` files and runs its `worktree.setup`; a card branch with no commits of its own is
+gets the company's `worktree.copy` files and runs its `worktree.setup` (a shell command, run with the environment of
+the process: whoever can change the configuration file chooses what runs); a card branch with no commits of its own is
 brought up to its base when the card comes back to it (a card planned days before its approval starts from a fresh
 base). `close` removes the worktree when nothing in it is uncommitted (the branch stays). `sdlc.worktree.enabled`
 decides when it says `true` or `false`; `null` follows the company's `worktree.enabled` (on by default), except on a

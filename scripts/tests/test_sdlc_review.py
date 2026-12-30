@@ -116,9 +116,37 @@ class ReviewLoopTest(unittest.TestCase):
         self.assertEqual((result["status"], result["stop"]), (sr.NEEDS_INPUT, "review-rounds"))
         self.assertIn("src/a.py:10 Limit not checked", result["question"]["text"])
         self.assertEqual(self.tool.calls[self.before:], ["review", "fix", "review"])  # a última rodada não corrige sozinha
+        self.assertIn("proceed", result["question"]["options"])
         orch.answer("Corrigir e revisar mais uma vez", by="João Lima")
         self.assertEqual(orch.resume(), 0)
         self.assertEqual(self.tool.calls[self.before:], ["review", "fix", "review", "fix", "review"])
+
+    def test_aceitar_encerra_a_revisao_com_os_achados_em_aberto(self):
+        cfg = config(review={"max_rounds": 1, "blocking": None})
+        orch = self.developed({"review": [review(HIGH), review(HIGH), review(HIGH)]}, cfg=cfg)
+        self.assertEqual(orch.review(), 10)
+        orch.answer("mais uma", by="João Lima")                 # outra resposta: mais uma rodada, que ainda bloqueia
+        self.assertEqual(orch.resume(), 10)
+        self.assertEqual(self.tool.calls[self.before:], ["review", "fix", "review"])
+        orch.answer("Prosseguir", by="Maria Souza")
+        self.assertEqual(orch.resume(), 0)
+        self.assertEqual(self.tool.calls[self.before:], ["review", "fix", "review"])   # nada mais roda
+        result = sr.load(self.dir)
+        last = result["review"]["rounds"][-1]
+        self.assertEqual((result["status"], last["closed"], last["accepted_by"], last["blocking"]), (sr.DONE, True, "Maria Souza", 1))
+        self.assertIn("accepted by Maria Souza", self.jira[-1][1])
+        self.assertIn("src/a.py:10 Limit not checked", self.jira[-1][1])
+        self.assertIn("left open", self.comments[-1])
+        self.assertIn("review_accepted", [e["event"] for e in sr.read_jsonl(self.dir, sr.EVENTS_FILE)])
+
+    def test_aceite_antigo_nao_vale_para_uma_pergunta_nova(self):
+        cfg = config(review={"max_rounds": 1, "blocking": None})
+        orch = self.developed({"review": [review(HIGH), review(HIGH)]}, cfg=cfg)
+        self.assertEqual(orch.review(), 10)
+        orch.answer("proceed", by="Maria Souza")
+        self.assertEqual(orch.resume(), 0)
+        self.assertEqual(orch.review(), 10)                     # uma revisão nova pergunta de novo
+        self.assertEqual(sr.load(self.dir)["stop"], "review-rounds")
 
     def test_niveis_bloqueantes_configurados(self):
         cfg = config(review={"max_rounds": None, "blocking": ["high", "low"]})

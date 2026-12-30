@@ -47,6 +47,7 @@ TEXTS = {
         "how_manual_answer": "To answer: `sdlc_run.py answer {key} --company {company} --text \"...\"`, or the `answer` command of the jarvis-sdlc workflow.",
         "how_manual_approve": "To approve: `sdlc_run.py approve {key} --company {company} --approver \"...\" --reference \"...\"`, or the `approve` command of the jarvis-sdlc workflow.",
         "how_manual_resume": "To try again after fixing the cause: `sdlc_run.py resume {key} --company {company}`, or the `resume` command of the jarvis-sdlc workflow.",
+        "how_manual_run": "To try again after fixing the card: `sdlc_run.py run {key} --company {company}`, or the `run` command of the jarvis-sdlc workflow.",
     },
     "pt": {
         "NEEDS_INPUT": "{key} parou em {stage} e precisa de uma resposta.",
@@ -64,6 +65,7 @@ TEXTS = {
         "how_manual_answer": "Para responder: `sdlc_run.py answer {key} --company {company} --text \"...\"`, ou o comando `answer` do workflow jarvis-sdlc.",
         "how_manual_approve": "Para aprovar: `sdlc_run.py approve {key} --company {company} --approver \"...\" --reference \"...\"`, ou o comando `approve` do workflow jarvis-sdlc.",
         "how_manual_resume": "Para tentar de novo depois de corrigir a causa: `sdlc_run.py resume {key} --company {company}`, ou o comando `resume` do workflow jarvis-sdlc.",
+        "how_manual_run": "Para tentar de novo depois de corrigir o card: `sdlc_run.py run {key} --company {company}`, ou o comando `run` do workflow jarvis-sdlc.",
     },
 }
 
@@ -114,6 +116,8 @@ def text(result, language="en", company="", replies=None, dashboard_url=None):
             lines.append(t["how_approve_column"].format(**values))
         else:
             lines.append(t["how_approve_comment"].format(**values))
+        if result.get("stop") == "card-not-ready":   # an approval already given still counts: fixing the card is enough
+            lines.append(t["how_resume" if replies else "how_manual_run"].format(**values))
     elif status == "FAILED":
         if result.get("error"):
             lines.append(f"{t['reason']}: " + str(result["error"]).strip().splitlines()[0][:400])
