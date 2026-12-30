@@ -479,7 +479,7 @@ de na thread.
 | O `ci_status.py` termina com `NO_TOKEN` | Nenhum token do GitHub para a empresa | `JARVIS_GITHUB_TOKEN_<ID>` localmente, `JARVIS_PR_TOKEN` no runner, ou `gh auth login` na máquina de um desenvolvedor |
 | O card não muda de status | Nome do status diferente do quadro, ou transição não permitida a partir do status atual | `jira_client.py ... transitions <CHAVE>` |
 | A issue do GitHub continua com a label ou não é fechada | O token não tem Issues escrita no repositório das issues (403), ou as issues estão num repositório diferente do workflow | `JARVIS_PR_TOKEN` com Issues leitura/escrita nele; `github_issues_client.py --company <id> get <CHAVE>` mostra o erro |
-| O card falha com `autonomy-loop` | Depois do OK, uma etapa continuou perguntando depois de 3 perguntas respondidas com a recomendação | A pergunta está no erro do card: resolva-a no card (ou nas Decisões de Desenvolvimento) e rode o card de novo a partir dessa etapa (`--from`) |
+| O card falha com `autonomy-loop` | Depois do OK, uma etapa continuou perguntando depois de 3 perguntas respondidas com a recomendação | A pergunta está no erro do card; as decisões já tomadas estão no comentário "[jarvis-sdlc] Decisões autônomas". Resolva a pergunta no card (ou nas Decisões de Desenvolvimento) e rode o card de novo a partir dessa etapa (`--from`) |
 | O pull request ficou como rascunho com o CI verde | Uma decisão autônoma deixou algo em aberto (os testes de aceitação, o CI, um conflito, um achado de guardrail) | A seção "Decisões autônomas" do pull request e o comentário no card dizem o quê; uma pessoa decide e o marca como pronto |
 | Uma resposta na thread termina o job com erro de uso | O card não estava esperando resposta | Respostas só são aceitas em `NEEDS_INPUT` |
 
