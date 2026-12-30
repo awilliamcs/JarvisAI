@@ -47,6 +47,24 @@ e [pr-feedback.md](documents/pt-BR/pr-feedback.md).
   os commits depois da abertura.
 - **Não exercitado:** o `compare` e os casos novos com um modelo real; o feedback da revisão contra um pull request real.
 
+## [2.20.1] - 2026-12-30
+
+**As decisões autônomas são avisadas também quando o card para ou falha.** Na 2.20 elas chegavam ao pull request e ao
+card só quando o desenvolvimento ou a revisão terminavam. Guia: [sdlc.md › Como funciona](documents/pt-BR/sdlc.md#como-funciona).
+
+- **Avisadas no fim de toda execução.** O `jarvis-sdlc` publica as decisões que a execução tomou sozinha no fim de toda
+  execução de um segmento - concluída, parada (`ci-none`, um push recusado) ou com falha (`autonomy-loop`, um gate
+  vermelho, o limite de uso, o próprio orquestrador quebrando): o comentário `[jarvis-sdlc] Decisões autônomas` no
+  card e a seção da descrição do pull request quando o pull request existe. Um card que falhou porque o pull request
+  foi mesclado (`pr-merged`) ou a main andou (`main-moved`) deixa esse pull request intocado; o card recebe o
+  comentário mesmo assim. Retomar o card não as repete.
+- **A mesma contagem em todo lugar.** As decisões que o agente de uma etapa registra sozinho (`decisions_log.py --by
+  autonomous`) entram junto com as do orquestrador no resultado do card, casadas pelo id do registro de perguntas, e a
+  mensagem final do Slack e o painel central contam as mesmas decisões que o pull request e o card listam.
+- **Os avisos apontam para elas.** O aviso de parada ou de falha no card diz quantas decisões foram tomadas até ali e
+  cita o comentário que as lista. A mensagem final do Slack de um card sem pull request diz que elas estão listadas no
+  card.
+
 ## [2.20] - 2026-12-30
 
 **Toda pergunta antes do desenvolvimento; depois do OK, o desenvolvimento decide.** As perguntas de que uma feature

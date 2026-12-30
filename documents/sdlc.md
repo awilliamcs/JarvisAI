@@ -57,9 +57,11 @@ Rules that do not bend:
   `sdlc.run_decisions: autonomous` (the default), no decision stops the card: the stage takes the Development Decision,
   else a person's earlier answer, else the most reasonable option, and records it as an autonomous decision. A question
   a stage writes anyway is answered with its recommendation (a stage that keeps asking after 3 answers fails the card),
-  and each stop of the orchestrator below has a default. Every autonomous decision goes to a section of the pull
-  request's description, to one comment on the card (updated, not repeated), to the Slack end message and to the
-  central dashboard; what one leaves open - acceptance tests or CI not green, a conflict with the base, a guardrail
+  and each stop of the orchestrator below has a default. At the end of every execution - finished, stopped or failed -
+  every autonomous decision, the orchestrator's and those a stage recorded itself, goes to one comment on the card
+  (updated, not repeated), to a section of the pull request's description when there is one (a pull request merged in
+  the meantime is left as it is), to the Slack end message and to the central dashboard; the notice of a stop on the
+  card counts them. What one leaves open - acceptance tests or CI not green, a conflict with the base, a guardrail
   finding - keeps the pull request a draft. `run_decisions: ask` keeps each of those stops as a question for a person.
 - **A red gate is never skipped.** The stage runs again with the gate's output, up to `sdlc.attempts` (default 3); then
   the card stops as `FAILED`.

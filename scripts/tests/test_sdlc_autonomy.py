@@ -372,8 +372,25 @@ class PublishedDecisionsRunTest(unittest.TestCase):
     def make(self, script=None, gates=None, cfg=None, ci=False):
         ctx = sdlc_run.Context("NN-1", "acme", self.tmp.name, self.dir, cfg=cfg or config(), tool="claude")
         self.tool, self.gates = FakeTool(script), gates or FakeGates()
+        self.sent = []
         return sdlc_run.Orchestrator(ctx, agent=self.tool, gate=self.gates, out=lambda *_: None, jira=lambda *a, **k: None,
-                                     acceptance=lambda c: False, ci=lambda c: ci, decisions_comment=self.posted.append)
+                                     acceptance=lambda c: False, ci=lambda c: ci, decisions_comment=self.posted.append,
+                                     notify=self.sent.append)
+
+    def pr_gates(self, ci_outcomes=()):
+        class PrGates(CiGates):
+            def __call__(self, argv, ctx):
+                if argv[0] == "open_pr.py":
+                    self.calls.append(argv)
+                    return 0, "result=OPENED url=https://gh/pull/8 number=8"
+                return super().__call__(argv, ctx)
+        return PrGates(list(ci_outcomes))
+
+    def opened(self):
+        return [g[0] for g in self.gates.calls].count("open_pr.py")
+
+    def logged(self, question="Which date format?", decision="ISO"):
+        decisions_log.record(os.path.dirname(self.dir), "Execute", "gap", "c", question, decision, by="autonomous")
 
     def developed(self, orch):
         orch.plan()
@@ -409,6 +426,77 @@ class PublishedDecisionsRunTest(unittest.TestCase):
         self.assertIn("CI", self.posted[0])
         self.assertIn("--draft", [g for g in self.gates.calls if g[0] == "open_pr.py"][-1])
 
+    # -- a card that stops or fails after taking decisions ------------------------ #
+
+    def test_card_que_falha_por_insistir_publica_as_decisoes(self):
+        orch = self.make({"execute": [dict(ASK_FORMAT) for _ in range(5)]})
+        self.assertEqual(self.developed(orch), 1)
+        self.assertEqual(sr.load(self.dir)["stop"], "autonomy-loop")
+        self.assertEqual(len(self.posted), 1)   # told on the card although the card failed
+        self.assertIn("Dates in the export: ISO or local? → ISO", self.posted[0])
+        self.assertEqual(self.opened(), 0)   # no pull request yet: nothing to rewrite
+        self.assertIn("Autonomous decisions of the development: 3 - listed on the card", self.sent[-1])
+
+    def test_card_parado_com_pull_request_publica_no_card(self):
+        cfg = config()
+        cfg["companies"][0]["ci"] = {"required": True}
+        orch = self.make({"execute": [dict(ASK_FORMAT)]}, gates=self.pr_gates(["NONE"]), cfg=cfg, ci=True)
+        self.assertEqual(self.developed(orch), 10)
+        self.assertEqual(sr.load(self.dir)["stop"], "ci-none")
+        self.assertEqual(len(self.posted), 1)
+        self.assertIn("Pull request: https://gh/pull/8", self.posted[0])
+        self.assertEqual(self.opened(), 1)   # the pull request was opened with the decision: no refresh
+
+    def test_decisao_nova_numa_parada_reescreve_a_descricao(self):
+        orch = self.make()
+        result = dict(sr.load(self.dir) or sr.new("NN-1", "acme", "claude"), status=sr.NEEDS_INPUT, stop="ci-none",
+                      pr_url="https://gh/pull/8", pr_decisions="0:")
+        self.logged()
+        orch._publish_decisions(result)
+        self.assertEqual(self.opened(), 1)
+        self.assertEqual(len(self.posted), 1)
+
+    def test_pull_request_mergeado_ou_main_movida_ficam_intocados(self):
+        for stop in (sdlc_run.PR_MERGED_STOP, sdlc_run.MAIN_MOVED_STOP):
+            with self.subTest(stop=stop):
+                self.posted.clear()
+                orch = self.make()
+                result = dict(sr.new("NN-1", "acme", "claude"), status=sr.FAILED, stop=stop, pr_url="https://gh/pull/8")
+                if not decisions_log.read_log(os.path.dirname(self.dir)):
+                    self.logged()
+                orch._publish_decisions(result)
+                self.assertEqual(self.opened(), 0)   # the description of that pull request is not rewritten
+                self.assertEqual(len(self.posted), 1)   # the card still hears of the decisions
+
+    def test_retomada_nao_repete_a_publicacao(self):
+        orch = self.make({"execute": [dict(ASK_FORMAT)]})
+        self.assertEqual(self.developed(orch), 0)
+        self.assertEqual(len(self.posted), 1)
+        orch._session("run", lambda: 0)
+        self.assertEqual(len(self.posted), 1)   # same decisions: the comment is not written again
+
+    def test_quebra_do_orquestrador_ainda_publica(self):
+        orch = self.make()
+        self.logged()
+
+        def broken():
+            raise RuntimeError("boom")
+        with self.assertRaises(RuntimeError):
+            orch._session("run", broken)
+        self.assertEqual(sr.load(self.dir)["stop"], "orchestrator")
+        self.assertEqual(len(self.posted), 1)
+
+    def test_decisao_gravada_pela_etapa_entra_na_contagem(self):
+        orch = self.make()
+        self.logged("Keep the old endpoint?", "yes, until the next release")
+        self.assertEqual(self.developed(orch), 0)
+        made = sr.load(self.dir)["autonomous_decisions"]
+        self.assertEqual([(d["question"], d["recorded_by"]) for d in made], [("Keep the old endpoint?", "stage")])
+        self.assertIn("Autonomous decisions of the development: 1", self.sent[-1])
+        self.assertNotIn("open_items", sr.load(self.dir))   # a stage's decision leaves nothing open
+        orch._session("run", lambda: 0)
+        self.assertEqual(len(sr.load(self.dir)["autonomous_decisions"]), 1)   # matched by id: never counted twice
+
 
 class AutonomousNoticesTest(unittest.TestCase):
     RESULT = {"key": "NN-1", "status": sr.DONE, "stages": [], "pr_url": "https://gh/pull/8",
@@ -420,6 +508,17 @@ class AutonomousNoticesTest(unittest.TestCase):
         self.assertIn("Decisões autônomas do desenvolvimento: 1", text)
         self.assertIn("Em aberto, o pull request segue como rascunho:* the CI is still red", text)
         self.assertNotIn("autônomas", slack_notify.end_text(dict(self.RESULT, autonomous_decisions=[], open_items=[]), "pt-BR"))
+        no_pr = slack_notify.end_text(dict(self.RESULT, status=sr.FAILED, pr_url=None), "pt-BR")
+        self.assertIn("Decisões autônomas do desenvolvimento: 1 - listadas no card", no_pr)
+
+    def test_aviso_de_parada_aponta_o_comentario_das_decisoes(self):
+        stopped = dict(self.RESULT, status=sr.FAILED, stage="execute", stop="autonomy-loop", error="asked again")
+        self.assertIn('Autonomous decisions taken so far: 1 - listed in the comment "[jarvis-sdlc] Autonomous decisions"',
+                      card_notify.text(stopped, "en"))
+        self.assertIn('Decisões autônomas tomadas até aqui: 1 - listadas no comentário "[jarvis-sdlc] Decisões autônomas"',
+                      card_notify.text(dict(stopped, status=sr.NEEDS_INPUT, question={"text": "?"}), "pt-BR"))
+        self.assertNotIn("Autonomous decisions", card_notify.text(dict(stopped, autonomous_decisions=[]), "en"))
+        self.assertNotIn("Autonomous decisions", card_notify.text(dict(stopped, status=sr.AWAITING_APPROVAL), "en"))
 
     def test_painel_conta_as_decisoes(self):
         import sdlc_dashboard

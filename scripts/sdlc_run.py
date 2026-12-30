@@ -640,12 +640,20 @@ class Orchestrator:
             result = self._load()
             result.update(status=sr.FAILED, stop="orchestrator", error=f"{type(e).__name__}: {e}")
             sr.save(ctx.sdlc_dir, result)
+            try:
+                self._publish_decisions(result)
+            except Exception as again:  # noqa: BLE001 - the original error is the one that matters
+                self._event(event="autonomous_decisions_error", error=f"{type(again).__name__}: {again}"[:200])
             self.notify(slack_notify.end_text(result, ctx.language, link))
             self.notice(result)
             self.report()
             raise
-        self.notify(slack_notify.end_text(self._load(), ctx.language, link))
-        self.notice(self._load())
+        # the decisions the run took by itself are told whatever the outcome: a card that stops or fails after taking
+        # some shows them on the card (and on its pull request, when there is one) as a finished card does
+        result = self._load()
+        self._publish_decisions(result)
+        self.notify(slack_notify.end_text(result, ctx.language, link))
+        self.notice(result)
         self.report()
         return code
 
@@ -703,11 +711,24 @@ class Orchestrator:
         except Exception:  # noqa: BLE001 - an unreadable log only means the description is refreshed once more
             return None
 
+    def _sync_decisions(self, result, found):
+        """The decisions a stage's agent recorded itself (decisions_log.py --by autonomous) join the orchestrator's in
+        result.json, so the Slack end message and the dashboard count the same decisions the pull request and the card
+        list. Matched by the id of the question log; they leave nothing open."""
+        known = {d.get("id") for d in result.get("autonomous_decisions") or [] if d.get("id")}
+        for e in found:
+            if e.get("id") and e["id"] not in known:
+                known.add(e["id"])
+                result.setdefault("autonomous_decisions", []).append(
+                    {"id": e["id"], "stage": e.get("stage"), "stop": None, "question": str(e.get("question") or "")[:1000],
+                     "decision": str(e.get("decision") or "")[:1000], "at": e.get("ts"), "recorded_by": "stage"})
+
     def _publish_decisions(self, result):
         """The decisions the run took by itself (by autonomous in the question log, recorded by a stage or by the
-        orchestrator), told where people look: the pull request's description is rewritten when one came after it was
-        opened (a CI or a review round), and one comment on the card lists them all - updated, never repeated. Never
-        stops the card: a refused publication is an event."""
+        orchestrator), told where people look, at the end of every execution - finished, stopped or failed: the pull
+        request's description is rewritten when one came after it was opened (a CI or a review round), and one comment
+        on the card lists them all - updated, never repeated. A card that failed because its pull request was merged or
+        main moved keeps its pull request untouched. Never stops the card: a refused publication is an event."""
         ctx = self.ctx
         try:
             found = autonomous_decisions.entries(getattr(ctx, "task_dir", None))
@@ -716,8 +737,10 @@ class Orchestrator:
             return
         if not found:
             return
+        self._sync_decisions(result, found)
         sig = autonomous_decisions.signature(found)
-        if result.get("pr_url") and result.get("pr_decisions") != sig:
+        untouched = result.get("status") == sr.FAILED and result.get("stop") in (PR_MERGED_STOP, MAIN_MOVED_STOP)
+        if result.get("pr_url") and result.get("pr_decisions") != sig and not untouched:
             code, _ = self.gate(gate_commands("pr", ctx, result)[0], ctx)
             self._event(event="pr_refresh", reason="autonomous decisions", exit=code)
             if code == 0:
@@ -1441,7 +1464,6 @@ class Orchestrator:
             # the development decisions the planning took as assumptions go with the request for the OK: they are what
             # the development applies without asking
             return self._finish(result, sr.AWAITING_APPROVAL, stage=None, dev_defaults=dev_defaults(self.ctx))
-        self._publish_decisions(result)
         urls = result.get("pr_urls") or ([result["pr_url"]] if result.get("pr_url") else [])
         self.jira(self.ctx, "in_review", (f"Development finished. Pull request: {urls[0]}" if len(urls) == 1 else
                                           "Development finished. Pull requests: " + ", ".join(urls)) if urls else None)
@@ -1621,7 +1643,6 @@ class Orchestrator:
                 current["closed"] = True
                 self.jira(ctx, None, f"Agent review finished after {n} round(s): no {' / '.join(levels)} finding left. "
                                      f"The pull request is waiting for a person's review.")
-                self._publish_decisions(result)
                 return self._finish(result, sr.DONE, stage=None)
             listing = "; ".join(f"{f.get('file')}:{f.get('line') or '?'} {f.get('title')}" for f in blocking)[:900]
             if accepted:
@@ -1633,7 +1654,6 @@ class Orchestrator:
                         f"open, accepted by {by}: {listing}. The pull request is waiting for a person's review.")
                 self.comment(note)
                 self.jira(ctx, None, note)
-                self._publish_decisions(result)
                 return self._finish(result, sr.DONE, stage=None)
             if n >= max_rounds and self._autonomous("review"):
                 self._decide(result, f"review-{n}", "review-rounds", f"After {n} review round(s) the pull request still "

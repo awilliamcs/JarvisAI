@@ -47,6 +47,24 @@ and [pr-feedback.md](documents/pr-feedback.md).
   and the commits after the opening.
 - **Not exercised:** `compare` and the new cases with a real model; the review feedback against a real pull request.
 
+## [2.20.1] - 2026-12-30
+
+**The autonomous decisions are told also when the card stops or fails.** In 2.20 they reached the pull request and the
+card only when the development or the review finished. Guide: [sdlc.md › How it works](documents/sdlc.md#how-it-works).
+
+- **Told at the end of every execution.** `jarvis-sdlc` publishes the decisions the run took by itself at the end of
+  every execution of a segment - finished, stopped (`ci-none`, a refused push) or failed (`autonomy-loop`, a red gate,
+  the usage limit, the orchestrator itself breaking): the comment `[jarvis-sdlc] Autonomous decisions` on the card,
+  and the section of the pull request's description when the pull request exists. A card that failed because its pull
+  request was merged (`pr-merged`) or main moved (`main-moved`) keeps that pull request untouched; the card still gets
+  the comment. Resuming a card does not repeat them.
+- **The same count everywhere.** The decisions a stage's agent records itself (`decisions_log.py --by autonomous`)
+  join the orchestrator's in the card's result, matched by the question log's id, so the Slack end message and the
+  central dashboard count the same decisions the pull request and the card list.
+- **The notices point to them.** The notice of a stop or a failure on the card says how many decisions were taken so
+  far and names the comment that lists them. The Slack end message of a card with no pull request says they are
+  listed on the card.
+
 ## [2.20] - 2026-12-30
 
 **Every question before the development; after the OK, the development decides.** The questions a feature needs are
