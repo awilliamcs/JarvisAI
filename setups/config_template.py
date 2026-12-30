@@ -54,7 +54,8 @@ AGENT_TOOL = {
     "api_key_env": None,  # variable the tool reads its API key from; null = the driver's default
     "env": None,          # variables that are not secrets, e.g. {"ANTHROPIC_BASE_URL": "..."}; null = none
     "timeout_s": None,    # limit of one stage in seconds; null = 3600
-    "models": {},         # model per role (free form): {"default": "...", "review": "..."}
+    "models": {},         # model per role (free form): {"default": "...", "review": "...", "pr-feedback": "..."};
+                          # pr-feedback (the review comments sweep of the intake) defaults to haiku on Claude Code
 }
 # Providers that run through the tool of another one: Gemini through the Antigravity CLI (its GEMINI_API_KEY), DeepSeek
 # through Claude Code pointed at DeepSeek's Anthropic-compatible API (API key only: DeepSeek has no subscription).
@@ -111,6 +112,9 @@ SDLC = {
                               # who can comment (on GitHub, only the owners, members and collaborators of the repository)
         "approvers": None,    # {"<Atlassian account id | GitHub login>": "<name as in approvers>"}: who approves is
                               # checked by the account, never by the display name (jira_client.py user <e-mail> prints the id)
+        "feedback": None,     # false = off; null/true = each execution also collects the review comments of the pull
+                              # requests the flow opened and distills them into lessons (pr_feedback.py), on the
+                              # cheaper model: agents.tools.<id>.models["pr-feedback"], else haiku on Claude Code
         "rules": [            # a card is picked only when it meets the three criteria of one rule, never fewer
             # {"board": "<URL of the board>", "assignee": "<e-mail | account id | me>", "column": "<column of the board>",
             #  "jql": "<extra filter, optional>", "root": "<local folder of the repository of these cards>"}

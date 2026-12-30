@@ -10,9 +10,10 @@ evals/
   stages/<case>/        stage cases: case.json (start from a baked state of a fixture)
   trigger/<case>/       trigger cases, in the format of `claude plugin eval`: prompt.md + graders/*.md
   fixtures/<name>/      repo/ (the base commit), digest.md, artifacts/ (optional seed), baked/<stage>/ (frozen states)
+  seeds/<name>/         a feature shared by several agent cases: overlay/ (its code) and artifacts/ (its spec, tasks...)
 ```
 
-The first folder under `evals/` is the **suite**; the folder of the case is its **id** (unique in the whole tree). `fixtures/` and `results/` are never read as cases.
+The first folder under `evals/` is the **suite**; the folder of the case is its **id** (unique in the whole tree). `fixtures/`, `seeds/` and `results/` are never read as cases.
 
 ```bash
 python scripts/evals_run.py check                      # structure of every case; calls no model (CI)
@@ -20,6 +21,7 @@ python scripts/evals_run.py list                       # cases, set and state in
 python scripts/evals_run.py run --stale                # runs what has no valid pass
 python scripts/evals_run.py run --suite agents --case "reviewer-*" --trials 1 --max-cost-usd 5
 python scripts/evals_run.py gate                       # exit 0 when every regression case has a valid pass
+python scripts/evals_run.py compare --role verifier --models sonnet,opus --max-cost-usd 20   # which model, with numbers
 ```
 
 ## case.json
@@ -36,12 +38,14 @@ python scripts/evals_run.py gate                       # exit 0 when every regre
 | `payload` | `agent`: what the orchestrator would send to the agent. Placeholders below |
 | `context` | `stage`: text added to the stage's prompt (for example the card, when there is no Jira) |
 | `commit` / `branch` / `delete` | The message and the branch of the commit under review; paths the commit removes |
+| `seed` | `agent`: one name or a list of `evals/seeds/<name>/`. Each seed's `overlay/` goes into the commit under review before the case's own `overlay/`; its `artifacts/` (and the case's own `artifacts/`) are copied to the project's artifacts after the commit, with the placeholders of the `.md`, `.json`, `.jsonl` and `.txt` files rendered - a seeded `tasks.md` names the commit as `**Hash**: {head}` |
+| `company` | `agent`: `true` runs the agent with the sandbox's configuration (company `evals`, its artifacts folder writable), so it can run the flow's scripts with `--company evals` |
 | `key` / `language` / `attempts` | `stage`: the card key (default `EV-1`), the language of the artifacts (`en`), the attempts of the stage |
 | `watch` | Globs, from the root of Jarvis, of prompt files the case depends on besides its target |
 | `graders` | List of graders; a trial passes when all pass |
 | `description` | One line for whoever reads the case |
 
-**Placeholders** in `payload`, `context` and the `args` of a `gate` grader: `{root}` (the sandbox repository), `{range}`, `{base}`, `{head}`, `{key}`, `{company}`, `{language}`, `{digest}` (the text of the fixture's `digest.md`), `{case_dir}`, `{fixture_dir}`, `{artifacts}`, `{jarvis_root}`.
+**Placeholders** in `payload`, `context` and the `args` of a `gate` grader: `{root}` (the sandbox repository), `{range}`, `{base}`, `{head}`, `{key}`, `{company}`, `{language}`, `{digest}` (the text of the fixture's `digest.md`), `{case_dir}`, `{fixture_dir}`, `{artifacts}`, `{jarvis_root}`, `{content}` (the git tree of the sandbox's code, as `run_gate.py` records it: a seeded `gate-log.jsonl` uses it, because it changes with the line endings of the checkout).
 
 **What a case watches by itself:** an agent case, its agent file; a stage case, `contract.md`, `policy.md` and `stages/<stage>.md` of `skills/jarvis-sdlc/references/`; a trigger case, the `name` and `description` of every `skills/*/SKILL.md`. A stage follows a reference of `jarvis-dev` too: name it in `watch` (`skills/jarvis-dev/references/specify.md`). The version lines a bump rewrites are ignored.
 
@@ -57,12 +61,12 @@ python scripts/evals_run.py gate                       # exit 0 when every regre
 
 | `type` | Options | Passes when |
 | ------ | ------- | ----------- |
-| `regex` | `pattern`, `flags` (`i`, `m`, `s`), `match` (`contains` \| `not_contains` \| `count:N`), `target` (`output` \| `file:<path in the repository>` \| `doc:<document of the feature>`) | The pattern is found (or absent, or found N times) in the target |
+| `regex` | `pattern`, `flags` (`i`, `m`, `s`), `match` (`contains` \| `not_contains` \| `count:N`), `target` (`output` \| `file:<path in the repository>` \| `doc:<document of the feature>` \| `artifact:<glob from the project's artifacts folder, {key} allowed>` - the last match, the newest version) | The pattern is found (or absent, or found N times) in the target |
 | `finding` | `file`, `lines` `[from, to]`, `levels`, `pattern`, `slack` (default 2) | The report has a finding (`### <file>:<line>`) at that file, within the lines (± slack), of one of the levels, whose text matches the pattern |
 | `max_findings` | `levels` (default High and Medium), `max` | The report has at most `max` findings of those levels - what the agent invents |
 | `stage_status` | `expect` (`done` \| `needs_input` \| `failed` \| `skipped`), `stop` | The stage ended that way (and, for a question, with that stop marker) |
 | `max_attempts` | `max` | The stage passed its gate within that many attempts |
-| `gate` | `script`, `args`, `exit` (default 0) | The script of `scripts/` exits with that code (`--company` and `--root` of the sandbox are added) |
+| `gate` | `script`, `args`, `exit` (default 0) | The script of `scripts/` exits with that code (`--company` and `--root` of the sandbox are added). In an agent case, with `company: true` |
 | `file_exists` | `path` (glob), `exists` | A file of the sandbox repository matches (or none does) |
 | `llm` | `rubric`, `target` | A model, given the rubric and the target, ends with `VERDICT: PASS`. For what code cannot tell |
 

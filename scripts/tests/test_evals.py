@@ -11,6 +11,7 @@ import subprocess
 import sys
 import tempfile
 import unittest
+from unittest import mock
 from contextlib import redirect_stderr, redirect_stdout
 
 HERE = os.path.dirname(os.path.abspath(__file__))
@@ -316,6 +317,145 @@ class RunTest(Base):
         self.addCleanup(shutil.rmtree, kept, True)
         with open(os.path.join(kept, "output.txt"), encoding="utf-8") as f:
             self.assertEqual(f.read(), REPORT_OK)
+
+
+class CompareTest(Base):
+    """Mesmos casos em vários modelos: o modelo em uso sempre roda, nada vai para o ledger, a sugestão nunca é aplicada."""
+
+    COST = {"opus": 0.9, "sonnet": 0.3, "haiku": 0.1}
+
+    def setUp(self):
+        super().setUp()
+        other = os.path.join(self.root, "evals", "agents", "finds-zero-2")
+        write(os.path.join(other, "case.json"), case_json(trials=3))
+        write(os.path.join(other, "overlay", "app", "calc.py"), "def mean(xs):\n    return sum(xs) / len(xs)\n")
+        write(os.path.join(self.case_dir, "case.json"), case_json(trials=3))
+
+    def model_runner(self, weak=("haiku",)):
+        def run(tool, prompt, **kwargs):
+            model = (((kwargs.get("cfg") or {}).get("agents") or {}).get("tools") or {}).get(tool, {}).get("models", {}).get(kwargs.get("role"))
+            self.calls.append({"model": model, "role": kwargs.get("role")})
+            return {"tool": tool, "ok": True, "exit": 0, "text": REPORT_OK if model in weak else REPORT_FIX,
+                    "usage": {"cost_usd": self.COST.get(model, 0.5)}, "limit": False, "timeout": False, "seconds": 2.0, "stderr": ""}
+        return run
+
+    def compare(self, *extra, runner=None):
+        with mock.patch.object(ev, "user_config", return_value={}):
+            return self.main("compare", "--models", "sonnet,haiku", "--max-cost-usd", "100", *extra,
+                             runner=runner or self.model_runner())
+
+    def test_roda_o_modelo_em_uso_e_sugere_o_mais_barato_que_mede_igual(self):
+        code, out = self.compare()
+        self.assertEqual(code, 0, out)
+        self.assertEqual(sorted({c["model"] for c in self.calls}), ["haiku", "opus", "sonnet"])  # opus = frontmatter
+        self.assertIn("reviewer: sonnet measured at least as well as opus for 67% less per trial", out)
+        with open(re.search(r"report=(\S+)", out).group(1), encoding="utf-8") as f:
+            report = json.load(f)
+        rows = {r["model"]: r for r in report["rows"]}
+        self.assertTrue(rows["opus"]["baseline"])
+        self.assertEqual((rows["haiku"]["pass_rate"], rows["haiku"]["found_rate"]), (0.0, 0.0))
+        self.assertEqual((rows["sonnet"]["cases"], rows["sonnet"]["trials"]), (2, 6))
+        self.assertEqual(ev.load_ledger(self.layout)["cases"], {})
+
+    def test_modelo_mais_barato_pior_nao_e_sugerido(self):
+        code, out = self.compare(runner=self.model_runner(weak=("haiku", "sonnet")))
+        self.assertIn("reviewer: keep opus: no cheaper model measured as well", out)
+
+    def test_poucos_casos_ou_tentativas_nao_sugerem(self):
+        _, out = self.compare("--case", "finds-zero")
+        self.assertIn("not enough evidence", out)
+        _, out = self.compare("--trials", "1")
+        self.assertIn("not enough evidence", out)
+
+    def test_modelo_configurado_pela_pessoa_e_a_base(self):
+        cfg = {"agents": {"tools": {"claude": {"models": {"reviewer": "sonnet"}}}}}
+        with mock.patch.object(ev, "user_config", return_value=cfg):
+            code, out = self.main("compare", "--models", "haiku", "--max-cost-usd", "100", runner=self.model_runner())
+        self.assertEqual(sorted({c["model"] for c in self.calls}), ["haiku", "sonnet"])
+        self.assertIn("sonnet*", out)
+
+    def test_teto_de_custo_obrigatorio_e_respeitado(self):
+        with self.assertRaises(SystemExit), redirect_stderr(io.StringIO()):
+            ev.main(["--jarvis-root", self.root, "compare", "--models", "haiku"])
+        with mock.patch.object(ev, "user_config", return_value={}):
+            code, out = self.main("compare", "--models", "sonnet,haiku", "--max-cost-usd", "1", runner=self.model_runner())
+        self.assertEqual(code, 2)
+        self.assertIn("result=PARTIAL", out)
+
+    def test_with_model_nao_mexe_no_original_nem_no_juiz(self):
+        cfg = {"agents": {"tools": {"claude": {"models": {"judge": "opus"}}}}}
+        forced = ev.with_model(cfg, "claude", "reviewer", "haiku")
+        self.assertEqual(forced["agents"]["tools"]["claude"]["models"], {"judge": "opus", "reviewer": "haiku"})
+        self.assertNotIn("reviewer", cfg["agents"]["tools"]["claude"]["models"])
+        self.assertEqual(ev.with_model(cfg, "claude", "reviewer", ev.DEFAULT_MODEL), cfg)
+
+
+class SeedTest(Base):
+    """Sementes compartilhadas: código no commit sob revisão, artefatos com placeholders depois do commit, empresa de
+    sandbox durante o agente e o alvo artifact: dos avaliadores."""
+
+    def setUp(self):
+        super().setUp()
+        seeds = os.path.join(self.root, "evals", "seeds")
+        write(os.path.join(seeds, "base", "overlay", "app", "cancel.py"), "def cancel():\n    return 1\n")
+        write(os.path.join(seeds, "base", "artifacts", "Plan", "EV-1", "tasks.md"), "**Hash**: {head}\n")
+        write(os.path.join(seeds, "done", "artifacts", "Plan", "EV-1", "tasks.md"), "**Hash**: {head} (done)\n")
+        write(os.path.join(seeds, "done", "artifacts", "Plan", "EV-1", "gate-log.jsonl"), '{"content": "{content}"}\n')
+        self.case_dir = os.path.join(self.root, "evals", "agents", "seeded")
+        write(os.path.join(self.case_dir, "case.json"), case_json(
+            seed=["base", "done"], company=True,
+            graders=[{"type": "regex", "target": "artifact:Plan/{key}/tasks*.md", "pattern": "done"},
+                     {"type": "gate", "script": "validate_state.py", "args": ["{key}"], "exit": 0}]))
+        write(os.path.join(self.case_dir, "overlay", "app", "calc.py"), "def total(xs):\n    return sum(xs) + 0\n")
+
+    def test_sementes_viram_codigo_e_artefatos_renderizados(self):
+        case = self.case("seeded")
+        self.assertEqual(ev.validate(self.layout, case), [])
+        work = tempfile.mkdtemp(prefix="jarvis-seed-")
+        self.addCleanup(shutil.rmtree, work, True)
+        box = ev.materialize(self.layout, case, work)
+        self.assertTrue(os.path.isfile(os.path.join(box["repo"], "app", "cancel.py")))
+        changed = ev.git(box["repo"], "diff", "--name-only", "HEAD^", "HEAD").split()
+        self.assertEqual(sorted(changed), ["app/calc.py", "app/cancel.py"])
+        plan = os.path.join(box["artifacts"], "shop", "Plan", "EV-1")
+        with open(os.path.join(plan, "tasks.md"), encoding="utf-8") as f:
+            self.assertEqual(f.read(), f"**Hash**: {box['head']} (done)\n")
+        with open(os.path.join(plan, "gate-log.jsonl"), encoding="utf-8") as f:
+            content = json.load(f)["content"]
+        self.assertRegex(content, r"^[0-9a-f]{40}$")
+
+    def test_bytecode_nao_entra_no_commit_nem_suja_a_arvore(self):
+        write(os.path.join(self.root, "evals", "fixtures", "shop", "repo", "app", "__pycache__", "calc.cpython-311.pyc"), "x")
+        work = tempfile.mkdtemp(prefix="jarvis-seed-")
+        self.addCleanup(shutil.rmtree, work, True)
+        box = ev.materialize(self.layout, self.case("seeded"), work)
+        self.assertNotIn("__pycache__", ev.git(box["repo"], "ls-files"))
+        write(os.path.join(box["repo"], "app", "__pycache__", "calc.cpython-311.pyc"), "y")
+        self.assertEqual(ev.git(box["repo"], "status", "--porcelain"), "")
+
+    def test_agente_roda_com_a_empresa_de_sandbox_e_o_alvo_artifact_le_a_ultima_versao(self):
+        import jarvis_company
+        seen = {}
+
+        def run(tool, prompt, **kwargs):
+            seen["config"] = os.environ.get(jarvis_company.ENV_CONFIG)
+            seen["dirs"] = kwargs.get("dirs")
+            with open(seen["config"], encoding="utf-8") as f:
+                seen["company"] = json.load(f)["companies"][0]
+            return {"tool": tool, "ok": True, "exit": 0, "text": "done", "usage": {"cost_usd": 0.1}, "limit": False,
+                    "timeout": False, "seconds": 1.0, "stderr": ""}
+        result = ev.run_case(self.layout, self.case("seeded"), self.opts(run, trials=1, script=lambda argv, box: (0, "")))
+        self.assertTrue(result["passed"], result)
+        company = seen["company"]
+        self.assertEqual(company["id"], ev.COMPANY)
+        self.assertIn(company["artifacts"]["dir"], seen["dirs"])
+        self.assertNotEqual(os.environ.get(jarvis_company.ENV_CONFIG), seen["config"])
+
+    def test_semente_que_nao_existe_e_problema_do_caso(self):
+        write(os.path.join(self.case_dir, "case.json"), case_json(seed="missing", company="yes"))
+        problems = ev.validate(self.layout, self.case("seeded"))
+        self.assertIn("seed: evals/seeds/missing/ is missing", problems)
+        self.assertIn("company: true or false", problems)
 
 
 class LedgerTest(Base):

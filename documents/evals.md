@@ -20,6 +20,7 @@ and run on a maintainer's machine.
 - [Two sets, one ledger](#two-sets-one-ledger)
 - [When they run](#when-they-run)
 - [LLM tools](#llm-tools)
+- [Comparing models on the same cases](#comparing-models-on-the-same-cases)
 - [From a real failure to a case](#from-a-real-failure-to-a-case)
 - [Stage cases need a baked state](#stage-cases-need-a-baked-state)
 - [What has and has not been exercised](#what-has-and-has-not-been-exercised)
@@ -33,6 +34,12 @@ and run on a maintainer's machine.
 | `evals/agents/` | agent | Runs one agent over a fixture repository plus a commit with a planted defect - or with none | Does the reviewer find what is there? Does it invent what is not? |
 | `evals/stages/` | stage | Runs one stage of the unattended flow, from a frozen state, through the same code path as a card: same prompt, same gate scripts, same retries | Does the stage still pass its gate at the first attempt? Does it still ask a person what only a person can decide? |
 | `evals/trigger/` | trigger | Sends a request and checks which skill fires | Does a feature go to `jarvis-dev`, a card to `jarvis-sdlc`, a system to `jarvis-docs` - and a general question to none? |
+
+An agent that reads the artifacts of a feature - the `verifier`, the writers of the Delivery, `jira-history` - gets them
+from a **seed** (`evals/seeds/<name>/`): a spec, a clarify, a `tasks.md`, the validation reports and the question log
+of a small feature already done on the fixture, planted in the sandbox's artifacts folder with the commit hashes of
+the sandbox filled in. A seed is written by hand and checked by the real gate scripts; it replaces a `bake` where one
+agent, not a whole stage, is measured.
 
 The verifiers (`feature-code-reviewer`, `business-validator`) come first because they are the judges of the flow: every
 feature trusts what they find, and nothing measured them. Each case with a planted defect has a twin without it, so
@@ -101,6 +108,35 @@ The trigger suite is the exception: it is written in the format of the tool's ow
 `evals_run.py` starts (always with `--no-publish`: the report stays on the machine) and reads. With another tool the
 suite is reported as not run.
 
+## Comparing models on the same cases
+
+The same cases answer a second question: **does a cheaper model do this role as well?**
+
+```
+python scripts/evals_run.py compare --role feature-code-reviewer --models sonnet,haiku --trials 3 --max-cost-usd 15
+```
+
+runs the cases of the role on the model it uses today (the one of `agents.tools.<tool>.models`, else, on Claude Code,
+the agent's frontmatter) and on each model given, and prints one row per model: cases, trials, pass rate, the rate of
+planted defects found, the rate of clean cases left clean, cost per trial and seconds per trial. Under the table, one
+suggestion per role:
+
+| Suggestion | When |
+| ---------- | ---- |
+| `cheaper: <model>` | the model passes at least as often, finds at least as much, invents no more and costs less than the current one |
+| `keep` | no candidate is as good and cheaper |
+| `insufficient` | fewer than 2 cases or 3 trials per model: no conclusion |
+| `no-cost` | a trial without a reported cost: the cost cannot be compared |
+
+The suggestion is never applied: the person changes `agents.tools.<tool>.models.<role>`. `compare` never writes the
+ledger (a model that is not configured says nothing about the gate) and keeps its report in
+`.stats/evals/compare/<timestamp>.json`. `--max-cost-usd` is required: a comparison runs every case once per model and
+per trial.
+
+Where the money is: `python scripts/stats.py models --company <id> [--days <n>]` gives the spend per role and model of
+the company's features (`main` = the session that runs the flow). Compare the roles at the top of that table first; a
+role under 1% of the spend saves little even on a model ten times cheaper.
+
 ## From a real failure to a case
 
 The best cases come from what really went wrong. The flow already records it, so the capture costs nothing:
@@ -110,7 +146,9 @@ The best cases come from what really went wrong. The flow already records it, so
    `<artifacts>/<Project>/evals/candidates.jsonl`: the lessons distilled from the Verifier and the Validation (an
    acceptance criterion without evidence, a surviving mutant, a finding of the reviewer, a business gap), a stage that
    failed, a stage that needed more than one attempt to pass its gate, a review of the pull request that still found a
-   blocking problem. Each candidate names the prompts a case would exercise. No model is called and nothing is read
+   blocking problem, a comment of a person in the review of the pull request the flow opened that the Validation
+   let through (`human_review`, recorded by [`pr_feedback.py`](pr-feedback.md)). Each candidate names the prompts a
+   case would exercise. No model is called and nothing is read
    from the code.
 2. **The candidates stay with the company.** They are written to the artifacts directory, outside this repository,
    and never leave it by themselves.
@@ -141,5 +179,9 @@ stages cost, and a stage that needs a person stops it.
 - **Written and not run:** the five trigger cases. They follow the documented format of `claude plugin eval`, but the
   command answered "currently in early access" on the installation they were written on (Claude Code 2.1.232), so no
   case of the suite has run; `evals_run.py` reports them as not run, which is not a failure.
-- **Not exercised:** a real `bake`. There is no stage case and no baked fixture yet, and no verifier case (the
-  Verifier needs the artifacts of an executed feature, that is, a baked `execute`).
+- **Written, checked with perfect answers and not run against a model:** the eight cases of the `verifier`, the
+  `pull-request-writer`, the `decisions-writer` and `jira-history` (`evals/agents/verifier-*`, `pr-writer-*`,
+  `decisions-writer-*`, `jira-history-*`). Their seeds pass the real gate scripts, and a written perfect answer passes
+  every grader while a wrong one fails; no model has produced an answer for them yet. They are `capability`.
+- **Exercised only with a fake tool:** `compare`.
+- **Not exercised:** a real `bake`. There is no stage case and no baked fixture yet.

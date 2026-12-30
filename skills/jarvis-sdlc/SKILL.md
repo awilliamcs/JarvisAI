@@ -2,12 +2,12 @@
 name: jarvis-sdlc
 description: Jarvis IA unattended SDLC flow - takes one Jira card through the jarvis-dev flow without a terminal, driven by a Python orchestrator (sdlc_run.py) that calls an LLM tool (Claude Code, Codex, Copilot, Antigravity) one stage at a time and runs the same deterministic gates of jarvis-dev between stages. Planning (Constitution, Specify, Plan) keeps people in the loop - every doubt becomes a question to a person - and development only starts after a named approver gives the OK; from there Tasks, Execute, Validation, the acceptance tests, push and Delivery run without questions, taking the recommended decision and listing it in the pull request and on the card. Use to plan a card with the team, record an approval, run or resume the unattended development of an approved card, or see its status. Triggers - "jarvis-sdlc", "sdlc plan", "sdlc run", "sdlc status", "roda o card sem intervenção", "run the card unattended", "aprova o card", "approve the card". Do not use for interactive development with one confirmation per stage (use jarvis-dev) or for system documentation (use jarvis-docs).
 metadata:
-  version: "2.20.1"
+  version: "2.21"
 ---
 
 # jarvis-sdlc - one card (Jira or GitHub issue) through the flow, without a terminal
 
-**Version:** 2.20.1
+**Version:** 2.21
 
 Request: $ARGUMENTS
 
@@ -37,7 +37,7 @@ The company is mandatory in every command: the Jira credentials and the artifact
 3. **Never answer a pending question for the person.** `answer` carries the words of a person; when the question is open and nobody answered, show the question and stop.
 4. **Every execution reports where people will see it.** With Slack configured for the company, `plan`, `run` and `resume` send a start and an end message to the card's thread. With Slack turned off (`sdlc.slack.enabled: false`) or not configured, nothing is sent to Slack and every stop that needs a person (a question, the planning waiting for the OK, a failure, the usage limit) is written as a comment on the card, saying how to set it going again. A card never stops in silence. `--offline` (no Slack, no Jira, no artifacts repository) is for a local test only: use it only when the person asked for it.
 5. **Read the result from the last line**, never from the amount of output: `status=<STATUS> key=<KEY> ...`. Do not pipe the command through `tail`, `head` or `grep`: the exit code would be lost.
-6. **The intake carries what people wrote on the card, nothing else.** `intake` picks a card only when it meets a rule of the company (board, assignee and column, the three together) and acts on a stopped card only by a comment that starts with the company's prefix (`@jarvis` by default) or by an approver moving the card; who approves is checked by the Atlassian account. Never write such a comment on a card yourself, never move a card to the approved status, and never widen a rule to make a card be picked: when the intake picks nothing, show `intake --dry-run` and the rule. Its last line is `result=<OK|LIMIT|ERROR> companies=<n> picked=<n> replanned=<n> answered=<n> approved=<n> resumed=<n> ignored=<n>`.
+6. **The intake carries what people wrote on the card, nothing else.** `intake` picks a card only when it meets a rule of the company (board, assignee and column, the three together) and acts on a stopped card only by a comment that starts with the company's prefix (`@jarvis` by default) or by an approver moving the card; who approves is checked by the Atlassian account. Never write such a comment on a card yourself, never move a card to the approved status, and never widen a rule to make a card be picked: when the intake picks nothing, show `intake --dry-run` and the rule. Its last line is `result=<OK|LIMIT|ERROR> companies=<n> picked=<n> replanned=<n> answered=<n> approved=<n> resumed=<n> ignored=<n> feedback=<n>`. The same execution collects the review comments of the pull requests the flow opened and turns them into lessons on the cheaper model (`pr_feedback.py`, `sdlc.intake.feedback`); a guideline suggestion it leaves stays pending for a person - never apply one to the project memory yourself.
 
 ## Reporting the result
 

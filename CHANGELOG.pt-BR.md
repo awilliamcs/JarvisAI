@@ -6,6 +6,47 @@ Versões do Jarvis IA. A fonte única da versão é o arquivo [`VERSION`](VERSIO
 `python setups/bump_version.py <nova>` (grava `VERSION`, `.claude-plugin/plugin.json`, as SKILL.md e os READMEs e abre a
 seção aqui e no [CHANGELOG.md](CHANGELOG.md)) e reinstale com `python setups/setup.py --non-interactive`. `/jarvis version` mostra a versão instalada.
 
+## [2.21] - 2026-12-30
+
+**Medir antes de escolher um modelo; aprender com quem revisa.** Os evals agora comparam modelos nos mesmos casos, o
+`stats.py models` mostra para onde vai o dinheiro por papel e modelo, mais quatro agentes têm casos, e o que as pessoas escrevem
+na revisão dos pull requests do fluxo vira lição. Guias: [evals.md › Comparando modelos](documents/pt-BR/evals.md#comparando-modelos-nos-mesmos-casos)
+e [pr-feedback.md](documents/pt-BR/pr-feedback.md).
+
+- **`evals_run.py compare`.** Roda os casos de um papel no modelo que ele usa hoje e nos modelos informados
+  (`--models sonnet,haiku --role <agente> --trials 3 --max-cost-usd <n>`; o teto é obrigatório) e imprime, por modelo,
+  a taxa de aprovação, os defeitos plantados encontrados, os casos limpos que continuaram limpos, o custo e os segundos
+  por tentativa, com uma sugestão por papel: `cheaper: <modelo>` só quando ele é pelo menos tão bom em todas as taxas e
+  custa menos, senão `keep`, `insufficient` (menos de 2 casos ou 3 tentativas) ou `no-cost`. Nunca é aplicada nem gravada
+  no ledger; o relatório vai para `.stats/evals/compare/`.
+- **`stats.py models --company <id> [--days <n>]`** (alias `modelos`). O gasto das features da empresa por papel e
+  modelo (`main` = a sessão que conduz o fluxo), a partir do novo `owner_models` de cada sessão; uma sessão gravada
+  antes desta versão é atribuída pelos agentes e modelos dela. Nas 91 features medidas ao escrevê-lo, a sessão principal
+  foi ~44% do gasto, os workers de lote ~18% e o Verifier ~17%; os redatores da PR e das decisões e o `jira-history`
+  ficaram abaixo de 1% cada.
+- **Oito casos de eval novos, a partir de sementes.** `verifier` (um critério sem a asserção → FAIL; tudo coberto →
+  PASS), `pull-request-writer` e `decisions-writer` (inglês e português, texto autocontido, sem ID interno) e
+  `jira-history` (card colado; um segredo num comentário fica de fora). Uma **semente** (`evals/seeds/<nome>/`) planta os
+  artefatos de uma pequena feature já feita na fixture - spec, clarify, `tasks.md`, relatórios de validação, registro de
+  perguntas, log de gates - com os hashes dos commits do sandbox preenchidos; os casos ganham `seed`, `company` (o
+  sandbox recebe arquivo de uso e pasta de artefatos próprios) e o alvo `artifact:<glob>`; o avaliador `gate` funciona em
+  casos de agente. Bytecode Python não entra mais nos commits de um sandbox. Os oito são `capability`: conferidos com
+  respostas perfeitas escritas à mão e os scripts de gate reais, ainda não executados contra um modelo.
+- **Feedback da revisão (`pr_feedback.py`, `pr-feedback-analyst`).** O `collect` lê os pull requests que uma feature
+  abriu (`Plan/<ID_Task>/pull-requests.json`) com o token da própria empresa e guarda só os comentários de pessoas -
+  nenhum bot, nada que o Jarvis publicou (os comentários dele agora levam um marcador oculto), sem autor, segredos
+  mascarados - mais os commits enviados depois da abertura. O novo agente `pr-feedback-analyst` (haiku) classifica cada
+  comentário novo: um `defect`, uma lacuna de `spec` ou uma `convention` vira lição com o novo sinal `human_review` e o
+  link do comentário como fonte, e os candidatos de eval são capturados de novo; uma convenção também pode virar sugestão
+  para o `guidelines.md` da memória do projeto, aplicada pelo `project-memory-keeper` só depois do sim de uma pessoa.
+- **Onde roda.** `/jarvis feedback [<ID_Task>]` sob demanda; o início de uma feature do `jarvis-dev` acrescenta um aviso
+  de uma linha quando uma feature anterior tem comentários a coletar ou classificar (só arquivos locais); o intake do
+  `jarvis-sdlc` roda a varredura depois dos cards, no modelo mais barato (`agents.tools.<provedor>.models["pr-feedback"]`,
+  senão haiku no Claude Code), com `feedback=<n>` na última linha; `sdlc.intake.feedback: false` desliga e uma falha ali
+  nunca para um card. O painel mostra, junto de cada pull request, os comentários das pessoas, quantos viraram lição e
+  os commits depois da abertura.
+- **Não exercitado:** o `compare` e os casos novos com um modelo real; o feedback da revisão contra um pull request real.
+
 ## [2.20.1] - 2026-12-30
 
 **As decisões autônomas são avisadas também quando o card para ou falha.** Na 2.20 elas chegavam ao pull request e ao

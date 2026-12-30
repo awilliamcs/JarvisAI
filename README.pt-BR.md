@@ -15,7 +15,7 @@
 
 <p><a href="README.md">English</a> · <b>Português</b></p>
 
-**Versão:** 2.20.1 · [CHANGELOG](CHANGELOG.pt-BR.md) · `/jarvis version` mostra a versão instalada
+**Versão:** 2.21 · [CHANGELOG](CHANGELOG.pt-BR.md) · `/jarvis version` mostra a versão instalada
 
 </div>
 
@@ -34,7 +34,7 @@
 
 O Jarvis IA ajuda no desenvolvimento de software: um fluxo que trabalha desde a criação do card, especificação e refinamento até a entrega final.
 
-Time de 59 agentes especialistas e quatro skills, compatível com **Claude Code**, **GitHub Copilot** (VS Code, Copilot CLI), **OpenAI Codex** ([documents/pt-BR/codex.md](documents/pt-BR/codex.md)) e **Google Antigravity** ([documents/pt-BR/antigravity.md](documents/pt-BR/antigravity.md)), e com qualquer harness que siga o padrão Agent Skills. As skills e os agentes são escritos em inglês; tudo o que o Jarvis gera sai no idioma configurado por empresa (inglês por padrão).
+Time de 60 agentes especialistas e quatro skills, compatível com **Claude Code**, **GitHub Copilot** (VS Code, Copilot CLI), **OpenAI Codex** ([documents/pt-BR/codex.md](documents/pt-BR/codex.md)) e **Google Antigravity** ([documents/pt-BR/antigravity.md](documents/pt-BR/antigravity.md)), e com qualquer harness que siga o padrão Agent Skills. As skills e os agentes são escritos em inglês; tudo o que o Jarvis gera sai no idioma configurado por empresa (inglês por padrão).
 
 **O que ele faz e por quê, em linguagem simples:** a [Wiki](https://github.com/awilliamcs/JarvisAI/wiki) (em inglês) - as regras que o Jarvis impõe, as funcionalidades, as etapas e os estados de um card e como as partes se conectam.
 
@@ -86,7 +86,7 @@ A configuração fica num **arquivo de uso**, fora do repositório: `<install.pr
 
 ## jarvis - o roteador
 
-Indique o agente no prompt ("usa o postgres-dba") ou deixe o Jarvis escolher um ou mais dos 59 especialistas. Um pedido que altera código passa por uma triagem: uma resposta **direta** de um agente quando nenhum código do repositório muda; o **fluxo compacto** (`/jarvis quick`) para uma alteração pequena, de até três arquivos - spec inline, tarefas, execução com teste primeiro e um commit por tarefa, Validation e push, com uma única pergunta; ou o **`jarvis-dev`** completo.
+Indique o agente no prompt ("usa o postgres-dba") ou deixe o Jarvis escolher um ou mais dos 60 especialistas. Um pedido que altera código passa por uma triagem: uma resposta **direta** de um agente quando nenhum código do repositório muda; o **fluxo compacto** (`/jarvis quick`) para uma alteração pequena, de até três arquivos - spec inline, tarefas, execução com teste primeiro e um commit por tarefa, Validation e push, com uma única pergunta; ou o **`jarvis-dev`** completo.
 
 ```
 /jarvis cria um endpoint FastAPI de upload de avatar      # o Jarvis escolhe os agentes
@@ -173,7 +173,8 @@ Os guias abaixo existem em inglês e em português; as referências que os agent
 | jarvis-docs | O fluxo de documentação: linhas de prompt, os pacotes, o diretório da documentação e a publicação | [jarvis-docs.md](documents/jarvis-docs.md) | [jarvis-docs.md](documents/pt-BR/jarvis-docs.md) |
 | Setup | O que fazer uma vez por máquina, os scripts de setup, o arquivo de configuração e as rotinas que o `jarvis-dev` executa sozinho | [setup.md](documents/setup.md) | [setup.md](documents/pt-BR/setup.md) |
 | jarvis-sdlc | Como funciona o fluxo sem ninguém no teclado: as ferramentas, os blocos de configuração, os comandos, os estados do card e os limites | [sdlc.md](documents/sdlc.md) | [sdlc.md](documents/pt-BR/sdlc.md) |
-| Evals | Como os prompts do próprio Jarvis são medidos: os três tipos de caso, quando rodam, o gate de versão e como uma falha real vira um caso | [evals.md](documents/evals.md) | [evals.md](documents/pt-BR/evals.md) |
+| Evals | Como os prompts do próprio Jarvis são medidos: os três tipos de caso, quando rodam, o gate de versão, como uma falha real vira um caso e como os modelos são comparados nos mesmos casos | [evals.md](documents/evals.md) | [evals.md](documents/pt-BR/evals.md) |
+| Feedback da revisão | O que as pessoas escrevem na revisão dos pull requests do fluxo vira lição, candidato de eval e sugestão para as diretrizes da memória do projeto | [pr-feedback.md](documents/pr-feedback.md) | [pr-feedback.md](documents/pt-BR/pr-feedback.md) |
 | ai-memory | Memória de longo prazo por empresa (opcional, desligada por padrão): servidor Docker local ou remoto, o que o Jarvis consulta e publica, backup, segurança e o que não foi exercitado | [memory.md](documents/pt-BR/memory.md) |
 | Configuração do jarvis-sdlc | Uma empresa do zero até o primeiro card, passo a passo: Jira, o intake dos cards, GitHub e, opcionalmente, Slack | [sdlc-setup.md](documents/sdlc-setup.md) | [sdlc-setup.md](documents/pt-BR/sdlc-setup.md) |
 | OpenAI Codex | Instalação para o Codex, o que difere do Claude Code e o que ainda não foi verificado contra a ferramenta real | [codex.md](documents/codex.md) | [codex.md](documents/pt-BR/codex.md) |
@@ -195,7 +196,7 @@ Os guias abaixo existem em inglês e em português; as referências que os agent
 
 | Documento | O que cobre |
 | --- | --- |
-| [documents/agents.md](documents/agents.md) | Cada um dos 59 agentes: o que faz, quando usar, o que entrega e com quem combina (gerado) |
+| [documents/agents.md](documents/agents.md) | Cada um dos 60 agentes: o que faz, quando usar, o que entrega e com quem combina (gerado) |
 | [documents/agents-index.md](documents/agents-index.md) | Uma linha por agente; o que o `jarvis-dev` lê no Tasks (gerado) |
 | [documents/examples/custom-agent-example.md](documents/examples/custom-agent-example.md) | Agente personalizado de uma empresa, pronto para copiar: revisão de segurança no fim da Validation |
 | [documents/examples/guardrails-example.md](documents/examples/guardrails-example.md) | Arquivo de guardrails de uma empresa, pronto para copiar |
@@ -235,7 +236,7 @@ Onde cada ferramenta recebe as skills, os agentes e os hooks: [documents/pt-BR/s
 
 ## Agentes
 
-Cada um dos 59 agentes - o que faz, quando usar, o que entrega e com quais agentes se combina: [documents/agents.md](documents/agents.md); uma linha por agente em [documents/agents-index.md](documents/agents-index.md).
+Cada um dos 60 agentes - o que faz, quando usar, o que entrega e com quais agentes se combina: [documents/agents.md](documents/agents.md); uma linha por agente em [documents/agents-index.md](documents/agents-index.md).
 
 ## Como contribuir
 

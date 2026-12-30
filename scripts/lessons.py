@@ -70,6 +70,7 @@ SIGNALS = {
     "gate_fail": "A verificação de gate no nível de build falhou",
     "review_finding": "O code review da feature (etapa Validation) achou apontamento Alto/Médio",
     "business_gap": "A validação de negócio (etapa Validation) achou item pedido não atendido ou parcial",
+    "human_review": "Um revisor humano apontou na pull request o que a etapa Validation deixou passar",
 }
 
 DEFAULTS = {"promote_threshold": 2, "window_days": 45, "quarantine_threshold": 2}

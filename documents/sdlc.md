@@ -393,7 +393,9 @@ off, even when configured. Off or not configured, the stops of a card go to comm
 
 `intake`: `enabled` (`null` = off), `max_per_run` (new cards picked per execution; 1), `prefix` (`@jarvis`),
 `approval` (`comment` or `column`; `column` needs `jira_status.approved`), `responders` (account ids allowed to
-answer; empty = anybody who can comment), `approvers` (account id → name as in `sdlc.approvers`) and `rules`. Each rule
+answer; empty = anybody who can comment), `approvers` (account id → name as in `sdlc.approvers`), `feedback` (`false` turns off the
+[review feedback](pr-feedback.md) sweep: the people's comments on the pull requests the flow opened, distilled into
+lessons on the cheaper model) and `rules`. Each rule
 needs `board`, `assignee` and `column`; `jql` is an extra filter (a label, an issue type) and `root` is the local
 folder of the repository those cards are developed in - required on a machine, replaced by the checkout on a runner.
 `jira_status.picked` is where a card goes when its planning starts.

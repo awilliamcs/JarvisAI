@@ -257,7 +257,9 @@ class PrCommentTest(unittest.TestCase):
         fake = FakeGitHub(existing=[{"number": 7, "html_url": "u"}])
         self.assertEqual(open_pr.comment(self.repo, self.block, "acme", "### Agent review", opener=fake, env={}), "COMMENTED")
         method, url, body, _ = fake.calls[-1]
-        self.assertEqual((method, url, body), ("POST", "https://api.github.com/repos/acme/loja/issues/7/comments", {"body": "### Agent review"}))
+        self.assertEqual((method, url, body), ("POST", "https://api.github.com/repos/acme/loja/issues/7/comments",
+                                               {"body": open_pr.COMMENT_MARKER + "\n### Agent review"}))
+        self.assertEqual(open_pr.with_marker(open_pr.with_marker("x")), open_pr.COMMENT_MARKER + "\nx")  # never twice
 
     def test_sem_pull_request_sem_token_e_desligado(self):
         fake = FakeGitHub()

@@ -118,6 +118,19 @@ class RecordTest(unittest.TestCase):
             self.assertEqual(stats.pull_requests_of(tmp, "NN-1"), rows)
             self.assertEqual(stats.pull_requests_of(tmp, "NN-2"), [])
 
+    def test_a_revisao_das_pessoas_vai_junto(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            plan = os.path.join(tmp, "Plan", "NN-1")
+            url = "https://github.com/acme/loja/pull/11"
+            open_pr.write_prs(plan, "NN-1", [{"base": "main", "url": url, "number": 11, "result": "OPENED"}])
+            with open(os.path.join(plan, "pr-feedback.json"), "w", encoding="utf-8") as f:
+                json.dump({"pull_requests": [{"url": url, "state": "merged", "rework_commits": 2, "comments": [
+                    {"id": "inline-1", "status": "distilled", "category": "defect"},
+                    {"id": "general-2", "status": "distilled", "category": "praise"},
+                    {"id": "review-3", "status": "new"}]}]}, f)
+            self.assertEqual(stats.pull_requests_of(tmp, "NN-1")[0]["review"],
+                             {"state": "merged", "comments": 3, "learned": 1, "rework_commits": 2})
+
 
 class MandatoryTextTest(unittest.TestCase):
     """Com o PR ligado, a seleção da Entrega só decide sobre decisions.md."""

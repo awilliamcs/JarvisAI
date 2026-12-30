@@ -72,6 +72,7 @@ INTERNAL_HINTS = {
     "acceptance-tester": "to `jarvis-dev` (acceptance tests stage); for an assisted E2E against a test environment use `e2e-qa`",
     "docs-verifier": "to `jarvis-docs` (Verification stage); to document a system use the `jarvis-docs` skill",
     "eval-writer": "to the maintenance of Jarvis itself (`/jarvis evals add <candidate>`)",
+    "pr-feedback-analyst": "to the review feedback of Jarvis itself (`/jarvis feedback <ID_Task>`, the scheduled sweep of jarvis-sdlc)",
 }
 # Curated text of the "When to use" column of the router's catalog (a single place, like FASES).
 # An agent without an entry here uses the first sentence of the description (the generator says which are missing).
@@ -194,6 +195,7 @@ FASES = {
     "runbook-writer": "jarvis-docs (Generation)",
     "docs-verifier": "*Internal* - jarvis-docs Verification",
     "eval-writer": "*Internal* - maintenance of Jarvis (evals)",
+    "pr-feedback-analyst": "*Internal* - after the pull request review (feedback)",
 }
 
 

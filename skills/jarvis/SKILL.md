@@ -1,9 +1,9 @@
 ---
 name: jarvis
 description: Jarvis IA - router for the team of specialist agents (development, infrastructure, database, business, design and tools). The user names the agent ("use postgres-dba", "usa o postgres-dba", "@python-engineer", "design team", "time de design") or Jarvis picks one, dispatches, coordinates and consolidates the delivery. Use when someone calls "jarvis", asks "which agent solves this", "call agent X", "put a team together for this" ("qual agente resolve isso", "chama o agente X", "monta um time pra isso"), or on a technical/product request that benefits from a specialist. `general-summary [company]` (or `resumo_geral`) opens the overall summary (time, tokens, cost) of the jarvis-dev features of one company. Triage of a code change - a small adjustment (up to three files, one sentence) goes through the compact flow (`quick` - Specify, Tasks, Execute, Validation, one round of questions); a feature with spec, tasks and verification belongs to the jarvis-dev skill.
-argument-hint: "[agent | quick | dev | docs | agents | general-summary [company] | version] <request>"
+argument-hint: "[agent | quick | dev | docs | agents | general-summary [company] | evals | feedback [ID_Task] | version] <request>"
 metadata:
-  version: "2.20.1"
+  version: "2.21"
 # Hooks, active only while the skill is in use: RTK (rtk_bridge.py, in <jarvis-root>/scripts = this skill's ../../scripts, with
 # `rtk.enabled: true` in the configuration file), the rules no agent overrides (git_guard.py: never merge a pull request,
 # never commit, merge or push into main/master) and the statistics dashboard (stats.py, in the background) of the compact
@@ -68,7 +68,7 @@ hooks:
 
 # Jarvis IA - Agent Router
 
-**Version:** 2.20.1
+**Version:** 2.21
 
 Take the request, pick the right specialist, deliver the result. The user picks the agent whenever they want; when they do not, you pick for them. A request that changes code goes through the [Triage](#triage---three-lanes): direct lane (an agent), compact flow (`quick`) or full flow (`jarvis-dev`).
 
@@ -90,7 +90,8 @@ Take the request, pick the right specialist, deliver the result. The user picks 
 | `/jarvis docs <pedido>` (aliases `documentacao`, `documentation`) | Forwards to the `jarvis-docs` skill (documentation of a whole system: as-is, to-be, sync, publish): activate it by name (`/jarvis-docs` or `/jarvis:jarvis-docs`), passing the request on without the `docs`; without activation by name, read `<skill-dir>/../jarvis-docs/SKILL.md` and follow it |
 | `/jarvis general-summary [<company>]` (alias `resumo_geral`) | [Overall summary](#overall-summary) of the `jarvis-dev` features of **one** company (time, tokens, cost, runs), with the dashboard link - without dispatching an agent |
 | `/jarvis agents [<name>]` (alias `agentes`) | Lists the [Catalog](#agent-catalog) by category, without executing anything; with `<name>`, shows only the `### <name>` section of `<skill-dir>/../../documents/agents.md` (locate it by its title; never read the whole file) |
-| `/jarvis evals [check \| list \| gate \| run ... \| candidates \| add <candidate>]` | **Evals of Jarvis itself** (maintenance, not a feature; without the JEV and without dispatching a stack agent). They exist only in a clone of the Jarvis repository (`<jarvis-root>/evals/`). `check`, `list`, `gate`, `candidates --company <id> --root <repository>`: run `python3 <jarvis-root>/scripts/evals_run.py <command>` and show its output. `run`: it calls the LLM tool and costs money - say which cases would run (`list`), ask once, then run it with the options given (`--stale`, `--suite`, `--case`, `--trials`, `--max-cost-usd`) and report the last line (`result=...`) and the failed graders. `add <candidate>`: dispatch `eval-writer` with the candidate's line of `candidates --json`, the project's artifacts path and the proposals folder; it writes outside the Jarvis repository and a person moves the case in. Reference: `<jarvis-root>/documents/evals.md` |
+| `/jarvis evals [check \| list \| gate \| run ... \| compare ... \| candidates \| add <candidate>]` | **Evals of Jarvis itself** (maintenance, not a feature; without the JEV and without dispatching a stack agent). They exist only in a clone of the Jarvis repository (`<jarvis-root>/evals/`). `check`, `list`, `gate`, `candidates --company <id> --root <repository>`: run `python3 <jarvis-root>/scripts/evals_run.py <command>` and show its output. `run` and `compare`: they call the LLM tool and cost money - say which cases would run (`list`) and, for `compare`, on how many models, ask once, then run it with the options given (`run`: `--stale`, `--suite`, `--case`, `--trials`, `--max-cost-usd`; `compare`: `--models`, `--role`, `--suite`, `--case`, `--trials`, `--max-cost-usd`) and report the last line (`result=...`) and the failed graders - for `compare`, the table per model and the suggestion per role (a cheaper model is only a suggestion: the person changes `agents.tools.<tool>.models`). `add <candidate>`: dispatch `eval-writer` with the candidate's line of `candidates --json`, the project's artifacts path and the proposals folder; it writes outside the Jarvis repository and a person moves the case in. Reference: `<jarvis-root>/documents/evals.md` |
+| `/jarvis feedback [<ID_Task>]` (alias `revisao`) | **What people said in the review of the pull requests the flow opened** (without the JEV). The company and the repository are the ones of the current folder, as in `jarvis-dev` (ask for the company when the configuration has more than one); every command takes `--company <id> --root <repository>`. Without `<ID_Task>`: `python3 <jarvis-root>/scripts/pr_feedback.py pending` and show it. With it: (1) `pr_feedback.py collect <ID_Task>` - it reads GitHub with the company's own token only; `OFF` or `NONE` ends here with its reason. (2) With `new` > 0, dispatch `pr-feedback-analyst` with the `ID_Task`, the company and the repository; show its summary. (3) `pr_feedback.py suggestions --json`: when there is a pending suggestion, show each line with its source and ask once which ones go into the project memory's `guidelines.md`; dispatch `project-memory-keeper` with the chosen lines only, then `pr_feedback.py suggestion <id> --status applied`, and `--status dismissed` for the ones the person refused (the ones left undecided stay pending). Never change the memory without that answer. Reference: `<jarvis-root>/documents/pr-feedback.md` |
 | `/jarvis version` (or `versao`, `--version`, "qual a versão do jarvis" / "which jarvis version") | Answer `Jarvis IA <version from the **Version:** line at the top>` in one line, without dispatching an agent or going through the JEV; to check the installed copy, `python3 <jarvis-root>/scripts/jarvis_version.py` |
 | `/jarvis` | Ask in one sentence what the user needs and show 3-4 examples |
 
@@ -98,7 +99,7 @@ Through the plugin the official name is `/jarvis:jarvis`; `/jarvis` works as lon
 
 ## First action: router JEV
 
-Every request **without a named agent** (no name, `@nome` or alias - those go straight to [Step 1](#step-1---explicit-agent); the `quick`, `dev`, `docs`, `agents`, `general-summary` and `version` commands of the table above do not go through the JEV either) goes through the JEV first, **before** reading files, opening the catalog or deliberating. The JEV (TypeSafe "System One") is a decision model, not an LLM: it picks the agent with calibrated confidence in ~100 ms and for a fraction of the cost of one of your turns. It uses the `jev` block at the **root** of the configuration file (the router runs before a company exists):
+Every request **without a named agent** (no name, `@nome` or alias - those go straight to [Step 1](#step-1---explicit-agent); the `quick`, `dev`, `docs`, `agents`, `general-summary`, `evals`, `feedback` and `version` commands of the table above do not go through the JEV either) goes through the JEV first, **before** reading files, opening the catalog or deliberating. The JEV (TypeSafe "System One") is a decision model, not an LLM: it picks the agent with calibrated confidence in ~100 ms and for a fraction of the cost of one of your turns. It uses the `jev` block at the **root** of the configuration file (the router runs before a company exists):
 
 ```
 python3 <jarvis-root>/scripts/jev_decide.py route --request "<pedido literal>" --root <repositório> [--category <categoria>]
@@ -291,6 +292,7 @@ Summary for routing, **generated from the agents' frontmatter** by `python setup
 | `jira-story` | Document or refine a story in Jira or as a GitHub issue, with technical refinement and test scenarios |
 | `memory-query` | Answer questions about the project from `.claude/memory/`, quoting it literally |
 | `phase-batch-worker` | *Internal to `jarvis-dev` (Execute batches) - not routable* |
+| `pr-feedback-analyst` | *Internal to the review feedback of Jarvis itself (`/jarvis feedback <ID_Task>`, the scheduled sweep of jarvis-sdlc) - not routable* |
 | `project-memory-keeper` | Create/update the project memory, READMEs, CONTEXT.md and ADRs after changes |
 | `pull-request-writer` | *Internal to `jarvis-dev` (Entrega stage) - not routable* |
 | `release-notes` | Release notes in Markdown (PDF optional) from the version, commits and PRs: breaking changes, security, features, fixes, deprecations |

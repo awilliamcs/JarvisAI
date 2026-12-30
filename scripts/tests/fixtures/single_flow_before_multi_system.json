@@ -937,7 +937,51 @@
    "waiting_s": 670.0,
    "wall_s": 3500.0
   },
-  "version": 4
+  "version": 4,
+  "owner_models": [
+   {
+    "owner": "main",
+    "model": "claude-teste-principal",
+    "tokens": {
+     "input": 90,
+     "output": 2750,
+     "cache_read": 18000,
+     "cache_write": 3600,
+     "cache_write_1h": 0,
+     "total": 24440,
+     "messages": 18
+    },
+    "cost": null
+   },
+   {
+    "owner": "verifier",
+    "model": "claude-teste-haiku",
+    "tokens": {
+     "input": 10,
+     "output": 900,
+     "cache_read": 9000,
+     "cache_write": 400,
+     "cache_write_1h": 0,
+     "total": 10310,
+     "messages": 2
+    },
+    "cost": null
+   },
+   {
+    "owner": "phase-batch-worker",
+    "model": "claude-teste-principal",
+    "tokens": {
+     "input": 10,
+     "output": 420,
+     "cache_read": 6000,
+     "cache_write": 400,
+     "cache_write_1h": 0,
+     "total": 6830,
+     "messages": 2
+    },
+    "cost": null
+   }
+  ]
  },
  "statistics.md": "---\ntask: NN-1234\nprojeto: meu-servico\natualizado_em: 2026-09-21T12:11:40\nstatus: concluída\nsessoes: 1\njarvis: <versão>\n---\n\n# Estatísticas - NN-1234\n\n> Gerado por `scripts/stats.py` a partir dos hooks e do transcript da sessão. Não edite à mão: o estado canônico fica em `statistics.json`, ao lado deste arquivo.\n\n**Status:** concluída (concluída) · **Etapa atual:** - · **Escopo:** Médio (informado) · **Perfil:** Completo · **Progresso:** 100% do processo (concluída)\n\n**Tempo ativo:** 47m10s · **Aguardando o usuário:** 11m10s (entre etapas: 10m40s) · **Início:** 2026-09-21T11:13:20\n\n**Tokens:** 41.6k - entrada 110 · saída 4.1k · cache lido 33k · cache gravado 4.4k (22 respostas)\n**Fim:** 2026-09-21T12:11:40 (concluída) · **Modelo:** claude-teste-principal (+ claude-teste-haiku) · **Agentes:** verifier ×2, business-validator ×1, feature-code-reviewer ×1, phase-batch-worker ×1, pull-request-writer ×1\n\n**Execuções:** 1 - visão agregada da feature (todas as execuções da skill neste ID_Task); cada execução N tem o seu `statistics_vN.md`, ao lado deste arquivo, e o painel mostra uma execução por vez (tabela no fim).\n\n## Etapas\n\n| Etapa | Status | Início | Fim | Ativo | Aguardando | Tokens (entrada / saída / cache) | Previsão restante |\n| ----- | ------ | ------ | --- | ----- | ---------- | -------------------------------- | ----------------- |\n| Constitution | ✅ concluída | 11:13 | 11:15 | 1m40s | 0s | 20 / 550 / 4.8k | - |\n| Specify | ✅ concluída | 11:20 | 11:30 | 9m30s | 30s | 20 / 1.2k / 4.8k | - |\n| Plan | ⏭ pulada | - | - | - | - | - | - |\n| Tasks | ✅ concluída | 11:35 | 11:40 | 5m00s | 0s | 10 / 200 / 2.4k | - |\n| Execute | ✅ concluída | 11:40 | 12:03 | 22m30s | 0s | 35 / 1.6k / 19.4k | - |\n| Validation | ✅ concluída | 12:03 | 12:04 | 1m00s | 0s | 20 / 400 / 4.8k | - |\n| Resume | ✅ concluída | 12:05 | 12:11 | 6m40s | 0s | 5 / 100 / 1.2k | - |\n\n## Execute\n\n- Tarefas: 3/3 concluídas (commits)\n- Retrabalho: 1 commit(s) depois do Verifier (correções do Verifier e da Validation)\n- Verifier (passo de encerramento do Execute): ✅ concluída - 11:56 → 12:03 · 6m40s ativo · 11.6k tokens\n\n## Subagentes\n\n| Agente | Etapa | Status | Início | Duração | Tokens |\n| ------ | ----- | ------ | ------ | ------- | ------ |\n| phase-batch-worker | Execute | concluído | 11:46 | 3m20s | 6.8k |\n| verifier | Execute | concluído | 11:56 | 5m00s | 10.3k |\n| business-validator | Validation | concluído | 12:03 | 0s | 0 |\n| feature-code-reviewer | Validation | concluído | 12:03 | 0s | 0 |\n| verifier | Validation | concluído | 12:04 | 0s | 0 |\n| pull-request-writer | Resume | concluído | 12:05 | 0s | 0 |\n\n## Gates\n\n| Script | Execuções | Falhas |\n| ------ | --------- | ------ |\n| `validate_constitution.py` | 2 | 1 |\n| `validate_spec.py` | 2 | 0 |\n| `validate_tasks.py` | 2 | 0 |\n| `validate_state.py` | 2 | 0 |\n| `validate_validation.py` | 2 | 0 |\n| `validate_resume.py` | 1 | 0 |\n\n## Prompt inicial\n\nNão registrado (gravado automaticamente quando a execução da skill abre).\n\n## Prompt Final (resumo da skill)\n\nNão registrado (a skill grava o resumo com `stats.py prompt` no início do fluxo).\n\n## Artefatos\n\n| Artefato | Grupo | Arquivo | Atualizado |\n| -------- | ----- | ------- | ---------- |\n| Tasks | Plan | [Plan/NN-1234/tasks.md](Plan/NN-1234/tasks.md) | <hora do arquivo> |\n| Estatísticas | Resume | [Resume/NN-1234/statistics.md](Resume/NN-1234/statistics.md) | <hora do arquivo> |\n| Estatísticas v1 | Resume | [Resume/NN-1234/statistics_v1.md](Resume/NN-1234/statistics_v1.md) | <hora do arquivo> |\n\n## JEV (TypeSafe)\n\nNenhuma decisão assistida pelo JEV nesta feature (JEV desabilitado para a empresa, ou não acionado).\n\n## Leitura de código\n\nSem leitura de código registrada (transcript indisponível).\n\n## RTK\n\nRTK desabilitado na configuração (`rtk.enabled`): sem economia a medir.\n\n## Execuções\n\n| Execução | Sessão | Início | Última atividade | Estado | Ativo | Tokens | Etapas concluídas nela |\n| -------- | ------ | ------ | ---------------- | ------ | ----- | ------ | ---------------------- |\n| v1 | `11111111` | 2026-09-21T11:13:20 | 2026-09-21T12:11:40 | concluída | 47m10s | 41.6k | Constitution, Specify, Tasks, Execute, Validation, Resume |\n",
  "statistics_v1.json": {
@@ -2128,6 +2172,50 @@
     "kind": "stage_start",
     "name": "Constitution",
     "at": "2026-09-21T11:13:20"
+   }
+  ],
+  "owner_models": [
+   {
+    "owner": "main",
+    "model": "claude-teste-principal",
+    "tokens": {
+     "input": 90,
+     "output": 2750,
+     "cache_read": 18000,
+     "cache_write": 3600,
+     "cache_write_1h": 0,
+     "total": 24440,
+     "messages": 18
+    },
+    "cost": null
+   },
+   {
+    "owner": "verifier",
+    "model": "claude-teste-haiku",
+    "tokens": {
+     "input": 10,
+     "output": 900,
+     "cache_read": 9000,
+     "cache_write": 400,
+     "cache_write_1h": 0,
+     "total": 10310,
+     "messages": 2
+    },
+    "cost": null
+   },
+   {
+    "owner": "phase-batch-worker",
+    "model": "claude-teste-principal",
+    "tokens": {
+     "input": 10,
+     "output": 420,
+     "cache_read": 6000,
+     "cache_write": 400,
+     "cache_write_1h": 0,
+     "total": 6830,
+     "messages": 2
+    },
+    "cost": null
    }
   ]
  },
