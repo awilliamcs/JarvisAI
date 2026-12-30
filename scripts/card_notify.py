@@ -38,6 +38,7 @@ TEXTS = {
         "LIMIT": "{key} stopped at {stage}: usage limit reached on every subscription and API key. It resumes by itself.",
         "question": "Question", "options": "Options", "reason": "Reason", "not_ready": "The card is not ready for development",
         "dashboard": "Dashboard",
+        "autonomous": "Autonomous decisions taken so far: {n} - listed in the comment \"{marker}\"",
         "dev_defaults": "Development decisions taken as assumptions in the planning - the OK approves them and the development follows them",
         "how_answer": "To answer: comment on this card starting with `{prefix}` followed by the answer.",
         "how_choice": "`{prefix} proceed` accepts the result as it is; any other text after `{prefix}` is the instruction of the fix.",
@@ -57,6 +58,7 @@ TEXTS = {
         "LIMIT": "{key} parou em {stage}: limite de uso atingido em todas as assinaturas e API keys. Ele retoma sozinho.",
         "question": "Pergunta", "options": "Opções", "reason": "Motivo", "not_ready": "O card não está pronto para o desenvolvimento",
         "dashboard": "Painel",
+        "autonomous": "Decisões autônomas tomadas até aqui: {n} - listadas no comentário \"{marker}\"",
         "dev_defaults": "Decisões de desenvolvimento tomadas como premissa no planejamento - o OK as aprova e o desenvolvimento as segue",
         "how_answer": "Para responder: comente neste card começando com `{prefix}` seguido da resposta.",
         "how_choice": "`{prefix} prosseguir` aceita o resultado como está; qualquer outro texto depois de `{prefix}` é a instrução da correção.",
@@ -127,6 +129,12 @@ def text(result, language="en", company="", replies=None, dashboard_url=None):
         if result.get("error"):
             lines.append(f"{t['reason']}: " + str(result["error"]).strip().splitlines()[0][:400])
         lines.append(t["how_resume" if replies else "how_manual_resume"].format(**values))
+    decided = result.get("autonomous_decisions") or []
+    if decided and status in ("NEEDS_INPUT", "FAILED", "LIMIT"):
+        # the run decided some things by itself before stopping: they are in their own comment on the card
+        import autonomous_decisions
+        marker = autonomous_decisions.texts(language)["marker"]
+        lines.append(t["autonomous"].format(n=len(decided), marker=marker))
     if dashboard_url:
         lines.append(f"{t['dashboard']}: {dashboard_url}")
     return "\n".join(lines)

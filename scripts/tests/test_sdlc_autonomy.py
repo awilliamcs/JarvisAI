@@ -435,6 +435,7 @@ class PublishedDecisionsRunTest(unittest.TestCase):
         self.assertEqual(len(self.posted), 1)   # told on the card although the card failed
         self.assertIn("Dates in the export: ISO or local? → ISO", self.posted[0])
         self.assertEqual(self.opened(), 0)   # no pull request yet: nothing to rewrite
+        self.assertIn("Autonomous decisions of the development: 3 - listed on the card", self.sent[-1])
 
     def test_card_parado_com_pull_request_publica_no_card(self):
         cfg = config()
@@ -507,6 +508,17 @@ class AutonomousNoticesTest(unittest.TestCase):
         self.assertIn("Decisões autônomas do desenvolvimento: 1", text)
         self.assertIn("Em aberto, o pull request segue como rascunho:* the CI is still red", text)
         self.assertNotIn("autônomas", slack_notify.end_text(dict(self.RESULT, autonomous_decisions=[], open_items=[]), "pt-BR"))
+        no_pr = slack_notify.end_text(dict(self.RESULT, status=sr.FAILED, pr_url=None), "pt-BR")
+        self.assertIn("Decisões autônomas do desenvolvimento: 1 - listadas no card", no_pr)
+
+    def test_aviso_de_parada_aponta_o_comentario_das_decisoes(self):
+        stopped = dict(self.RESULT, status=sr.FAILED, stage="execute", stop="autonomy-loop", error="asked again")
+        self.assertIn('Autonomous decisions taken so far: 1 - listed in the comment "[jarvis-sdlc] Autonomous decisions"',
+                      card_notify.text(stopped, "en"))
+        self.assertIn('Decisões autônomas tomadas até aqui: 1 - listadas no comentário "[jarvis-sdlc] Decisões autônomas"',
+                      card_notify.text(dict(stopped, status=sr.NEEDS_INPUT, question={"text": "?"}), "pt-BR"))
+        self.assertNotIn("Autonomous decisions", card_notify.text(dict(stopped, autonomous_decisions=[]), "en"))
+        self.assertNotIn("Autonomous decisions", card_notify.text(dict(stopped, status=sr.AWAITING_APPROVAL), "en"))
 
     def test_painel_conta_as_decisoes(self):
         import sdlc_dashboard
