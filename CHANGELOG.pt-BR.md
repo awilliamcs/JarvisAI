@@ -6,7 +6,7 @@ Versões do Jarvis IA. A fonte única da versão é o arquivo [`VERSION`](VERSIO
 `python setups/bump_version.py <nova>` (grava `VERSION`, `.claude-plugin/plugin.json`, as SKILL.md e os READMEs e abre a
 seção aqui e no [CHANGELOG.md](CHANGELOG.md)) e reinstale com `python setups/setup.py --non-interactive`. `/jarvis version` mostra a versão instalada.
 
-## [2.16.1] - 2026-12-30
+## [2.17] - 2026-12-30
 
 **Paradas do card que dizem o que fazer, e um painel que resiste a tentativas de adivinhar o token.** Correções
 encontradas ao documentar a 2.16.

@@ -6,7 +6,7 @@ Versions of Jarvis IA. The single source of the version is the [`VERSION`](VERSI
 `python setups/bump_version.py <new>` (writes `VERSION`, `.claude-plugin/plugin.json`, the SKILL.md files and the READMEs
 and opens the section here and in [CHANGELOG.pt-BR.md](CHANGELOG.pt-BR.md)) and reinstall with `python setups/setup.py --non-interactive`. `/jarvis version` shows the installed version.
 
-## [2.16.1] - 2026-12-30
+## [2.17] - 2026-12-30
 
 **Stops of a card that say what to do, and a dashboard that resists guessing.** Fixes found while documenting 2.16.
 
