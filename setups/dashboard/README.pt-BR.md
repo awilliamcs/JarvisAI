@@ -40,6 +40,9 @@ docker run -d --name jarvis-dashboard -p 127.0.0.1:8780:8780 -v jarvis-dashboard
   -e JARVIS_DASHBOARD_TOKEN -e JARVIS_DASHBOARD_READ_TOKEN jarvis-dashboard
 ```
 
+No contêiner todo visitante chega com o endereço da rede do Docker; atrás do proxy, acrescente
+`-e JARVIS_DASHBOARD_TRUST_PROXY=1` ao comando acima.
+
 - O servidor **não sobe sem um token** (16 caracteres ou mais).
 - O `JARVIS_DASHBOARD_TOKEN` envia e lê; o `JARVIS_DASHBOARD_READ_TOKEN`, quando definido, só lê - é esse que se
   entrega às pessoas. O navegador faz o login uma vez na página.

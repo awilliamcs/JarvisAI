@@ -39,6 +39,9 @@ docker run -d --name jarvis-dashboard -p 127.0.0.1:8780:8780 -v jarvis-dashboard
   -e JARVIS_DASHBOARD_TOKEN -e JARVIS_DASHBOARD_READ_TOKEN jarvis-dashboard
 ```
 
+In the container every visitor arrives from the address of Docker's network, so behind the proxy add
+`-e JARVIS_DASHBOARD_TRUST_PROXY=1` to the command above.
+
 - The server **does not start without a token** (16 characters or more).
 - `JARVIS_DASHBOARD_TOKEN` sends and reads; `JARVIS_DASHBOARD_READ_TOKEN`, when set, only reads - that is the one to
   give to people. The browser signs in once on the page.
