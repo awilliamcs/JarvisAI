@@ -37,7 +37,9 @@ What it checks (heuristic markdown inspection, not a full parser):
     ERROR  - last round with High or Medium > 0 (the stage only closes with a clean round; WARN with
              '**User decision**:' filled in - risk accepted by the user)
     ERROR  - finding without a resolution (open), 'Fixed' without a commit, or a High
-             'Discarded' without 'approved by the user'
+             'Discarded' without 'approved by the user' (with --autonomous - jarvis-sdlc after the OK, run decisions
+             autonomous - 'accepted risk (autonomous)' is accepted instead, and a '**User decision**:' that starts
+             with 'autonomous' closes the stage; without --autonomous both are an ERROR: no approval is presumed)
     ERROR  - cited commit (Fixes or fixed finding) outside the diff range
     WARN   - commit of a fixed finding that does not appear in the Fixes table
     WARN   - report with a High/Medium finding or a business item other than ✅ and no
@@ -277,6 +279,10 @@ def _check_business(body, root, errors, warnings, name):
     return signal
 
 
+AUTONOMOUS_RISK = "risco aceito (autônomo)"   # canonical form of "accepted risk (autonomous)" (labels/common.json)
+AUTONOMOUS_DECISION_RE = re.compile(r"^\W*(aut[ôo]nomo|autonomous)\b", re.IGNORECASE)
+
+
 def _user_decision(text):
     """The '**Decisão do usuário**:' line filled in (escalated after the last round), or None."""
     m = DECISION_RE.search(text)
@@ -286,11 +292,18 @@ def _user_decision(text):
     return value
 
 
-def _check_review(body, errors, warnings, name, decision=None):
+def _check_review(body, errors, warnings, name, decision=None, autonomous=False):
     """Rounds of the Code review. Returns (any High/Medium?, hashes of the fixed findings).
 
     With the user decision recorded (escalated after round 5), more than 5 rounds and a last round
-    with High/Medium become a warning: the user decided, and the report says what."""
+    with High/Medium become a warning: the user decided, and the report says what. With `autonomous` (jarvis-sdlc
+    after a person's OK, run decisions autonomous) the agent's own decision counts the same way: a High finding it could
+    not fix is 'accepted risk (autonomous)', and the decision line starts with 'autonomous'. Without it, both are
+    refused - an approval of a person is never presumed."""
+    if decision and AUTONOMOUS_DECISION_RE.match(decision) and not autonomous:
+        errors.append(f"{name}: '{_b('Decisão do usuário')}' is a decision of the agent ('{decision[:40]}') - only the "
+                      "unattended flow after a person's OK takes it (--autonomous); here a person decides")
+        decision = None
     escalated = warnings if decision else errors
     rounds = _rounds(body)
     high, medium, low_name = _b("Alto"), _b("Médio"), _b("Baixo")
@@ -323,7 +336,8 @@ def _check_review(body, errors, warnings, name, decision=None):
                     errors.append(f"{name}: finding {fid} '{_b('Corrigido')}' without the hash of the fix commit")
                 fixed += [h.lower() for h in hashes]
             elif "descartado" in low:
-                if re.search(r"\|\s*Alto\s*\|", r, re.IGNORECASE) and "aprovado pelo usuário" not in low:
+                accepted = "aprovado pelo usuário" in low or (autonomous and AUTONOMOUS_RISK in low)
+                if re.search(r"\|\s*Alto\s*\|", r, re.IGNORECASE) and not accepted:
                     errors.append(
                         f"{name}: {high} finding {fid} discarded without '{_b('aprovado pelo usuário')}' - "
                         f"a {high} finding is only discarded with approval"
@@ -374,7 +388,7 @@ def _check_lessons(signal, project_dir, warnings, name):
         warnings.append(hint)
 
 
-def check_report(text, fdir, name, root):
+def check_report(text, fdir, name, root, autonomous=False):
     """(errors, warnings) of a feature's final-validation.md.
 
     The report is read in the canonical structure (Portuguese names): a report with the structure in English,
@@ -396,7 +410,7 @@ def check_report(text, fdir, name, root):
     review = _find_section(sections, "Code review")
     fixed = []
     if review is not None:
-        s, fixed = _check_review(review, errors, warnings, name, _user_decision(text))
+        s, fixed = _check_review(review, errors, warnings, name, _user_decision(text), autonomous)
         signal |= s
     _check_commits(_find_section(sections, "Correções") or "", fixed, root, rng, errors, warnings, name)
     _check_lessons(signal, vs._project_dir(fdir), warnings, name)
@@ -420,6 +434,9 @@ def main(argv=None):
     p.add_argument("target", help="Task ID (Jira key or slug) or the Plan/<ID_Task> directory")
     p.add_argument("--no-chain", action="store_true", help="does not chain the completion gate (validate_state)")
     p.add_argument("--strict", action="store_true", help="Treats warnings as errors")
+    p.add_argument("--autonomous", action="store_true",
+                   help="jarvis-sdlc after a person's OK, run decisions autonomous: the agent's own decision on a High "
+                        "finding it could not fix ('accepted risk (autonomous)') is accepted")
     jp.add_arguments(p)
     args = p.parse_args(argv)
 
@@ -437,7 +454,7 @@ def main(argv=None):
         errors.append(f"{name}: {os.path.basename(path)} missing in {fdir} - the Validation stage is mandatory before the Entrega")
     else:
         with open(path, encoding="utf-8", errors="replace") as f:
-            e, w = check_report(f.read(), fdir, name, root)
+            e, w = check_report(f.read(), fdir, name, root, args.autonomous)
         errors += e
         warnings += w
 

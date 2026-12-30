@@ -289,6 +289,23 @@ class TestValidateValidationLanguages(tv.GitEnv):
         repo, fdir = self.validation_feature(ok, name="r5")
         self.assertEqual(self.run_val(fdir, repo, "--no-chain")[0], 0)
 
+    def test_decisao_autonoma_so_com_autonomous(self):
+        fixed = "| R1-01 | High | `src/a.py:1` | Bug | Fixed | `{fix}` |"
+        risk = FINAL_VALIDATION_EN.replace(fixed, "| R1-01 | High | `src/a.py:1` | Bug | Discarded - accepted risk "
+                                                  "(autonomous): the fix needs a schema change | - |")
+        self.assert_fails(risk, "High / Alto finding R1-01 discarded without", "a1")
+        repo, fdir = self.validation_feature(risk, name="a2")
+        rc, out = self.run_val(fdir, repo, "--no-chain", "--autonomous")
+        self.assertEqual(rc, 0, out)
+        extra = "\n".join(f"### Round {n}\n\n**Findings**: High 0 · Medium 0 · Low 0\n" for n in (3, 4, 5, 6))
+        rounds = FINAL_VALIDATION_EN.replace("## Fixes", extra + "\n## Fixes").replace(
+            "**Rounds**: 2/5", "**Rounds**: 6/5\n**User decision**: autonomous - sixth round, the finding was close to fixed")
+        self.assert_fails(rounds, "is a decision of the agent", "a3")
+        repo, fdir = self.validation_feature(rounds, name="a4")
+        rc, out = self.run_val(fdir, repo, "--no-chain", "--autonomous")
+        self.assertEqual(rc, 0, out)
+        self.assertIn("WARN  NN-1: 6 code review rounds", out)
+
     def test_commit_fora_do_intervalo_reprova(self):
         self.assert_fails(FINAL_VALIDATION_EN.replace("| `{fix}` | R1-01 |", "| `deadbee` | R1-01 |"),
                           "the commit deadbee cited in the report is not a commit of the range")

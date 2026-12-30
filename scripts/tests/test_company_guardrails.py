@@ -307,6 +307,7 @@ class OrchestratorTest(unittest.TestCase):
     def test_fail_in_the_run_segment_blocks_the_card_like_any_question(self):
         moves = []
         orch = self.make()
+        orch.ctx.block["run_decisions"] = "ask"   # autonomous (the default) fixes and then accepts: test_sdlc_autonomy
         orch.jira = lambda c, status, comment=None: moves.append((status, comment))
         orch.ctx.guardrails = None
         orch.plan()

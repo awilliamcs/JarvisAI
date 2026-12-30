@@ -13,6 +13,7 @@ open_pr.py - the branch and the pull request of one card in jarvis-sdlc, and the
                  CI check on (`companies[].ci.enabled`, the default), it is opened as a draft: ci_status.py marks it
                  ready for review when the checks of that commit are green. The pull requests go to
                  <artifacts>/Plan/<KEY>/pull-requests.json (base, url, number, draft), read by the dashboard.
+                 --draft opens it as a draft whatever the configuration (jarvis-sdlc, when the run left something open).
   check <KEY>    whether the flow opens the pull request: `result=ON bases=<targets> [agent=<name>]`, or `result=OFF
                  reason=...` (pr.enabled = false, no remote, a forge other than GitHub). A broken pull request agent
                  exits with AGENT_INVALID. jarvis-dev asks it before the Entrega: ON makes pull-request.md mandatory.
@@ -574,6 +575,8 @@ def main(argv=None):
     p.add_argument("key")
     jp.add_arguments(p)
     p.add_argument("--config", default=None, help=argparse.SUPPRESS)
+    p.add_argument("--draft", action="store_true",
+                   help="open: the pull request is opened as a draft whatever the configuration (something was left open)")
     args = p.parse_args(argv)
     if not args.company:
         print("open_pr: --company is required", file=sys.stderr)
@@ -625,7 +628,7 @@ def main(argv=None):
         import ci_status
         ci_on = ci_status.settings(card_ready.company_block(cfg, company["id"], "ci"))["enabled"]
         found = open_all(root, block, company["id"], args.key, text, pushed=pushed,
-                         draft=True if ci_on and ci_status.github_remote(root) else None)
+                         draft=True if args.draft or (ci_on and ci_status.github_remote(root)) else None)
         if not found:
             print("result=DISABLED")
             return 0

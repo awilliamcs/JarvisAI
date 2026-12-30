@@ -2,7 +2,9 @@
 
 Planning: several independent questions in one stop (`questions`, at most 4), joined into one numbered message;
 "accept the recommendations" written out as the recommended options; the Development Decisions taken as assumptions
-sent with the request for the OK. No test calls an LLM, Jira, Slack or git."""
+sent with the request for the OK. Development (sdlc.run_decisions = autonomous, the default): a question a stage asks
+anyway takes its recommended answer, and every stop of the orchestrator has a default - each one recorded as an
+autonomous decision, with what it left open keeping the pull request a draft. No test calls an LLM, Jira, Slack or git."""
 
 import os
 import sys
@@ -13,12 +15,20 @@ import unittest
 HERE = os.path.dirname(os.path.abspath(__file__))
 SCRIPTS = os.path.dirname(HERE)
 sys.path.insert(0, SCRIPTS)
+sys.path.insert(0, HERE)
 
 import card_notify  # noqa: E402
+import decisions_log  # noqa: E402
+import jarvis_company as jc  # noqa: E402
 import sdlc_result as sr  # noqa: E402
 import sdlc_run  # noqa: E402
 import slack_notify  # noqa: E402
 import validate_spec  # noqa: E402
+from test_ci_status import CiGates  # noqa: E402
+from test_company_guardrails import FINDING, RULES, check  # noqa: E402
+from test_sdlc import CARD, FakeGates, FakeTool, config  # noqa: E402
+from test_sdlc_acceptance import Scripts  # noqa: E402
+from test_sdlc_review import HIGH, review  # noqa: E402
 
 CLARIFY = """# Clarify of Export
 
@@ -133,6 +143,199 @@ class DevelopmentDefaultsTest(unittest.TestCase):
         self.assertIn("@jarvis ok", note)
         plain = slack_notify.end_text(dict(result, dev_defaults=[]), "en")
         self.assertNotIn("Development decisions", plain)
+
+
+ASK_FORMAT = {"status": "needs_input", "summary": "a decision", "question": {
+    "text": "Dates in the export: ISO or local?", "options": ["ISO", "local"], "recommended": "ISO", "stop": "clarify-question"}}
+
+
+class AutonomousRunTest(unittest.TestCase):
+    def setUp(self):
+        self.tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(self.tmp.cleanup)
+        self.dir = os.path.join(self.tmp.name, "Plan", "NN-1", "sdlc")
+        self.task_dir = os.path.dirname(self.dir)
+
+    def make(self, script=None, gates=None, cfg=None, acceptance=False, ci=False):
+        ctx = sdlc_run.Context("NN-1", "acme", self.tmp.name, self.dir, cfg=cfg or config(), tool="claude")
+        self.tool, self.gates = FakeTool(script), gates or FakeGates()
+        self.comments = []
+        return sdlc_run.Orchestrator(ctx, agent=self.tool, gate=self.gates, out=lambda *_: None, jira=lambda *a, **k: None,
+                                     acceptance=lambda c: acceptance, ci=lambda c: ci, comment=self.comments.append)
+
+    def developed(self, orch, guardrails=None):
+        orch.plan()
+        orch.approve("Maria Souza", "https://x/p1")
+        if guardrails:
+            orch.ctx.guardrails = guardrails
+        return orch.run(CARD)
+
+    def decisions(self):
+        return sr.load(self.dir).get("autonomous_decisions") or []
+
+    def pr_gate(self):
+        return next(g for g in self.gates.calls if g[0] == "open_pr.py")
+
+    def prompt_of(self, stage, n):
+        return self.tool.prompts[[i for i, c in enumerate(self.tool.calls) if c == stage][n]]
+
+    # -- a question of a stage -------------------------------------------------- #
+
+    def test_padrao_e_autonomo(self):
+        self.assertEqual(sdlc_run.run_decisions({}), "autonomous")
+        self.assertEqual(sdlc_run.run_decisions({"run_decisions": "ask"}), "ask")
+        self.assertEqual(sdlc_run.run_decisions({"run_decisions": "whatever"}), "autonomous")
+
+    def test_resposta_recomendada(self):
+        pick = sdlc_run.recommended_answer
+        self.assertEqual(pick(ASK_FORMAT["question"]), "ISO")
+        self.assertEqual(pick({"options": ["a", "b"]}), "a")
+        self.assertEqual(pick({"items": [{"recommended": "x"}, {"options": ["y", "z"]}]}), "1: x; 2: y")
+        self.assertIsNone(pick({"items": [{"text": "open"}]}))
+        self.assertIsNone(pick({"text": "open question"}))
+
+    def test_pergunta_no_execute_vira_decisao_autonoma(self):
+        orch = self.make({"execute": [dict(ASK_FORMAT)]})
+        self.assertEqual(self.developed(orch), 0)
+        self.assertEqual(self.tool.calls.count("execute"), 2)
+        answers = sr.read_jsonl(self.dir, sr.ANSWERS_FILE)
+        self.assertEqual([(a["stage"], a["text"], a["by"]) for a in answers], [("execute", "ISO", sdlc_run.AUTONOMOUS_BY)])
+        self.assertIn("ISO", self.prompt_of("execute", 1))   # the answer goes to the stage that runs again
+        made = self.decisions()
+        self.assertEqual([(d["stage"], d["stop"], d["decision"]) for d in made], [("execute", "clarify-question", "ISO")])
+        self.assertNotIn("open", made[0])
+        log = decisions_log.read_log(self.task_dir)
+        self.assertEqual([(e["stage"], e["kind"], e["by"], e["decision"]) for e in log
+                          if e["by"] == "autonomous"], [("Execute", "gap", "autonomous", "ISO")])
+        self.assertNotIn("--draft", self.pr_gate())   # nothing left open
+
+    def test_pergunta_no_planejamento_continua_com_as_pessoas(self):
+        orch = self.make({"specify": [dict(ASK_FORMAT)]})
+        self.assertEqual(orch.plan(), 10)
+        self.assertEqual(sr.load(self.dir)["stop"], "clarify-question")
+        self.assertEqual(self.decisions(), [])
+
+    def test_modo_ask_mantem_a_parada(self):
+        orch = self.make({"execute": [dict(ASK_FORMAT)]}, cfg=config(run_decisions="ask"))
+        self.assertEqual(self.developed(orch), 10)
+        result = sr.load(self.dir)
+        self.assertEqual((result["stage"], result["stop"]), ("execute", "clarify-question"))
+
+    def test_pergunta_sem_recomendacao_volta_com_a_instrucao(self):
+        ask = {"status": "needs_input", "summary": "x", "question": {"text": "What now?", "stop": "clarify-question"}}
+        orch = self.make({"execute": [ask]})
+        self.assertEqual(self.developed(orch), 0)
+        self.assertIn("run decisions of this card are autonomous", self.prompt_of("execute", 1))
+        self.assertEqual(self.decisions(), [])
+
+    def test_estagio_que_insiste_em_perguntar_falha_o_card(self):
+        orch = self.make({"execute": [dict(ASK_FORMAT) for _ in range(5)]})
+        self.assertEqual(self.developed(orch), 1)
+        result = sr.load(self.dir)
+        self.assertEqual((result["status"], result["stop"]), (sr.FAILED, "autonomy-loop"))
+        self.assertEqual(len(self.decisions()), sdlc_run.AUTONOMY_LOOP)
+
+    # -- the stops of the orchestrator ------------------------------------------- #
+
+    def test_guardrail_corrige_duas_vezes_e_aceita(self):
+        path = os.path.join(self.tmp.name, "guard.md")
+        write(path, RULES)
+        orch = self.make({"guardrail": [check("PASS")] + [check("FAIL", FINDING)] * 3 + [check("PASS")] * 6})
+        self.assertEqual(self.developed(orch, jc.normalize_guardrails(path)), 0)
+        self.assertEqual(self.tool.calls.count("execute"), 3)
+        execute = sr.stage_entry(sr.load(self.dir), "execute")
+        self.assertEqual(execute["guardrail"]["accepted_by"], sdlc_run.AUTONOMOUS_BY)
+        self.assertEqual([d["decision"].split(":")[0] for d in self.decisions()], ["fix", "fix", "proceed"])
+        self.assertIn("guardrails check", sr.load(self.dir)["open_items"][0])
+        self.assertIn("--draft", self.pr_gate())
+
+    def test_testes_de_aceitacao_falhando_publica_como_rascunho(self):
+        scripts = Scripts(verdicts=("FAIL",))
+        orch = self.make(gates=scripts, acceptance=True)
+        self.assertEqual(self.developed(orch), 0)
+        waive = next(c for c in scripts.calls if "--waive" in c)
+        self.assertIn("unattended run", waive[waive.index("--waive") + 1])
+        made = self.decisions()
+        self.assertEqual([d["stop"] for d in made], ["acceptance-rounds"])
+        self.assertIn("CT-02 failed", made[0]["decision"])
+        self.assertIn("--draft", next(c for c in scripts.calls if c[0] == "open_pr.py"))
+
+    def test_testes_de_aceitacao_sem_preparo_seguem_sem_eles(self):
+        scripts = Scripts(prepare="INVALID")
+        orch = self.make(gates=scripts, acceptance=True)
+        self.assertEqual(self.developed(orch), 0)
+        self.assertNotIn("tests", self.tool.calls)
+        self.assertEqual([d["stop"] for d in self.decisions()], ["acceptance-invalid"])
+        self.assertTrue(any("--waive" in c for c in scripts.calls))
+
+    def test_ci_vermelha_depois_das_rodadas_entrega_como_rascunho(self):
+        cfg = config()
+        cfg["companies"][0]["ci"] = {"max_rounds": 1}
+        orch = self.make(gates=CiGates(["RED", "RED"]), cfg=cfg, ci=True)
+        self.assertEqual(self.developed(orch), 0)
+        ci = sr.stage_entry(sr.load(self.dir), "ci")
+        self.assertEqual(ci["accepted_by"], sdlc_run.AUTONOMOUS_BY)
+        self.assertIn("kept as a draft", ci["summary"])
+        self.assertNotIn("ready", [c[1] for c in self.gates.calls if c[0] == "ci_status.py"])
+        self.assertEqual([d["stop"] for d in self.decisions()], ["ci-red"])
+
+    def test_ci_ainda_rodando_entrega_como_rascunho(self):
+        orch = self.make(gates=CiGates(["PENDING"]), ci=True)
+        self.assertEqual(self.developed(orch), 0)
+        self.assertNotIn("ready", [c[1] for c in self.gates.calls if c[0] == "ci_status.py"])
+        self.assertEqual([d["stop"] for d in self.decisions()], ["ci-pending"])
+
+    def test_ci_verde_sem_nada_em_aberto_marca_pronto(self):
+        orch = self.make({"execute": [dict(ASK_FORMAT)]}, gates=CiGates(["GREEN"]), ci=True)
+        self.assertEqual(self.developed(orch), 0)
+        self.assertIn("ready", [c[1] for c in self.gates.calls if c[0] == "ci_status.py"])
+
+    def test_sem_ci_exigida_continua_perguntando(self):
+        cfg = config()
+        cfg["companies"][0]["ci"] = {"required": True}
+        orch = self.make(gates=CiGates(["NONE"]), cfg=cfg, ci=True)
+        self.assertEqual(self.developed(orch), 10)
+        self.assertEqual(sr.load(self.dir)["stop"], "ci-none")
+
+    def test_conflito_com_a_base_publica_como_esta(self):
+        class ConflictGates(FakeGates):
+            def __call__(self, argv, ctx):
+                if argv[0] == "push_feature.py" and "--allow-conflict" not in argv:
+                    self.calls.append(argv)
+                    return 5, "result=CONFLICT base=origin/main files=1"
+                return super().__call__(argv, ctx)
+        orch = self.make(gates=ConflictGates())
+        self.assertEqual(self.developed(orch), 0)
+        pushes = [g for g in self.gates.calls if g[0] == "push_feature.py"]
+        self.assertEqual(["--allow-conflict" in g for g in pushes], [False, True])
+        self.assertEqual(sr.stage_entry(sr.load(self.dir), "push")["conflict_accepted_by"], sdlc_run.AUTONOMOUS_BY)
+        self.assertIn("--draft", self.pr_gate())
+
+    def test_revisao_sem_rodadas_encerra_com_os_achados_abertos(self):
+        orch = self.make({"review": [review(HIGH)]}, cfg=config(review={"max_rounds": 1, "blocking": None}))
+        self.assertEqual(self.developed(orch), 0)
+        self.assertEqual(orch.review(), 0)
+        rounds = sr.load(self.dir)["review"]["rounds"]
+        self.assertEqual(rounds[-1]["accepted_by"], sdlc_run.AUTONOMOUS_BY)
+        self.assertEqual([d["stop"] for d in self.decisions()], ["review-rounds"])
+        self.assertTrue(any("accepted by jarvis (autonomous)" in c for c in self.comments))
+
+
+class DecisionsLogAutonomousTest(unittest.TestCase):
+    def test_autor_autonomo_e_filtro(self):
+        import contextlib
+        import io
+        with tempfile.TemporaryDirectory() as plan:
+            decisions_log.record(plan, "Execute", "gap", "c", "q1", "d1", by="autônomo")
+            decisions_log.record(plan, "Specify", "gap", "c", "q2", "d2")
+            self.assertEqual([e["by"] for e in decisions_log.read_log(plan)], ["autonomous", "user"])
+            self.assertIn("decisão autônoma, sem pergunta", decisions_log.render_md(decisions_log.read_log(plan), "pt-BR"))
+            self.assertIn("autonomous decision, no question asked", decisions_log.render_md(decisions_log.read_log(plan), "en"))
+            out = io.StringIO()
+            with contextlib.redirect_stdout(out):
+                decisions_log.main(["list", plan, "--by", "autonomo"])
+            self.assertIn("q1", out.getvalue())
+            self.assertNotIn("q2", out.getvalue())
 
 
 if __name__ == "__main__":

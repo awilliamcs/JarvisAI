@@ -121,6 +121,10 @@
     [
       "aprovado pelo usuário",
       "approved by the user"
+    ],
+    [
+      "risco aceito (autônomo)",
+      "accepted risk (autonomous)"
     ]
   ]
 }
