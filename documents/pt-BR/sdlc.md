@@ -58,8 +58,10 @@ Regras que não cedem:
   card: a etapa fica com a Decisão de Desenvolvimento, senão com uma resposta anterior de uma pessoa, senão com a opção
   mais razoável, e a registra como decisão autônoma. Uma pergunta que a etapa escreve mesmo assim é respondida com a
   recomendação dela (a etapa que continua perguntando depois de 3 respostas falha o card), e cada parada do
-  orquestrador abaixo tem um padrão. Toda decisão autônoma vai para uma seção da descrição do pull request, para um
-  comentário no card (atualizado, não repetido), para a mensagem final do Slack e para o painel central; o que uma
+  orquestrador abaixo tem um padrão. No fim de toda execução - concluída, parada ou com falha - toda decisão autônoma,
+  as do orquestrador e as que uma etapa registrou sozinha, vai para um comentário no card (atualizado, não repetido),
+  para uma seção da descrição do pull request quando ele existe (um pull request mesclado nesse meio-tempo fica como
+  está), para a mensagem final do Slack e para o painel central; o aviso de parada no card diz quantas são. O que uma
   delas deixa em aberto - testes de aceitação ou CI não verdes, conflito com a base, achado de guardrail - mantém o pull
   request como rascunho. `run_decisions: ask` mantém cada uma dessas paradas como pergunta para uma pessoa.
 - **Gate vermelho nunca é pulado.** A etapa roda de novo com a saída do gate, até `sdlc.attempts` (padrão 3); depois o
