@@ -992,4 +992,5 @@ def _run_level(args, level, template, feature, log_path, tasks_path, root, run_r
 
 
 if __name__ == "__main__":
-    raise SystemExit(main())
+    import gate_signal  # tells the statistics this run, when no hook of the tool does
+    raise SystemExit(gate_signal.run("run_gate", main))

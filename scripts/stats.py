@@ -2770,6 +2770,12 @@ def consolidate(target, t_now=None, aggregate=True):
     all_events = read_jsonl(target.events)
     all_events.sort(key=lambda e: e.get("ts", 0))
     events, flow_end, next_tk, first_flow = flow_events(all_events, target)
+    # A gate reporting its own run (gate_signal.py) is the fallback of a session without hooks: once a hook of the tool
+    # has written to this flow, the hooks tell everything and the self-reports are left out (nothing counted twice).
+    hooks_seen = any(from_hooks(e) for e in events)
+    self_reports = sum(1 for e in events if e.get("src") == SELF_SRC and e.get("t") == "gate")
+    if hooks_seen:
+        events = [e for e in events if e.get("src") != SELF_SRC]
 
     sessions = {}
     for e in events:
@@ -2927,7 +2933,6 @@ def consolidate(target, t_now=None, aggregate=True):
         prev = read_json(target.json) or {}
         language = resolve_md_language(company, stored=prev.get("language") if prev.get("company") == company else None)
     jev_summary = summarize_jev(reconcile_jev(events, target.project_dir, target.task))
-    hooks_seen = any(e.get("t") in HOOK_EVENT_TYPES for e in events)
 
     # ---- signals in order
     def classified(cmd, ok, verdicts):
@@ -3320,6 +3325,8 @@ def consolidate(target, t_now=None, aggregate=True):
         "profile": profile,  # full | quick (compact flow); runs without the event are full
         "tokens_available": tokens_available,
         "hooks_seen": hooks_seen,
+        # gates that told their own run (session without hooks; gate_signal.py) - only when there is one
+        **({"self_reports": self_reports} if self_reports and not hooks_seen else {}),
         "model": primary_model,
         "models": model_rows,
         "agents_used": agents_rows,
@@ -3858,6 +3865,8 @@ def aggregate_task(store, project, project_dir, task, t_now=None):
         "profile": profile,
         "tokens_available": any(s.get("tokens_available") for s in sessions),
         "hooks_seen": any(s.get("hooks_seen") for s in sessions),
+        **({"self_reports": sum(s.get("self_reports") or 0 for s in sessions)}
+           if any(s.get("self_reports") for s in sessions) else {}),
         "model": model, "models": model_rows, "agents_used": agents_rows,
         "prompt": prompt,
         "jev": _merge_jev([s.get("jev") for s in sessions]),
@@ -5535,11 +5544,12 @@ def handle_hook(payload, store, tool=None):
     if not sid or not ev:
         return None
     ts = now()
-    external = tool in ("codex", "antigravity")  # a hooks.json tool: no Claude transcript, the exit code tells
+    self_mode = tool == "self"  # a gate reporting its own run (gate_signal.py): no hook of the tool saw the command
+    external = tool in ("codex", "antigravity", "self")  # no Claude transcript there: the exit code tells
     codex = tool == "codex"
     # Codex / Antigravity: their session file is not read as a transcript (`tp` stays empty); the path is kept only as information
     st, fresh = load_session(store, sid, payload.get("cwd"), None if external else payload.get("transcript_path"))
-    if external and st.get("tool") != tool:
+    if external and not self_mode and st.get("tool") != tool:
         st["tool"] = tool
         if payload.get("transcript_path"):
             st["rollout"] = payload.get("transcript_path")
@@ -5632,6 +5642,9 @@ def handle_hook(payload, store, tool=None):
             records.append(dict(used, t="usage", ts=ts, sid=sid, model=payload.get("model") or None,
                                 aid=payload.get("agent_id") or None))
 
+    if self_mode:
+        for r in records:
+            r["src"] = SELF_SRC
     target = target_for(store, st)
     with target.lock():
         append_jsonl(target.events, _stamp(st, records))
@@ -5651,6 +5664,56 @@ def handle_hook(payload, store, tool=None):
     if important:  # only stage events (gate, commit, subagent, stop, prompt, skill, session, mark, scope) start the dashboard
         ensure_dashboard(store, wait=0.0)  # the URL is shown by the skill (stats.py url), not by the hook
     save_session(store, st)
+
+
+SELF_SRC = "self"  # `src` of an event a gate wrote about its own run (gate_signal.py), not a hook of the tool
+SELF_OPTS = ("--root", "--project", "--base", "--group", "--company")
+
+
+def from_hooks(e):
+    """Did a hook of the tool write this event? (a gate reporting its own run is not a hook)"""
+    return e.get("t") in HOOK_EVENT_TYPES and e.get("src") != SELF_SRC
+
+
+def self_report(script, argv, code, store=None):
+    """A gate script (or jarvis_paths.py) records its own run, for a session no hook of the tool is watching.
+
+    It goes through the same path as the hook of a shell command (handle_hook): the command binds the feature, tells the
+    lane in multi-system mode and becomes `gate` events - marked `src: self`. Only in a session with a run opened by
+    `stats.py start` (the first action of every run): a gate run by hand, or by a test, records nothing. The session is the one of the tool or, with
+    none, the manual session of the project (the one `stats.py start` opened), resolved with the --root/--company/--group/
+    --project/--base of the gate itself. Called by gate_signal.report, which swallows any error.
+    """
+    import argparse
+    import contextlib
+    import io
+    if script not in SKILL_SCRIPTS or not stats_enabled():
+        return False
+    args = argparse.Namespace(root=".", project=None, base=None, group=None, company=None)
+    argv = [str(a) for a in argv]
+    for i, a in enumerate(argv):
+        for opt in SELF_OPTS:
+            if a == opt and i + 1 < len(argv):
+                setattr(args, opt[2:], argv[i + 1])
+            elif a.startswith(opt + "="):
+                setattr(args, opt[2:], a.split("=", 1)[1])
+    store = store or Store.from_env(args.base)
+    if store is None:
+        return False
+    with contextlib.redirect_stderr(io.StringIO()), contextlib.redirect_stdout(io.StringIO()):
+        try:
+            st = _current_session(store, args)  # warns on stderr and exits with 2 on a bad path: neither reaches the gate
+        except SystemExit:
+            return False
+        if not st.get("project_dir") or not st.get("ex"):
+            return False  # no run opened by `stats.py start` in this session: a gate run by hand (or by a test) records nothing
+        if st.get("tp") or st.get("tool"):  # the hooks of the tool are registering this session: they record the command
+            return False
+        save_session(store, st)
+        command = "python " + shlex.join([f"{script}.py"] + [a.replace("\\", "/") for a in argv])
+        handle_hook({"hook_event_name": "PostToolUse", "session_id": st["sid"], "cwd": st.get("cwd"), "tool_name": "Bash",
+                     "tool_input": {"command": command}, "tool_response": {"exit_code": int(code or 0)}}, store, tool="self")
+    return True
 
 
 def cmd_ask_link(_args=None):
@@ -6157,6 +6220,10 @@ def cmd_inicio(args):
         print(rtk_bridge.status()["label"])
     except Exception:  # noqa: BLE001 - statistics never get in the way of the skill
         print("RTK in an unknown state (rtk_bridge.py failed)")
+    if not st.get("tp") and not st.get("tool") and not jarvis_paths.env_session_id():
+        # No session of a tool with hooks (e.g. GitHub Copilot): the gates tell the dashboard their own run (gate_signal.py)
+        print("no hooks in this session: the dashboard follows the stages by the gates you run (validate_*.py, check_commit.py, "
+              "run_gate.py) - never skip one; tokens and subagents are not available; `stats.py mark <stage>` corrects a stage")
     return 0 if url else 1
 
 

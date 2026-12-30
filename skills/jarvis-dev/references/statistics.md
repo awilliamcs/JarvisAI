@@ -327,17 +327,21 @@ The scope comes from `stats.py scope` (announcement of the sizing) or, without i
 
 ## Harness without hooks
 
-Without hooks (e.g. GitHub Copilot), the orchestrator marks the stages:
+Without hooks (GitHub Copilot, or Codex / Antigravity before their hooks are trusted) nothing watches the commands of the session. The scripts tell the dashboard themselves: once `stats.py start` opened the run, every gate (`validate_*.py`, `check_commit.py`, `run_gate.py`) and `jarvis_paths.py` records its own run when it ends (`scripts/gate_signal.py`) - the same record the hook would write, marked `src: self`. So the stages follow the gates in any tool, as long as the gates run as the skill says (with `--checkpoint` where it asks): **a gate that was skipped is a stage the dashboard does not see**.
+
+- A gate run without an open run (by hand, in a test) records nothing.
+- The self-reports are used only while the flow has no event from a real hook: the first one that arrives makes the consolidation ignore them, so nothing is counted twice. When the hooks are already registering the session, the gate does not even write.
+- `statistics.json` says how the stages were learned: `hooks_seen: false` with `self_reports > 0` = by the gates; the dashboard shows a notice with what is not available in that case (tokens, model, subagents and the waits for the user come from the hooks and from the Claude Code transcript).
+- A `git commit` is not a script of the skill: without hooks a task shows as completed when its boxes are checked in `tasks.md`.
+- What no gate tells is marked by hand - it is what the compact flow and the documentation flow already do:
 
 ```bash
-python3 <jarvis-root>/scripts/stats.py mark constitution
-python3 <jarvis-root>/scripts/stats.py mark specify --task <ID_Task>
+python3 <jarvis-root>/scripts/stats.py mark specify --task <ID_Task>   # corrects the stage from this point on
 python3 <jarvis-root>/scripts/stats.py scope Medium
-...
 python3 <jarvis-root>/scripts/stats.py mark end
 ```
 
-Each mark opens the stage; the next mark closes the previous one. Without a transcript, there are no tokens. In Claude Code do not run `mark`: the hooks already do that, and a manual mark creates one extra segment.
+Each mark opens the stage; the next mark closes the previous one. In Claude Code do not run `mark` in the full flow: the hooks already tell the stages, and a manual mark creates one extra segment. The Copilot copy of the skill carries these rules right after its title (`setups/install.py › COPILOT_NOTES`), and `stats.py start` prints `no hooks in this session: ...` when no session of a tool with hooks is known.
 
 ---
 
@@ -373,6 +377,7 @@ Environment variables: `JARVIS_STATS=0` turns off the collection; `JARVIS_STATS_
 | Dashboard with prompt and JEV, but stages "Queued", tokens `n/a`, 0 commits, no subagent, no gate; `<stats>/errors.log` does not even exist | The hooks fire, but the **command** fails before reaching `stats.py` (e.g. wrong path - outside a plugin, `CLAUDE_PLUGIN_ROOT` points to the skill's own directory, and concatenating `.../skills/jarvis-dev` doubles the path). The final `true` hides the error | `stats.py prompt`/`scope`/`bind` warn (`warning: no hook ...`) and the dashboard shows "no hooks in this session". The hook's stderr stays in the `async_hook_response` records of the transcript (`~/.claude/projects/<projeto>/<sessão>.jsonl`). Reinstall (`py setups/setup.py --non-interactive`) and check the installed frontmatter: the command tests the candidates with `[ -f "$d/scripts/stats.py" ]` |
 | `statistics.*` aggregate in `<base>/<Projeto>` instead of `<base>/<Empresa>/<Projeto>`, empty `company`, `tasks.md`/artifacts do not show up | Manual command without `--company`/`--root`, or the session's cwd in a parent folder with several repositories | Pass `--company <id> --root <repositório>` in all the scripts (the skill already does that); the hooks read the `--root` of the gates |
 | Statistics of old sessions disappeared after changing `stats.dir` | The single directory changed; the session files stayed in the previous one | Move `<antigo>/sessions/*.events.jsonl` and `<antigo>/tasks/` to the new directory (or revert `stats.dir`); the `Resume/<ID_Task>/statistics.*` aggregates do not change place |
+| Dashboard stuck on the first stage, or one stage behind | Session without hooks (GitHub Copilot) in a version before the gates reported themselves, or the model skipped a gate / its `--checkpoint` | Update Jarvis and reinstall; the dashboard shows "no hooks in this session" and, when the artifact of a later stage already exists, which gate is missing. Run the missing gate, or `stats.py mark <etapa>` |
 | Wrong stage in the dashboard | Gate run in a way the hook does not recognize as an execution (e.g. interpreter outside the list) | `stats.py mark <etapa>` corrects it from that point on. There is no need to avoid mentioning `run_gate.py`/`check_commit.py`/`git commit` in `grep`, `printf` or a heredoc: a mention does not change the stage |
 | Session appears as "(no ID_Task)" | No command has revealed the ID yet | Normal until the Specify; or `stats.py bind <ID_Task>` |
 | Subagent of one system in the general dashboard (or in another system's) | Description without `[<Projeto>]` and directories of 3 or more systems in its transcript | Prefix the description; the `lane_by` field of each subagent in `statistics.json` says how the lane was decided (`prefix`, `paths`, `description`, `shared agent`, `several systems`, `no signal`; the Portuguese words in older JSON) |

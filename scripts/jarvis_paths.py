@@ -777,4 +777,5 @@ def main(argv=None):
 
 
 if __name__ == "__main__":
-    raise SystemExit(main())
+    import gate_signal  # tells the statistics this run, when no hook of the tool does
+    raise SystemExit(gate_signal.run("jarvis_paths", main))

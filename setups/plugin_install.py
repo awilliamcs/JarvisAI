@@ -425,7 +425,7 @@ def install_copilot(project_dir, log, dry_run, backup):
             with open(skill_md, encoding="utf-8") as f:
                 text = f.read()
             with open(skill_md, "w", encoding="utf-8", newline="") as f:
-                f.write(legacy.strip_hooks(text))
+                f.write(legacy.to_copilot_skill(text, skill))
         link = os.path.join(home, "skills", skill)
         if os.path.lexists(link):
             _move(link, os.path.join(backup, "legacy-copilot", "skills", skill), log, dry_run)
