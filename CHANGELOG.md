@@ -6,6 +6,45 @@ Versions of Jarvis IA. The single source of the version is the [`VERSION`](VERSI
 `python setups/bump_version.py <new>` (writes `VERSION`, `.claude-plugin/plugin.json`, the SKILL.md files and the READMEs
 and opens the section here and in [CHANGELOG.pt-BR.md](CHANGELOG.pt-BR.md)) and reinstall with `python setups/setup.py --non-interactive`. `/jarvis version` shows the installed version.
 
+## [2.20] - 2026-12-30
+
+**Every question before the development; after the OK, the development decides.** The questions a feature needs are
+asked up front, several at once, and in `jarvis-sdlc` the development no longer stops for a decision: it takes the
+recommended one and tells it in the pull request and on the card. Guide: [sdlc.md › How it works](documents/sdlc.md#how-it-works).
+
+- **Development Decisions in the Clarify (jarvis-dev and jarvis-sdlc).** A fourth category of the Specify's Clarify asks
+  now what the Execute and the Validation would stop for: the scope boundary, a new dependency (the Constitution
+  amendment is asked here), existing tests that contradict the new behavior, a contract or data change, how to test.
+  Each row is resolved (a Requirement ID, `Out of Scope`) or taken as an assumption, and the checkpoint lists them. A
+  small inline spec - and the compact flow - carries them in the new `**Decisions**` line of `tasks.md`. The Execute,
+  its batch workers and the Tasks read them before deciding anything. `validate_spec.py` and `validate_tasks.py` require
+  them (a warning for a spec approved before this version).
+- **Up to four questions at a time.** Every round of questions in the interactive flows - Specify, discuss, the compact
+  flow's single approval - asks up to four independent questions in one call, with "accept the recommendations", never
+  one at a time. In `jarvis-sdlc` a stop of the planning carries several questions (`questions`, up to
+  `sdlc.plan.max_questions`, 4), joined into one numbered message; "accept the recommendations" is written out as the
+  recommended option of each, so every later stage reads the decision itself. The request for the OK lists the
+  Development Decisions taken as assumptions (Slack and the notice on the card).
+- **The development decides (jarvis-sdlc).** With the new `sdlc.run_decisions: autonomous` (the default), after the OK
+  no decision stops the card: the stage takes the Development Decision, else a person's earlier answer, else the most
+  reasonable option, and records it with the new `decisions_log.py --by autonomous` (alias `autonomo`; `list --by`
+  filters). A question a stage writes anyway is answered with its `recommended` and the stage runs again; one that keeps
+  asking after 3 answers fails the card (`autonomy-loop`). The stops of the orchestrator have defaults: a guardrail FAIL
+  gets two fix rounds and is then accepted; acceptance tests still failing after the last round, or not prepared, are
+  waived with the failed scenarios in the decision; a CI still red after the rounds, or still running, is handed over; a
+  conflict with the base is published as it is; the review rounds end with the findings open. Only a refused push and a
+  missing required CI (`ci-none`) still stop. `run_decisions: ask` keeps every stop as a question.
+- **Told where people look.** The autonomous decisions go, built from the question log and never by an LLM
+  (`autonomous_decisions.py`), to a section "Autonomous decisions" at the end of the pull request's description
+  (rewritten when a later CI or review round adds one; the text of the company's agent is not touched), to one comment
+  on the card (`[jarvis-sdlc] Autonomous decisions`, updated instead of repeated), to the Slack end message and to the
+  central dashboard. What a decision leaves open keeps the pull request a draft (`open_pr.py --draft`; the CI no longer
+  marks it ready).
+- **An autonomous High finding is never a fake approval.** `validate_validation.py --autonomous` (passed by
+  `jarvis-sdlc` with `run_decisions: autonomous`) accepts a High finding `Discarded - accepted risk (autonomous): ...`
+  and a `**User decision**: autonomous - ...` line; without the flag both are an error.
+- Diagrams `sdlc-card-flow` and `sdlc-card-states` redrawn.
+
 ## [2.19.1] - 2026-12-30
 
 **Fixes to the guardrails of 2.19: the push proves the account, approving stays a person's, and an unreadable forge stops
