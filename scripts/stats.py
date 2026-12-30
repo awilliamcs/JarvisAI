@@ -2896,6 +2896,69 @@ def build_summary(store, company, recalc=False, t_now=None):
     return snap
 
 
+def _legacy_owner_models(s):
+    """owner x model rows of a feature recorded before the detail existed: an agent whose tokens went to one model only
+    is that model's; what is left of each model goes to its remaining owners, joined with "+" when more than one."""
+    models = [m for m in s.get("models") or [] if m.get("name")]
+    left = {m["name"]: dict(zero_tokens(), **{k: int(v or 0) for k, v in (m.get("tokens") or {}).items() if k in zero_tokens()})
+            for m in models}
+    owners = {m["name"]: list(m.get("owners") or []) for m in models}
+    rows = []
+    for a in s.get("agents_used") or []:
+        found = [m["name"] for m in models if a.get("name") in (m.get("owners") or [])]
+        if len(found) != 1:
+            continue
+        rows.append({"owner": a["name"], "model": found[0], "tokens": a.get("tokens")})
+        for k in left[found[0]]:
+            left[found[0]][k] = max(0, left[found[0]][k] - int((a.get("tokens") or {}).get(k) or 0))
+        owners[found[0]] = [o for o in owners[found[0]] if o != a["name"]]
+    for name, tok in left.items():
+        if tok["total"] > 0:
+            rows.append({"owner": "+".join(owners[name]) or "?", "model": name, "tokens": tok})
+    return rows
+
+
+def build_models_view(store, company, days=None, t_now=None):
+    """Spend of ONE company per role (main thread or agent) x model, from the feature aggregates: where comparing models
+    (`evals_run.py compare`) pays off first. A feature recorded before the owner x model detail existed is attributed by
+    its model rows: a model used by one owner only goes to that owner, else to the owners joined with "+"."""
+    import jarvis_company
+    comp = jarvis_company.resolve(company)
+    t_now = t_now or now()
+    since = t_now - days * 86400 if days else None
+    prices = load_prices(store)
+    groups, features, legacy = {}, 0, 0
+    for path, own_dir in sorted(_company_task_files(store, comp)):
+        s = read_stats(path)
+        if not s or not s.get("aggregate"):
+            continue
+        if s.get("company") not in ((comp["id"], None, "") if own_dir else (comp["id"],)):
+            continue
+        started = (s.get("totals") or {}).get("started_ts")
+        if since and (not started or started < since):
+            continue
+        features += 1
+        rows = s.get("owner_models")
+        if rows is None:
+            legacy += 1
+            rows = _legacy_owner_models(s)
+        key_feature = f"{s.get('project')}/{s.get('task')}"
+        for r in rows:
+            g = groups.setdefault((r["owner"], r["model"]), {"owner": r["owner"], "model": r["model"], "tokens": zero_tokens(),
+                                                             "features": set()})
+            _merge_tokens(g["tokens"], r.get("tokens"))
+            g["features"].add(key_feature)
+    out = owner_model_list(groups.values(), prices)
+    for r in out:
+        r["features"] = len(groups[(r["owner"], r["model"])]["features"])
+    total = sum((r["cost"] or {}).get("total_usd", 0) for r in out)
+    for r in out:
+        r["share"] = round((r["cost"] or {}).get("total_usd", 0) / total, 4) if total else None
+    out.sort(key=lambda r: (-((r["cost"] or {}).get("total_usd") or 0), -r["tokens"]["total"]))
+    return {"company": comp["id"], "days": days, "generated": iso(t_now), "features": features,
+            "features_without_detail": legacy, "cost_usd": round(total, 4), "rows": out}
+
+
 ROUTER_DIR = "router"
 ROUTER_FILE = "router.jsonl"
 ROUTER_DAYS = 30        # the router dashboard shows the last 30 days
@@ -3391,6 +3454,12 @@ def consolidate(target, t_now=None, aggregate=True):
     model_rows = sorted(({"name": m["name"], "tokens": m["tokens"], "owners": sorted(m["owners"], key=_owner_order),
                           "cost": cost_of(m["tokens"], price_for(m["name"], prices))} for m in models.values()),
                         key=lambda m: -m["tokens"]["total"])
+    owner_models = {}  # who (main thread or agent) spent how much on which model: the base of `stats.py models`
+    for u in usage:
+        owner = "main" if u[7] == "main" else (_agent_short(agents.get(u[7], {}).get("type")) or u[7])
+        g = owner_models.setdefault((owner, u[5] or "unknown"), {"owner": owner, "model": u[5] or "unknown", "tokens": zero_tokens()})
+        add_tokens(g["tokens"], u)
+    owner_model_rows = owner_model_list(owner_models.values(), prices)
     total_cost = sum_costs([m["cost"] for m in model_rows if m["cost"]])
     total_cost["priced_tokens"] = sum(m["tokens"]["total"] for m in model_rows if m["cost"])
     total_cost["unpriced_tokens"] = sum(m["tokens"]["total"] for m in model_rows if not m["cost"])
@@ -3577,6 +3646,7 @@ def consolidate(target, t_now=None, aggregate=True):
         **({"self_reports": self_reports} if self_reports and not hooks_seen else {}),
         "model": primary_model,
         "models": model_rows,
+        "owner_models": owner_model_rows,
         "agents_used": agents_rows,
         "prompt": prompt,
         "jev": jev_summary,
@@ -3875,6 +3945,13 @@ def public_view(stats):
 STATUS_RANK = {"na": -1, "pending": 0, "skipped": 1, "running": 2, "inline": 3, "done": 3}
 
 
+def owner_model_list(groups, prices):
+    """Rows {owner, model, tokens, cost} sorted by tokens, from groups {owner, model, tokens}."""
+    return sorted(({"owner": g["owner"], "model": g["model"], "tokens": g["tokens"],
+                    "cost": cost_of(g["tokens"], price_for(g["model"], prices))} for g in groups),
+                  key=lambda r: (-r["tokens"]["total"], r["owner"], r["model"]))
+
+
 def _merge_tokens(acc, t):
     for k in acc:
         acc[k] += int((t or {}).get(k) or 0)
@@ -4040,6 +4117,12 @@ def aggregate_task(store, project, project_dir, task, t_now=None):
     model_rows = sorted(({"name": g["name"], "tokens": g["tokens"], "owners": sorted(g["owners"], key=_owner_order),
                           "cost": cost_of(g["tokens"], price_for(g["name"], prices))} for g in models.values()),
                         key=lambda m: -m["tokens"]["total"])
+    owner_models = {}
+    for s_ in sessions:
+        for m in s_.get("owner_models") or []:
+            g = owner_models.setdefault((m["owner"], m["model"]), {"owner": m["owner"], "model": m["model"], "tokens": zero_tokens()})
+            _merge_tokens(g["tokens"], m.get("tokens"))
+    owner_model_rows = owner_model_list(owner_models.values(), prices) if any("owner_models" in s_ for s_ in sessions) else None
     main_models = [m for m in model_rows if "main" in m["owners"]]
     model = primary.get("model") or ((main_models or model_rows)[0]["name"] if model_rows else None)
 
@@ -4128,6 +4211,7 @@ def aggregate_task(store, project, project_dir, task, t_now=None):
         **({"self_reports": sum(s.get("self_reports") or 0 for s in sessions)}
            if any(s.get("self_reports") for s in sessions) else {}),
         "model": model, "models": model_rows, "agents_used": agents_rows,
+        **({"owner_models": owner_model_rows} if owner_model_rows is not None else {}),
         "prompt": prompt,
         "jev": _merge_jev([s.get("jev") for s in sessions]),
         "rtk": _merge_rtk([s.get("rtk") for s in sorted(sessions, key=lambda x: x.get("execucao") or 0)]),
@@ -6417,6 +6501,33 @@ def cmd_context(args):
     return 0
 
 
+def cmd_models(args):
+    """Spend per role x model of one company (`build_models_view`)."""
+    import jarvis_company
+    store = _store_or_exit(args)
+    if not (args.company or "").strip():
+        print("stats: models requires --company <id> (jarvis_company.py list)", file=sys.stderr)
+        return 2
+    try:
+        view = build_models_view(store, args.company.strip(), days=args.days)
+    except jarvis_company.ConfigError as e:
+        print(f"stats: company '{args.company}': {e}", file=sys.stderr)
+        return 2
+    if args.json:
+        print(json.dumps(view, ensure_ascii=False, indent=1))
+        return 0
+    print(f"{'role':<28} {'model':<28} {'features':<9} {'tokens':<9} {'US$':<9} share")
+    for r in view["rows"]:
+        cost = (r["cost"] or {}).get("total_usd")
+        print(f"{r['owner'][:27]:<28} {r['model'][:27]:<28} {r['features']:<9} {fmt_tok(r['tokens']['total']):<9} "
+              f"{'-' if cost is None else format(cost, '.2f'):<9} {'-' if r['share'] is None else format(r['share'], '.0%')}")
+    window = f"last {view['days']} day(s)" if view["days"] else "all time"
+    print(f"result=OK company={view['company']} features={view['features']} window=\"{window}\" cost_usd={view['cost_usd']}"
+          + (f" without_detail={view['features_without_detail']} (recorded before 2.21: roles sharing a model are joined with +)"
+             if view["features_without_detail"] else ""))
+    return 0
+
+
 def cmd_resumo(args):
     """General summary of a company (always one company): builds the summary of all its features and prints the dashboard link."""
     import jarvis_company
@@ -6635,6 +6746,13 @@ def main(argv=None):
             sp.add_argument("--roots", action="append", required=True,
                             help="Repositories of the systems, comma-separated (or --roots repeated)")
 
+    sp = sub.add_parser("models", aliases=["modelos"], help="Spend of one company per role (main thread or agent) x "
+                                                            "model - where comparing models pays off first (alias: modelos)")
+    sp.set_defaults(cmd="models")
+    jarvis_paths.add_arguments(sp)
+    sp.add_argument("--days", "--dias", dest="days", type=int, default=None, help="Only the features started in the last N days")
+    sp.add_argument("--json", action="store_true")
+
     sp = sub.add_parser("context", help="Size of the main thread's context now and whether to offer a fresh context "
                                         "before the Execute or the Entrega (informative: always exits with 0)")
     jarvis_paths.add_arguments(sp)
@@ -6646,7 +6764,7 @@ def main(argv=None):
     args = p.parse_args(argv)
     handlers = {"context": cmd_context, "hook": cmd_hook, "bind": cmd_bind, "mark": cmd_mark, "scope": cmd_scope, "profile": cmd_profile,
                 "prompt": cmd_prompt, "render": cmd_render, "url": cmd_url, "start": cmd_inicio, "summary": cmd_resumo,
-                "lanes": cmd_raias, "custom-agent": cmd_custom_agent, "guardrail": cmd_custom_agent}
+                "lanes": cmd_raias, "models": cmd_models, "custom-agent": cmd_custom_agent, "guardrail": cmd_custom_agent}
     return handlers[args.cmd](args)
 
 

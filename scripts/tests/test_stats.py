@@ -2135,5 +2135,50 @@ class MultiSistemaTest(unittest.TestCase):
         self.assertEqual(stats.committed_tasks([dict(s, owner=None) for s in sig]), {"T5"})  # sem dono: como antes
 
 
+class ModelsViewTest(unittest.TestCase):
+    """`stats.py models`: gasto por papel x modelo, onde comparar modelos rende mais."""
+
+    def tok(self, total):
+        return {"input": 0, "output": total, "cache_read": 0, "cache_write": 0, "cache_write_1h": 0, "total": total, "messages": 1}
+
+    def test_feature_antiga_atribui_agente_de_um_modelo_so(self):
+        s = {"models": [{"name": "opus", "tokens": self.tok(100), "owners": ["main", "verifier", "explorer"]},
+                        {"name": "sonnet", "tokens": self.tok(30), "owners": ["main", "jira-history", "explorer"]}],
+             "agents_used": [{"name": "verifier", "tokens": self.tok(60)}, {"name": "jira-history", "tokens": self.tok(20)},
+                             {"name": "explorer", "tokens": self.tok(5)}]}
+        rows = {(r["owner"], r["model"]): r["tokens"]["total"] for r in stats._legacy_owner_models(s)}
+        self.assertEqual(rows, {("verifier", "opus"): 60, ("jira-history", "sonnet"): 20, ("main+explorer", "opus"): 40,
+                                ("main+explorer", "sonnet"): 10})
+
+    def test_soma_por_papel_e_modelo_com_janela_de_dias(self):
+        tmp = tempfile.mkdtemp(prefix="jarvis-models-")
+        self.addCleanup(shutil.rmtree, tmp, True)
+        now = 1_800_000_000.0
+        files = []
+        for i, (started, rows) in enumerate([
+                (now - 86400, [{"owner": "verifier", "model": "opus", "tokens": self.tok(1_000_000)},
+                               {"owner": "main", "model": "opus", "tokens": self.tok(3_000_000)}]),
+                (now - 3600, [{"owner": "verifier", "model": "opus", "tokens": self.tok(1_000_000)}]),
+                (now - 40 * 86400, [{"owner": "main", "model": "opus", "tokens": self.tok(9_000_000)}])]):
+            path = os.path.join(tmp, f"f{i}.json")
+            with open(path, "w", encoding="utf-8") as f:
+                json.dump({"aggregate": True, "company": "acme", "project": "shop", "task": f"NN-{i}",
+                           "totals": {"started_ts": started}, "owner_models": rows}, f)
+            files.append((path, True))
+        prices = {"opus": {"input": 0, "output": 10, "cache_read": 0, "cache_write_5m": 0, "cache_write_1h": 0}}
+        with mock.patch("jarvis_company.resolve", return_value={"id": "acme"}), \
+                mock.patch.object(stats, "_company_task_files", return_value=files), \
+                mock.patch.object(stats, "load_prices", return_value=prices):
+            view = stats.build_models_view(None, "acme", days=30, t_now=now)
+            everything = stats.build_models_view(None, "acme", t_now=now)
+        rows = {(r["owner"], r["model"]): r for r in view["rows"]}
+        self.assertEqual((view["features"], view["features_without_detail"]), (2, 0))
+        self.assertEqual(rows[("verifier", "opus")]["features"], 2)
+        self.assertEqual(rows[("main", "opus")]["share"], 0.6)
+        self.assertEqual(view["rows"][0]["owner"], "main")
+        self.assertEqual(everything["features"], 3)
+        self.assertAlmostEqual(everything["cost_usd"], 140.0)
+
+
 if __name__ == "__main__":
     unittest.main()
