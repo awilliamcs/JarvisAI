@@ -360,6 +360,16 @@ def _details(target, pr, fallback):
                   url=pick("html_url"))
 
 
+# Every comment the flow publishes on a pull request carries this marker: pr_feedback.py reads the people's comments
+# and leaves Jarvis's own out, which the author cannot tell (the token may be the account of the person who ran it).
+COMMENT_MARKER = "<!-- jarvis:comment -->"
+
+
+def with_marker(text):
+    text = str(text or "")
+    return text if COMMENT_MARKER in text else f"{COMMENT_MARKER}\n{text}"
+
+
 def comment(root, block, company_id, text, opener=None, env=None):
     """Comments on the open pull request of the current branch. Returns COMMENTED, NO_PR or DISABLED."""
     pr = block.get("pr") if isinstance(block.get("pr"), dict) else {}
@@ -380,7 +390,7 @@ def comment(root, block, company_id, text, opener=None, env=None):
     existing = hub.request("GET", f"/pulls?{query}") or []
     if not existing:
         return "NO_PR"
-    hub.request("POST", f"/issues/{existing[0]['number']}/comments", {"body": text})
+    hub.request("POST", f"/issues/{existing[0]['number']}/comments", {"body": with_marker(text)})
     return "COMMENTED"
 
 
