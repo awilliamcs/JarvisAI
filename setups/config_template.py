@@ -217,9 +217,9 @@ COMPANY = {
                               # token only has to be able to push to the repository
         "owners": None,       # owners (organizations/users) of the company's repositories: a remote of another owner stops
                               # the push and the pull request; null = not checked
-        "token": None,        # filled in when store_token = true; null = the company's github.token, else JARVIS_GITHUB_TOKEN_<ID>
-                              # (GITHUB_TOKEN / GH_TOKEN only on a CI runner; never the GitHub CLI's login)
-        "store_token": None,  # false: the token stays only in the JARVIS_GITHUB_TOKEN_<ID> variable; null = the setup asks
+        "token": None,        # the company's token, in plain text; null = the company's github.token, else the
+                              # JARVIS_GITHUB_TOKEN_<ID> variable (GITHUB_TOKEN / GH_TOKEN only on a CI runner; never the
+                              # GitHub CLI's login)
     },
     # The CI of the published commit, read from the forge (GitHub) after the push, before a person reviews the pull request.
     "ci": {

@@ -105,7 +105,9 @@ Regras que não cedem:
   o `branch` dele dá o nome da branch do card, os `targets` abrem um pull request por branch de destino (QA, HML, PRD...),
   cada um com seus labels, reviewers, rascunho e título, e a entrega escreve o `pull-request.md` pelas regras dele. Agente
   ausente ou inválido para o card, nunca um recuo silencioso. Só a conta da empresa escreve: o dono do remoto precisa
-  estar em `pr.owners` e o login do token ser o `pr.account`, senão `push-account`.
+  estar em `pr.owners`, o login do token ser o `pr.account`, e o git faz o push com o token da empresa (HTTPS) ou uma
+  chave da `pr.account` (SSH), senão `push-account`. Uma forja que não pode ser lida antes ou depois de uma etapa de
+  agente reprova o card (`pr-merged`): o orquestrador não segue sem saber se o pull request foi mesclado.
 - **A sessão é do card, não da ferramenta.** Cada etapa é uma sessão nova da ferramenta que a roda, e o orquestrador
   entrega a todas a identidade da tarefa: `JARVIS_RUN_ID` (um comando num card), `JARVIS_TASK`, `JARVIS_STAGE` e
   `JARVIS_ATTEMPT` (e `JARVIS_SESSION_ID` para a ferramenta que não exporta sessão própria). As sessões de uma execução

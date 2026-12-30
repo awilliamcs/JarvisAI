@@ -6,6 +6,36 @@ Versions of Jarvis IA. The single source of the version is the [`VERSION`](VERSI
 `python setups/bump_version.py <new>` (writes `VERSION`, `.claude-plugin/plugin.json`, the SKILL.md files and the READMEs
 and opens the section here and in [CHANGELOG.pt-BR.md](CHANGELOG.pt-BR.md)) and reinstall with `python setups/setup.py --non-interactive`. `/jarvis version` shows the installed version.
 
+## [2.19.1] - 2026-12-30
+
+**Fixes to the guardrails of 2.19: the push proves the account, approving stays a person's, and an unreadable forge stops
+the card.**
+
+- **The push proves the account git signs in with.** In 2.19 the push checked only the remote's owner (`pr.owners`).
+  Now, on a GitHub HTTPS remote with the company's token, `push_feature.py` first checks the token's account (`pr.account`,
+  or permission to push when no account is set). Then it pushes with that token alone: git's stored credentials are
+  left out, so a refused token never falls back to another account. The token goes through the environment, never on
+  the command line. On an SSH remote with `pr.account`, the key must be greeted as that login (`ssh -T`). With
+  `pr.account` set and no way to prove it (no token on HTTPS, a key that does not identify itself), the push stops with
+  `WRONG_ACCOUNT` (exit 6). With neither an account nor a token, it goes on with a warning, as before. A runner's
+  token on CI is not checked.
+- **Approving a pull request is never Jarvis's.** The `github-pr` connector no longer has an `APPROVE` operation:
+  approving and merging answer `NOT_ALLOWED`, and the person approves on GitHub. A request for changes still needs the
+  user's explicit OK. `code-reviewer` and `git-expert` say the same.
+- **An unreadable forge stops the card.** Before and after each agent stage, `jarvis-sdlc` reads the card's merged pull
+  requests. When the forge cannot be read (two tries), the card now fails with `pr-merged` instead of going on as if
+  none had been merged. Offline runs do not read it.
+- **A target that always stays a draft, with no base, stays a draft.** `pr.draft: true` without `pr.base` (or an agent's
+  target with `draft: true` and no `base`) is the remote's default branch. `ci_status.py ready` used to mark it ready
+  for review; now it leaves it a draft. When the default branch cannot be read, no pull request is marked.
+- **The dashboard follows `ci_status.py ready`.** The pull requests it marks ready are no longer shown as drafts
+  (`pull-requests.json`).
+- **Smaller fixes.** The unused `pr.store_token` left the configuration template (`pr.token` is used when present). The
+  policy of `jarvis-sdlc` describes `push-forbidden` as a stop for a person, which is what the orchestrator does, and
+  `push-account` with the account git signs in with. The tests of the push and pull request guardrails
+  (`test_merge_guard`, `test_pr_account`, `test_pr_agent`, `test_pr_targets`, `test_pr_open_flow`) are now required in
+  the CI on Linux too, with new tests for each fix and for the `push-forbidden` and `push-account` stops.
+
 ## [2.19] - 2026-12-30
 
 **The flow opens the pull request, by the company's rules, and never merges.** At the end of the Entrega - and of the

@@ -104,7 +104,9 @@ Rules that do not bend:
   its `branch` names the card's branch, its `targets` open one pull request per target branch (QA, HML, PRD...), each
   with its labels, reviewers, draft and title, and the delivery writes `pull-request.md` by its rules. A missing or
   invalid agent stops the card, never a silent fallback. Only the company's account writes: the remote's owner must be
-  in `pr.owners` and the token's login `pr.account`, else `push-account`.
+  in `pr.owners`, the token's login `pr.account`, and git pushes with the company's token (HTTPS) or a key of
+  `pr.account` (SSH), else `push-account`. A forge that cannot be read before or after an agent stage fails the card
+  (`pr-merged`): the orchestrator does not go on without knowing whether the pull request was merged.
 - **The session belongs to the card, not to the tool.** Each stage is a fresh session of whichever tool runs it, and
   the orchestrator gives every one the identity of the task: `JARVIS_RUN_ID` (one command on one card), `JARVIS_TASK`,
   `JARVIS_STAGE` and `JARVIS_ATTEMPT` (plus `JARVIS_SESSION_ID` for a tool that exports no session of its own). The
