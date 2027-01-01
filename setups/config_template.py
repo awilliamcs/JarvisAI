@@ -175,6 +175,13 @@ COMPANY = {
         "email": None,
         "token": None,        # filled in when store_token = true
         "store_token": None,  # false: the token stays only in the JIRA_API_TOKEN_<ID> variable; null = the setup asks
+        # Compatibility with the Atlassian APIs (atlassian_compat.py; documents/jira-api.md). null = "auto": detected -
+        # a *.atlassian.net site is Cloud without a network call; any other host is asked (serverInfo) and cached.
+        "deployment": None,           # auto | cloud | server (Jira / Confluence Server or Data Center)
+        "jira_api": None,             # auto | 3 (Cloud: ADF texts) | 2 (Server / Data Center: wiki markup)
+        "confluence_api": None,       # auto | v2 (Cloud) | v1 (Server / Data Center, or a Cloud site without v2)
+        "confluence_base_url": None,  # Confluence on another host or context path; null = derived from base_url
+        "auth": None,                 # auto | basic (e-mail or user + API token/password) | bearer (personal access token)
     },
     "jev": JEV,
     # Extra agent of the company run at the end of a jarvis-dev stage (full and compact flows): path of an agent file
