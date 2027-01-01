@@ -33,8 +33,14 @@ companies in the "companies" block:
         "base_url": "https://acme.atlassian.net",
         "email": "voce@acme.com",
         "token": "",                      # filled in when store_token = true
-        "store_token": true               # false: the token stays only in the environment variable JIRA_API_TOKEN_ACME
-      },
+        "store_token": true,              # false: the token stays only in the environment variable JIRA_API_TOKEN_ACME
+        "deployment": null,               # optional, the same site for Jira and Confluence: null/"auto" (detected) |
+                                          # "cloud" | "server" (Server / Data Center)
+        "jira_api": null,                 # null/"auto" | "3" (Cloud, ADF) | "2" (Data Center, wiki markup)
+        "confluence_api": null,           # null/"auto" | "v2" (Cloud) | "v1" (Data Center, or a Cloud site without v2)
+        "confluence_base_url": null,      # Confluence on another host or context path (https://wiki.acme.com/confluence)
+        "auth": null                      # null/"auto" | "basic" (e-mail or user + token/password) | "bearer" (personal
+      },                                  # access token of Data Center; the email may stay empty)
       "jev": {                            # JEV (TypeSafe "System One"): assisted decisions in jarvis-dev
         "enabled": false,                 # flag per company; starts off
         "api_key": "",                    # filled in when store_key = true
@@ -472,7 +478,10 @@ def _normalize(entry, default_language=DEFAULT_LANGUAGE, base_dir=None):
             "store_token": jira.get("store_token", True) is not False,
             "token_env": env_name,
             "token_source": source,
-            "complete": bool(base_url and email and token and enabled),
+            # Data Center with a personal access token (Bearer) needs no e-mail; Cloud (Basic) does
+            "complete": bool(base_url and token and enabled and (email or not _atlassian().needs_email(base_url, jira))),
+            # compatibility overrides (atlassian_compat.py); null / "auto" = detected
+            **{k: jira.get(k) for k in _atlassian().SETTING_KEYS},
         },
         "jev": normalize_jev(entry.get("jev"), jev_key_env_name(cid)),
         "custom_agents": normalize_custom_agents(entry.get("custom_agents"), base_dir),
@@ -482,6 +491,11 @@ def _normalize(entry, default_language=DEFAULT_LANGUAGE, base_dir=None):
         "_token": token,
         "_github_token": github_token,
     }
+
+
+def _atlassian():
+    import atlassian_compat
+    return atlassian_compat
 
 
 def _memory():

@@ -29,7 +29,25 @@ import publish_docs as pd  # noqa: E402
 import stats  # noqa: E402
 import validate_docs as vd  # noqa: E402
 
-ENV_CLEAR = ("JARVIS_DOCS_DIR", "JARVIS_COMPANY", "JARVIS_PROJECT", "JARVIS_PROJECTS_ROOT")
+_CACHE = {}
+
+
+def setUpModule():
+    # the capabilities the Confluence client learns (the fallback to the v1) go to a cache of this run, never ~/.jarvis
+    _CACHE["dir"] = tempfile.mkdtemp()
+    _CACHE["old"] = os.environ.get("JARVIS_ATLASSIAN_CACHE")
+    os.environ["JARVIS_ATLASSIAN_CACHE"] = os.path.join(_CACHE["dir"], "atlassian.json")
+
+
+def tearDownModule():
+    if _CACHE.get("old") is None:
+        os.environ.pop("JARVIS_ATLASSIAN_CACHE", None)
+    else:
+        os.environ["JARVIS_ATLASSIAN_CACHE"] = _CACHE["old"]
+    shutil.rmtree(_CACHE["dir"], ignore_errors=True)
+
+
+ENV_CLEAR =("JARVIS_DOCS_DIR", "JARVIS_COMPANY", "JARVIS_PROJECT", "JARVIS_PROJECTS_ROOT")
 
 
 def run_main(fn, argv):
@@ -461,7 +479,8 @@ class ConverterTest(unittest.TestCase):
 
 
 class FakeConfluence:
-    """Minimal in-memory Confluence REST v1 (the calls publish_docs makes)."""
+    """Minimal in-memory Confluence REST v1 (the calls publish_docs makes): a Cloud site still without the v2, whose
+    v2 routes answer 404 with an HTML page - the client falls back to the v1."""
 
     def __init__(self):
         self.pages = {"100": {"id": "100", "title": "Home", "version": {"number": 1}, "space": {"key": "ENG"}}}
@@ -470,11 +489,18 @@ class FakeConfluence:
 
     def __call__(self, req, timeout=None):
         u = urllib.parse.urlparse(req.full_url)
+        m = req.get_method()
+        if "/wiki/api/v2" in u.path:
+            self.calls.append((m, "v2:" + u.path.split("/wiki/api/v2")[1]))
+            raise urllib.error.HTTPError(req.full_url, 404, "not found", {}, io.BytesIO(b"<html>Not Found</html>"))
         path = u.path.split("/wiki/rest/api")[1]
         q = dict(urllib.parse.parse_qsl(u.query))
-        m = req.get_method()
         self.calls.append((m, path))
-        if m == "GET" and path.startswith("/space/"):
+        if m == "GET" and path == "/space":
+            out = {"results": [{"key": "ENG"}]}
+        elif m == "GET" and path.endswith("/child/attachment"):
+            out = {"results": []}
+        elif m == "GET" and path.startswith("/space/"):
             out = {"key": "ENG", "homepage": {"id": "100"}}
         elif m == "GET" and path == "/content":
             out = {"results": [p for p in self.pages.values() if p["title"] == q["title"]]}
@@ -485,6 +511,11 @@ class FakeConfluence:
             out = self.pages.get(path.split("/")[2])
             if out is None:
                 raise urllib.error.HTTPError(req.full_url, 404, "not found", {}, io.BytesIO(b""))
+        elif path.endswith("/child/attachment"):
+            if req.headers.get("X-atlassian-token") != "nocheck":
+                raise urllib.error.HTTPError(req.full_url, 403, "xsrf", {}, io.BytesIO(b""))
+            self.attachments.append(path)
+            out = {"results": [{}]}
         elif m == "POST":
             b = json.loads(req.data)
             pid = str(200 + len(self.pages))
@@ -492,11 +523,6 @@ class FakeConfluence:
                                "parent": (b.get("ancestors") or [{}])[0].get("id"), "body": b["body"]["storage"]["value"],
                                "_links": {"webui": f"/spaces/ENG/pages/{pid}"}}
             out = self.pages[pid]
-        elif path.endswith("/child/attachment"):
-            if req.headers.get("X-atlassian-token") != "nocheck":
-                raise urllib.error.HTTPError(req.full_url, 403, "xsrf", {}, io.BytesIO(b""))
-            self.attachments.append(path)
-            out = {"results": [{}]}
         else:
             b = json.loads(req.data)
             p = self.pages[b["id"]]
