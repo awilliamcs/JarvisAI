@@ -251,7 +251,7 @@ O Jira e o Confluence são acessados por dois canais, nesta ordem ([atlassian-ac
 
 Se nenhum funcionar, os agentes pedem (via orquestrador) que você cole o conteúdo do card, e a publicação no Confluence oferece Local. Empresa com token e MCP é a configuração mais robusta: o MCP é usado, e a API cobre o que ele não faz.
 
-Pelo setup unificado é o passo [3/3]: para cada empresa em `companies`, ele completa o que faltar (URL, e-mail, token digitado sem eco), testa em `/rest/api/3/myself` e grava. Para uma empresa só:
+Pelo setup unificado é o passo [3/3]: para cada empresa em `companies`, ele completa o que faltar (URL, e-mail, token digitado sem eco), detecta a implantação (Jira Cloud, ou Server / Data Center pelo `serverInfo`), testa o `myself` na versão de API detectada e grava. No Server / Data Center o token é um personal access token e o e-mail pode ficar vazio; a URL mantém o context path (`https://jira.acme.com/jira`) - veja [jira-api.md](jira-api.md#cloud-e-data-center). Para uma empresa só:
 
 | Comando | O que faz |
 | --- | --- |

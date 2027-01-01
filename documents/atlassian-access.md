@@ -55,8 +55,8 @@ All three "yes": the channel of this run is the **MCP**, restricted to the match
 | | MCP | REST API |
 | --- | --- | --- |
 | Configured in | The tool (VS Code, Claude Code, Copilot, Codex), by the user | `companies[].jira` of `jarvis.config.json`, by `python setups/setup.py --company <id>` |
-| Account | The user's Atlassian account | The company's e-mail and API token |
-| Site | Checked against the company's on every run | The company's `base_url` |
+| Account | The user's Atlassian account | The company's e-mail and API token (Cloud), or its personal access token (Server / Data Center) |
+| Site | Checked against the company's on every run | The company's `base_url`; the deployment and API version are detected per company (Cloud v3 / v2 Confluence, Data Center v2 / v1 Confluence - [jira-api.md](jira-api.md#cloud-and-data-center)) |
 | Jira | The MCP's tools | `setups/jira/jira.ps1 -Company <id>` |
 | Confluence pages | The MCP's tools, following `publish_docs.py confluence-plan` | `publish_docs.py confluence` |
 | Jira attachments (the report of the acceptance tests) | Not available: the MCP does not send attachments | `jira_client.py attach` (through `publish_acceptance.py`) |

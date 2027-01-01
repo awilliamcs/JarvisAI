@@ -55,8 +55,8 @@ Três "sim": o canal desta execução é o **MCP**, restrito ao site que bateu.
 | | MCP | API REST |
 | --- | --- | --- |
 | Configurado em | Na ferramenta (VS Code, Claude Code, Copilot, Codex), pelo usuário | `companies[].jira` do `jarvis.config.json`, por `python setups/setup.py --company <id>` |
-| Conta | A conta Atlassian do usuário | O e-mail e o API token da empresa |
-| Site | Conferido contra o da empresa a cada execução | O `base_url` da empresa |
+| Conta | A conta Atlassian do usuário | O e-mail e o API token da empresa (Cloud), ou o personal access token dela (Server / Data Center) |
+| Site | Conferido contra o da empresa a cada execução | O `base_url` da empresa; a implantação e a versão da API são detectadas por empresa (Cloud v3 / Confluence v2, Data Center v2 / Confluence v1 - [jira-api.md](jira-api.md#cloud-e-data-center)) |
 | Jira | As ferramentas do MCP | `setups/jira/jira.ps1 -Company <id>` |
 | Páginas do Confluence | As ferramentas do MCP, seguindo o `publish_docs.py confluence-plan` | `publish_docs.py confluence` |
 | Anexos do Jira (o relatório dos testes de aceitação) | Não disponível: o MCP não envia anexos | `jira_client.py attach` (pelo `publish_acceptance.py`) |
