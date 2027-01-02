@@ -91,7 +91,6 @@ Exit codes: 0 ok, 1 failure (e.g. Jira test failed), 2 usage error.
 """
 
 import argparse
-import base64
 import datetime
 import getpass
 import json
@@ -100,8 +99,6 @@ import re
 import shutil
 import subprocess
 import sys
-import urllib.error
-import urllib.request
 
 for _stream in (sys.stdout, sys.stderr):
     if hasattr(_stream, "reconfigure"):
@@ -112,6 +109,7 @@ sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 sys.path.insert(0, os.path.join(ROOT, "scripts"))  # scripts shared by the skills
 
 import jarvis_company as jc  # noqa: E402  (companies: the same reading the skill uses at run time)
+import atlassian_compat as atl  # noqa: E402  (deployment and API version of the Atlassian sites)
 import config_template  # noqa: E402  (template of the file's properties)
 import acceptance_config as ac  # noqa: E402  (tests file of a company)
 
@@ -343,32 +341,29 @@ def ask(prompt, default=None, secret=False, non_interactive=False):
 # --------------------------------------------------------------------------- #
 
 def normalize_base_url(value):
-    v = value.strip().rstrip("/")
-    if not re.search(r"[./:]", v):
-        v = f"{v}.atlassian.net"
-    if not re.match(r"^https?://", v):
-        v = f"https://{v}"
-    m = re.match(r"^(https?://[^/]+)", v)
-    return m.group(1) if m else v
+    """scheme + host of a Cloud site; a self-hosted Jira keeps its context path (https://jira.acme.com/jira)."""
+    return atl.normalize_base_url(value)
 
 
-def test_jira(base_url, email, token):
-    """Tests /rest/api/3/myself. Returns (ok, message)."""
-    auth = base64.b64encode(f"{email}:{token}".encode()).decode()
-    req = urllib.request.Request(
-        f"{base_url}/rest/api/3/myself",
-        headers={"Authorization": f"Basic {auth}", "Accept": "application/json"},
-    )
+def test_jira(base_url, email, token, settings=None):
+    """Tests the credentials on the API the site has: detects the deployment and version (a *.atlassian.net site is
+    Cloud without a network call; any other host is asked through serverInfo) and reads `myself` with the detected
+    version and authentication. Returns (ok, message)."""
+    import jira_client
     try:
-        with urllib.request.urlopen(req, timeout=20) as resp:
-            data = json.loads(resp.read().decode("utf-8", errors="replace"))
-        name = data.get("displayName", "?")
-        return True, f"connected as {name}"
-    except urllib.error.HTTPError as e:
-        hint = {401: "invalid/revoked email or token", 403: "no permission", 404: "wrong URL"}.get(e.code, "")
-        return False, f"HTTP {e.code} {hint}".strip()
-    except (urllib.error.URLError, OSError, ValueError) as e:
-        return False, f"connection failure: {e}"
+        client = jira_client.Client(base_url, email, token, settings=settings)
+        caps = atl.jira_caps(base_url, settings, email, token, refresh=not atl.is_cloud_host(base_url))
+        client._caps = caps
+        name = client.myself().get("name") or "?"
+    except jira_client.JiraError as e:
+        status = getattr(e, "status", None)
+        hint = {401: "invalid/revoked email, user or token", 403: "no permission", 404: "wrong URL"}.get(status, "")
+        return False, (f"HTTP {status} {hint}".strip() if status else str(e))
+    except atl.AtlassianError as e:
+        return False, str(e)
+    kind = "Jira Cloud" if caps["deployment"] == "cloud" else "Jira Server / Data Center"
+    version = ".".join(str(v) for v in caps["version"])
+    return True, f"connected as {name} ({kind}{' ' + version if version else ''}, REST v{caps['api']}, {caps['auth']} auth)"
 
 
 COMPANY_ID_RE = re.compile(r"^[a-z0-9][a-z0-9._-]{0,39}$")
@@ -637,21 +632,28 @@ def configure_company(company, args, targeted):
     token = (args.jira_token if targeted else None) or j.get("token") or os.environ.get(env_token) or ""
 
     if not base_url:
-        base_url = ask(f"[{label}] Jira URL (e.g. empresa or https://empresa.atlassian.net)", non_interactive=args.non_interactive) or ""
-    if base_url and not email:
+        base_url = ask(f"[{label}] Jira URL (e.g. empresa, https://empresa.atlassian.net or https://jira.empresa.com/jira)",
+                       non_interactive=args.non_interactive) or ""
+    # Cloud (Basic) needs the e-mail; Server / Data Center takes a personal access token (Bearer) and no e-mail
+    email_needed = bool(base_url) and atl.needs_email(normalize_base_url(base_url), j)
+    if base_url and not email and email_needed:
         email = ask(f"[{label}] Email of the Atlassian account", non_interactive=args.non_interactive) or ""
-    if base_url and email and not token:
-        step("Create the token at https://id.atlassian.com/manage-profile/security/api-tokens")
-        token = ask(f"[{label}] API token (not shown while typing)", secret=True, non_interactive=args.non_interactive) or ""
+    if base_url and (email or not email_needed) and not token:
+        if email_needed:
+            step("Create the token at https://id.atlassian.com/manage-profile/security/api-tokens")
+            token = ask(f"[{label}] API token (not shown while typing)", secret=True, non_interactive=args.non_interactive) or ""
+        else:
+            step("Jira Server / Data Center: create a personal access token in your profile (Profile > Personal Access Tokens)")
+            token = ask(f"[{label}] Personal access token (not shown while typing)", secret=True, non_interactive=args.non_interactive) or ""
 
-    if not (base_url and email and token):
+    if not (base_url and (email or not email_needed) and token):
         j["enabled"] = False
         step(f"[{label}] no answer - Jira marked as NOT used for this company (jira-history/jira-story will ask for the content of the card).")
         step(f"      To enable it later: python setups/setup.py --enable jira --company {cid}")
         return True
 
     base_url = normalize_base_url(base_url)
-    if not re.match(r"^[^@\s]+@[^@\s]+\.[^@\s]+$", email):
+    if email_needed and atl.is_cloud_host(base_url) and not re.match(r"^[^@\s]+@[^@\s]+\.[^@\s]+$", email):
         print(f"setup: invalid email for {label}: {email}", file=sys.stderr)
         return False
 
@@ -659,7 +661,7 @@ def configure_company(company, args, targeted):
         ok, msg = True, "test skipped (--skip-test)"
     else:
         step(f"[{label}] Testing {base_url} with {email} ...")
-        ok, msg = test_jira(base_url, email, token)
+        ok, msg = test_jira(base_url, email, token, j)
     if not ok:
         print(f"setup: the Jira test of {label} failed ({msg}). Nothing was written for this company; fix it and run again (or use --skip-test).", file=sys.stderr)
         return False

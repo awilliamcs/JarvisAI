@@ -6,6 +6,40 @@ Versões do Jarvis IA. A fonte única da versão é o arquivo [`VERSION`](VERSIO
 `python setups/bump_version.py <nova>` (grava `VERSION`, `.claude-plugin/plugin.json`, as SKILL.md e os READMEs e abre a
 seção aqui e no [CHANGELOG.md](CHANGELOG.md)) e reinstale com `python setups/setup.py --non-interactive`. `/jarvis version` mostra a versão instalada.
 
+## [2.22] - 2027-01-01
+
+**Qualquer versão das APIs do Jira e do Confluence.** Uma camada de compatibilidade detecta, por empresa, se o site
+Atlassian dela é Cloud ou Server / Data Center e qual versão de API tem, e os clientes montam a partir disso os caminhos,
+os textos e a autenticação. Uma configuração sem os campos novos se comporta exatamente como antes. Guia:
+[jira-api.md › Cloud e Data Center](documents/pt-BR/jira-api.md#cloud-e-data-center).
+
+- **`scripts/atlassian_compat.py`.** Resolução por empresa: o override do bloco `jira` > um host `*.atlassian.net` é
+  Cloud sem chamada de rede > um cache de 24 horas (`~/.jarvis/cache/atlassian.json`, `JARVIS_ATLASSIAN_CACHE`; nenhum
+  segredo nele) > detecção (`/rest/api/2/serverInfo`; Confluence `/wiki/api/v2/spaces`, depois a v1 nos context paths
+  nenhum, `/confluence` e `/wiki`). Uma rota que responde 410, ou 404 que não é um "não encontrado" da API, faz o
+  cliente detectar de novo e refazer uma vez. Markdown → ADF e Markdown → wiki markup. `caps --company <id>` mostra o
+  que está em uso.
+- **Campos opcionais novos em `companies[].jira`:** `deployment` (auto | cloud | server), `jira_api` (auto | 3 | 2),
+  `confluence_api` (auto | v2 | v1), `confluence_base_url` e `auth` (auto | basic | bearer). Com personal access token
+  (Bearer) o `email` deixa de ser obrigatório.
+- **`jira_client.py`:** REST v3 com ADF no Cloud, REST v2 com wiki markup e Bearer no Data Center (Basic com usuário e
+  senha como alternativa a um Bearer recusado); pessoas por `accountId` ou por nome de usuário; o histórico de um card
+  do Data Center por `expand=changelog`. Comandos novos `create`, `update` (labels substituídas, acrescentadas ou
+  removidas), `search` (`/search/jql` com `nextPageToken`, caindo para `/search` com `startAt`; `--count`), `link`
+  (relido depois de criado; um vínculo que saiu invertido é criado do outro jeito) e `caps`. `--epic`: o campo
+  `parent` no Cloud, o campo "Epic Link" quando o Jira recusa e no Data Center.
+- **`publish_docs.py` na v2 do Confluence.** Os endpoints de conteúdo da v1 do Confluence Cloud respondem 410: páginas,
+  espaços, filhas e a lista de anexos vão por `/wiki/api/v2`, e os anexos sobem por `POST` (criar) ou
+  `POST .../{id}/data` (nova versão) - o `PUT` foi removido. Uma chave de espaço na URL que é alias (`ENG` → `ENGINEERING`) é
+  resolvida pela API. Server / Data Center: a v1 sob o context path do site, Bearer, anexos por `PUT`; caminhos base
+  `/display/KEY/Título`, `viewpage.action?pageId=` e `/spaces/KEY/pages/ID`. A classe mantém a interface: o
+  `publish_confluence`, o plano do MCP e o `publish.json` não mudam.
+- **`jira.ps1`** segue as mesmas regras e compartilha o cache: caminhos versionados, ADF ou wiki markup, Basic ou
+  Bearer, o fallback da busca, `-Epic` e o comando `caps`.
+- **Setup:** o teste de credenciais detecta a implantação e lê o `myself` na versão detectada (não mais um
+  `/rest/api/3/myself` fixo); a URL de um Jira próprio mantém o context path (antes era cortada para o host); num site
+  que não é Cloud o setup pede um personal access token e nenhum e-mail.
+
 ## [2.21] - 2026-12-30
 
 **Medir antes de escolher um modelo; aprender com quem revisa.** Os evals agora comparam modelos nos mesmos casos, o

@@ -11,7 +11,9 @@ are only copied/converted here.
               Idempotent: publish.json remembers the page of each package - a republication updates the same page
               (new version) and skips the unchanged ones. Credentials: the Atlassian e-mail and token of the COMPANY
               (`jira` block of the configuration file - the same Atlassian site); never those of another company.
-              This is the path through the REST API. When the tool of the session offers an Atlassian MCP on the
+              This is the path through the REST API, in the version the company's site has (atlassian_compat.py):
+              Confluence Cloud through /wiki/api/v2 (the v1 only for uploading attachments), Server / Data Center
+              through the v1 under its context path, with a personal access token. When the tool of the session offers an Atlassian MCP on the
               company's site (documents/atlassian-access.md), the skill publishes through it instead:
   confluence-plan    what to publish through the MCP: plan.json with every page (title, parent, body as Markdown and
               as storage format, attachments, the page id already published, create / update / unchanged).
@@ -22,7 +24,10 @@ are only copied/converted here.
 
 Base path (--parent) for Confluence, any of:
   https://<site>.atlassian.net/wiki/spaces/<KEY>/pages/<id>/<title>   the page under which the topic is created
-  https://<site>.atlassian.net/wiki/spaces/<KEY>[/overview]           the home page of the space
+  https://<site>.atlassian.net/wiki/spaces/<KEY>[/overview]           the home page of the space (the key may be an alias)
+  https://<host>[/<context>]/display/<KEY>/<Title>                     Server / Data Center: that page (by title)
+  https://<host>[/<context>]/pages/viewpage.action?pageId=<id>         Server / Data Center: that page
+  https://<host>[/<context>]/spaces/<KEY>/pages/<id>[/<title>]         Server / Data Center 8+: that page
   <KEY>                                                               the home page of the space
   <KEY>/<Page title>[/<Subpage title>...]                             a path of titles (--create-path creates the missing ones)
 
@@ -60,6 +65,7 @@ for _stream in (sys.stdout, sys.stderr):
         _stream.reconfigure(encoding="utf-8", errors="replace")
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import atlassian_compat as ac  # noqa: E402
 import jarvis_docs as jd  # noqa: E402
 import jarvis_paths as jp  # noqa: E402
 
@@ -291,23 +297,98 @@ def to_storage(text, base_dir=None):
     return c.convert(text), c.attachments
 
 
-# =========================================================================== Confluence REST (v1)
+# =========================================================================== Confluence REST (v2 on Cloud, v1 on Server / Data Center)
 
-def site_of(base_url):
-    """The Atlassian site of a URL, the form publish.json is keyed by: no trailing slash, no /wiki."""
-    site = (base_url or "").strip().rstrip("/")
-    return site[:-5] if site.endswith("/wiki") else site
+site_of = ac.site_of
+
+
+class _RouteGone(PublishError):
+    """A route of the chosen API version is missing (404 that is not a "not found" of a resource, or 410)."""
+
+
+def _compat(method):
+    """Runs an operation; when its route answered as missing and the API is automatic, detects the Confluence again
+    and, if that changed the API version, runs it once more."""
+    def run(self, *args, **kwargs):
+        try:
+            return method(self, *args, **kwargs)
+        except _RouteGone as gone:
+            if not self._redetect():
+                raise PublishError(str(gone))
+            try:
+                return method(self, *args, **kwargs)
+            except _RouteGone as again:
+                raise PublishError(str(again))
+    run.__name__, run.__doc__ = method.__name__, method.__doc__
+    return run
 
 
 class Confluence:
-    def __init__(self, base_url, email, token, opener=None):
-        self.site = site_of(base_url)
-        self.api = self.site + "/wiki/rest/api"
-        self.auth = "Basic " + base64.b64encode(f"{email}:{token}".encode()).decode()
-        self.opener = opener or urllib.request.urlopen
+    """The Confluence of a company, with the interface publish_confluence uses: page, find, children, space_home,
+    create, update, attach and url. Every answer has the v1 shape (space.key, version.number, _links.webui), whatever
+    API version answered. Cloud: v2 for pages, spaces, children and the list of attachments, the v1 only for the upload
+    (POST; the PUT was removed); a Cloud site without the v2 falls back to the v1. Server / Data Center: the v1 under the
+    site's context path, Bearer with a personal access token."""
 
-    def _req(self, method, path, params=None, body=None, headers=None, raw=None):
-        url = self.api + path + ("?" + urllib.parse.urlencode(params) if params else "")
+    def __init__(self, base_url, email, token, opener=None, settings=None, caps=None):
+        self.settings = ac.settings_of(settings)
+        self._jira_base = base_url
+        self._user, self._token = email or "", token
+        self.opener = opener or urllib.request.urlopen
+        self._caps = dict(caps) if caps else None
+        self._space_keys, self._space_ids = {}, {}
+
+    # -- capabilities -------------------------------------------------------- #
+
+    @property
+    def caps(self):
+        if self._caps is None:
+            try:
+                self._caps = ac.confluence_caps(self._jira_base, self.settings, self._user, self._token, self.opener)
+            except ac.AtlassianError as e:
+                raise PublishError(str(e))
+        return self._caps
+
+    def _redetect(self):
+        if self.settings["confluence_api"] != "auto":
+            return False
+        before = (self.caps["api"], self.caps["base"])
+        try:
+            fresh = ac.confluence_caps(self._jira_base, self.settings, self._user, self._token, self.opener, refresh=True)
+        except ac.AtlassianError:
+            return False
+        self._caps = fresh
+        return (fresh["api"], fresh["base"]) != before
+
+    @property
+    def cloud(self):
+        return self.caps["deployment"] == "cloud"
+
+    @property
+    def base(self):
+        """<site>/wiki on Cloud; the base with the context path on Server / Data Center."""
+        return self.caps["base"]
+
+    @property
+    def site(self):
+        """The key of the site in publish.json: the Cloud site without /wiki (as before), the base URL otherwise."""
+        return site_of(self.base) if self.cloud else self.base
+
+    @property
+    def api(self):
+        return self.base + "/rest/api"
+
+    @property
+    def v2(self):
+        return self.base + "/api/v2"
+
+    @property
+    def auth(self):
+        return ac.auth_header(self.caps["auth"], self._user, self._token)
+
+    # -- transport ----------------------------------------------------------- #
+
+    def _http(self, method, url, body=None, headers=None, raw=None, label=None):
         h = {"Authorization": self.auth, "Accept": "application/json"}
         data = None
         if body is not None:
@@ -316,55 +397,132 @@ class Confluence:
         if raw is not None:
             data = raw
         h.update(headers or {})
-        req = urllib.request.Request(url, data=data, method=method, headers=h)
+        label = label or url
         try:
-            with self.opener(req, timeout=TIMEOUT) as r:
-                txt = r.read().decode("utf-8", "replace")
-                return json.loads(txt) if txt.strip() else {}
-        except urllib.error.HTTPError as e:
-            detail = e.read().decode("utf-8", "replace")[:400]
-            if e.code == 404:
+            txt = ac.send(self.opener, method, url, h, data, TIMEOUT).decode("utf-8", "replace")
+            return json.loads(txt) if txt.strip() else {}
+        except ac.HttpFailure as e:
+            if e.route_gone:
+                raise _RouteGone(f"Confluence {method} {label}: HTTP {e.status} (route missing in this API version) {e.body[:200]}".strip())
+            if e.status == 404:
                 return None
             hint = {401: "e-mail/token of the company rejected - check the `jira` block of the company (python setups/setup.py --company <id>)",
-                    403: "the account has no permission on this space/page"}.get(e.code, "")
-            raise PublishError(f"Confluence {method} {path}: HTTP {e.code} {hint} {detail}".strip())
-        except urllib.error.URLError as e:
-            raise PublishError(f"Confluence unreachable ({self.site}): {e.reason}")
+                    403: "the account has no permission on this space/page"}.get(e.status, "")
+            raise PublishError(f"Confluence {method} {label}: HTTP {e.status} {hint} {e.body[:400]}".strip())
+        except ac.AtlassianError as e:
+            raise PublishError(f"Confluence unreachable ({self.base}): {e}")
+        except ValueError:
+            raise PublishError(f"Confluence {method} {label}: the answer is not JSON")
 
+    def _req(self, method, path, params=None, body=None, headers=None, raw=None):
+        """v1: <base>/rest/api<path>."""
+        url = self.api + path + ("?" + urllib.parse.urlencode(params) if params else "")
+        return self._http(method, url, body, headers, raw, label=path)
+
+    def _v2req(self, method, path, params=None, body=None):
+        url = self.v2 + path + ("?" + urllib.parse.urlencode(params) if params else "")
+        return self._http(method, url, body, label="/api/v2" + path)
+
+    @property
+    def _on_v2(self):
+        return self.caps["api"] == "v2"
+
+    # -- v2 -> v1 shape ------------------------------------------------------- #
+
+    def _space_key(self, space_id):
+        if space_id and space_id not in self._space_keys:
+            s = self._v2req("GET", f"/spaces/{space_id}") or {}
+            self._space_keys[space_id] = s.get("key")
+        return self._space_keys.get(space_id)
+
+    def _space(self, key):
+        """(id, key, homepage id) of a space by its key or its alias (the key in the URL may be an alias: ENG -> ENGINEERING)."""
+        if key not in self._space_ids:
+            r = self._v2req("GET", "/spaces", {"keys": key}) or {}
+            res = r.get("results") or []
+            if not res:
+                raise PublishError(f"Confluence space `{key}` not found or without access")
+            s = res[0]
+            self._space_ids[key] = (s["id"], s.get("key") or key, s.get("homepageId"))
+            self._space_keys[s["id"]] = s.get("key") or key
+        return self._space_ids[key]
+
+    def _v1like(self, page):
+        if not page:
+            return None
+        page = dict(page)
+        if "space" not in page and page.get("spaceId"):
+            page["space"] = {"key": self._space_key(page.get("spaceId"))}
+        return page
+
+    # -- operations ----------------------------------------------------------- #
+
+    @_compat
     def page(self, page_id):
+        if self._on_v2:
+            return self._v1like(self._v2req("GET", f"/pages/{page_id}"))
         return self._req("GET", f"/content/{page_id}", {"expand": "version,space,ancestors"})
 
+    @_compat
     def find(self, space, title):
+        if self._on_v2:
+            r = self._v2req("GET", "/pages", {"space-id": self._space(space)[0], "title": title, "status": "current"}) or {}
+            res = r.get("results") or []
+            return self._v1like(res[0]) if res else None
         r = self._req("GET", "/content", {"spaceKey": space, "title": title, "type": "page", "expand": "version,ancestors"})
         res = (r or {}).get("results") or []
         return res[0] if res else None
 
+    @_compat
     def children(self, page_id):
+        if self._on_v2:
+            r = self._v2req("GET", f"/pages/{page_id}/children", {"limit": 250}) or {}
+            return r.get("results") or []
         r = self._req("GET", f"/content/{page_id}/child/page", {"limit": 250, "expand": "version"})
         return (r or {}).get("results") or []
 
+    @_compat
     def space_home(self, space):
+        """(homepage id, the space key the API uses)."""
+        if self._on_v2:
+            _, key, home = self._space(space)
+            return home, key
         r = self._req("GET", f"/space/{space}", {"expand": "homepage"})
         if not r:
             raise PublishError(f"Confluence space `{space}` not found or without access")
         return ((r.get("homepage") or {}).get("id")), r.get("key") or space
 
+    @_compat
     def create(self, space, title, storage, parent_id=None):
+        if self._on_v2:
+            body = {"spaceId": self._space(space)[0], "status": "current", "title": title,
+                    "body": {"representation": "storage", "value": storage}}
+            if parent_id:
+                body["parentId"] = str(parent_id)
+            return self._v1like(self._v2req("POST", "/pages", body=body))
         body = {"type": "page", "title": title, "space": {"key": space},
                 "body": {"storage": {"value": storage, "representation": "storage"}}}
         if parent_id:
             body["ancestors"] = [{"id": str(parent_id)}]
         return self._req("POST", "/content", body=body)
 
+    @_compat
     def update(self, page, title, storage, parent_id=None):
-        body = {"id": page["id"], "type": "page", "title": title, "version": {"number": int(page["version"]["number"]) + 1},
+        version = {"number": int(page["version"]["number"]) + 1}
+        if self._on_v2:
+            body = {"id": page["id"], "status": "current", "title": title, "version": version,
+                    "body": {"representation": "storage", "value": storage}}
+            if parent_id:
+                body["parentId"] = str(parent_id)
+            return self._v1like(self._v2req("PUT", f"/pages/{page['id']}", body=body))
+        body = {"id": page["id"], "type": "page", "title": title, "version": version,
                 "body": {"storage": {"value": storage, "representation": "storage"}}}
         if parent_id:
             body["ancestors"] = [{"id": str(parent_id)}]
         return self._req("PUT", f"/content/{page['id']}", body=body)
 
-    def attach(self, page_id, path):
-        """Creates or updates the attachment (same file name = new version of the attachment)."""
+    @staticmethod
+    def _multipart(path):
         boundary = "jarvis" + uuid.uuid4().hex
         name = os.path.basename(path)
         ctype = mimetypes.guess_type(name)[0] or "application/octet-stream"
@@ -374,30 +532,73 @@ class Confluence:
                  f"Content-Type: {ctype}\r\n\r\n".encode() + content + b"\r\n",
                  f"--{boundary}\r\nContent-Disposition: form-data; name=\"minorEdit\"\r\n\r\ntrue\r\n".encode(),
                  f"--{boundary}--\r\n".encode()]
-        return self._req("PUT", f"/content/{page_id}/child/attachment", raw=b"".join(parts),
-                         headers={"Content-Type": f"multipart/form-data; boundary={boundary}", "X-Atlassian-Token": "nocheck"})
+        return b"".join(parts), {"Content-Type": f"multipart/form-data; boundary={boundary}", "X-Atlassian-Token": "nocheck"}
+
+    def _attachment_id(self, page_id, name):
+        """Id (v1 form, without the `att` prefix) of the attachment of the page with this file name, or None."""
+        if self._on_v2:
+            r = self._v2req("GET", f"/pages/{page_id}/attachments", {"filename": name}) or {}
+        else:
+            r = self._req("GET", f"/content/{page_id}/child/attachment", {"filename": name}) or {}
+        res = [a for a in r.get("results") or [] if a.get("title") in (None, name)]
+        return str(res[0]["id"]).removeprefix("att") if res else None
+
+    @_compat
+    def _attach_post(self, page_id, path):
+        raw, headers = self._multipart(path)
+        existing = self._attachment_id(page_id, os.path.basename(path))
+        if existing:
+            return self._req("POST", f"/content/{page_id}/child/attachment/{existing}/data", raw=raw, headers=headers)
+        return self._req("POST", f"/content/{page_id}/child/attachment", raw=raw, headers=headers)
+
+    def attach(self, page_id, path):
+        """Creates or updates the attachment (same file name = new version of the attachment). None when the page does
+        not exist. Cloud: POST (create) or POST .../{id}/data (new version). Server / Data Center: PUT, which creates
+        or versions in one call; a site that answers 405/410 to it gets the POST path."""
+        if self.caps.get("attach") == "post" or self.cloud:
+            return self._attach_post(page_id, path)
+        raw, headers = self._multipart(path)
+        try:
+            return self._req("PUT", f"/content/{page_id}/child/attachment", raw=raw, headers=headers)
+        except (_RouteGone, PublishError) as e:
+            if not isinstance(e, _RouteGone) and "HTTP 405" not in str(e):
+                raise
+            self._caps = dict(self.caps, attach="post")
+            ac.remember_confluence(self._jira_base, self.settings, self._caps)
+            return self._attach_post(page_id, path)
 
     def url(self, page):
         webui = ((page or {}).get("_links") or {}).get("webui")
-        return self.site + "/wiki" + webui if webui else f"{self.site}/wiki/pages/viewpage.action?pageId={(page or {}).get('id')}"
+        return self.base + webui if webui else f"{self.base}/pages/viewpage.action?pageId={(page or {}).get('id')}"
 
 
-PAGE_URL_RE = re.compile(r"/wiki/spaces/([^/]+)(?:/pages/(\d+))?", re.I)
+PAGE_URL_RE = re.compile(r"/spaces/(?!viewspace\.action)([^/?#]+)(?:/pages/(\d+))?", re.I)
 PAGEID_RE = re.compile(r"[?&]pageId=(\d+)")
+DISPLAY_RE = re.compile(r"/display/([^/?#]+)(?:/([^?#]+))?", re.I)
+SPACEKEY_RE = re.compile(r"viewspace\.action\?(?:[^#]*&)?key=([^&#]+)", re.I)
 
 
 def parse_parent(parent):
-    """(space key or None, page id or None, [titles]) of the base path given by the user."""
+    """(space key or None, page id or None, [titles]) of the base path given by the user. URLs of Cloud
+    (/wiki/spaces/KEY/pages/ID) and of Server / Data Center (/display/KEY/Title, /pages/viewpage.action?pageId=ID,
+    /spaces/KEY/pages/ID, /spaces/viewspace.action?key=KEY), under any context path."""
     p = (parent or "").strip()
     if not p:
         raise PublishError("base path missing: --parent <page URL | SPACE | SPACE/Title/...>")
     if re.match(r"^https?://", p, re.I):
-        m = PAGE_URL_RE.search(p)
         pid = PAGEID_RE.search(p)
+        m = PAGE_URL_RE.search(p)
         if m:
             return urllib.parse.unquote(m.group(1)), m.group(2) or (pid.group(1) if pid else None), []
         if pid:
             return None, pid.group(1), []
+        d = DISPLAY_RE.search(p)
+        if d:
+            title = urllib.parse.unquote_plus(d.group(2) or "").strip("/")
+            return urllib.parse.unquote(d.group(1)), None, [title] if title else []
+        k = SPACEKEY_RE.search(p)
+        if k:
+            return urllib.parse.unquote(k.group(1)), None, []
         raise PublishError(f"Confluence URL not recognized: {p} (use the URL of a page or of a space)")
     parts = [x.strip() for x in p.strip("/").split("/") if x.strip()]
     return parts[0], None, parts[1:]
@@ -500,7 +701,8 @@ def _write_publish(dp, mode, data):
     jd._write_json(os.path.join(dp.mode_dir(mode), PUBLISH_FILE), data)
 
 
-def _company_credentials(company):
+def _company_site_block(company):
+    """(jira block of the company, token): the Atlassian site and credentials of ONE company."""
     if not company:
         raise PublishError("--company is required to publish to Confluence (the credentials are the company's)")
     import jarvis_company
@@ -509,10 +711,24 @@ def _company_credentials(company):
     except jarvis_company.ConfigError as e:
         raise PublishError(str(e))
     j = c["jira"]
-    if not (j["base_url"] and j["email"] and c.get("_token")):
+    email_ok = j["email"] or not ac.needs_email(j["base_url"], j)
+    if not (j["base_url"] and email_ok and c.get("_token")):
         raise PublishError(f"company `{company}` without Atlassian credentials (base_url, e-mail, token) - "
                            f"python setups/setup.py --company {company}, or publish through the Atlassian MCP of the tool")
-    return j["base_url"], j["email"], c["_token"]
+    return j, c["_token"]
+
+
+def _company_credentials(company):
+    """(base_url, email, token) of the company's Atlassian site."""
+    j, token = _company_site_block(company)
+    return j["base_url"], j["email"], token
+
+
+def company_client(company, opener=None):
+    """The Confluence of the company, with its compatibility settings (deployment, confluence_api,
+    confluence_base_url, auth)."""
+    j, token = _company_site_block(company)
+    return Confluence(j["base_url"], j["email"], token, opener, settings=j)
 
 
 def _ensure_page(cf, rec, key, space, title, storage, parent_id, attachments, dry_run, log):
@@ -583,8 +799,7 @@ def publish_confluence(dp, mode, parent, title=None, create_path=False, allow_dr
     if not docs:
         raise PublishError(f"nothing to publish in {mode}" + (f" (drafts not approved: {', '.join(drafts)})" if drafts else ""))
     if client is None:
-        base_url, email, token = _company_credentials(company)
-        client = Confluence(base_url, email, token)
+        client = company_client(company)
     cf = client
     space, parent_id = resolve_parent(cf, parent, create_path, dry_run=dry_run, log=log)  # read-only in dry-run
     record = _read_publish(dp, mode)
@@ -720,7 +935,7 @@ def attach_files(page_id, files, company, client=None):
         if not os.path.isfile(f):
             raise PublishError(f"attachment not found: {f}")
     if client is None:
-        client = Confluence(*_company_credentials(company))
+        client = company_client(company)
     for f in files:
         if client.attach(page_id, f) is None:
             raise PublishError(f"Confluence page {page_id} not found or without access")

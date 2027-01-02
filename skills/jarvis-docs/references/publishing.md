@@ -56,7 +56,8 @@ Whatever the channel:
 `python3 <jarvis-root>/scripts/publish_docs.py confluence <m> --parent "<base path>" [--title "<topic>"] [--create-path] --company <id> --root <repository>`
 
 - Run first with `--dry-run` when the base path is new or `--create-path` is involved, show what would be created/updated, and proceed with the user's confirmation (it is the same Publication question when the path was already given).
-- **Credentials:** the Atlassian e-mail and token of the **company of the first step** (`jira` block of that company in the configuration file - Jira and Confluence share the Atlassian site).
+- **Credentials:** the Atlassian e-mail and token of the **company of the first step** (`jira` block of that company in the configuration file - Jira and Confluence share the Atlassian site). On Server / Data Center, its personal access token (and `confluence_base_url` when Confluence has another host or context path).
+- **API version:** detected per company - Confluence Cloud through the v2 (the v1 content endpoints answer 410 there), Server / Data Center through the v1 under its context path; base paths of both are accepted (`/wiki/spaces/...`, `/display/KEY/Title`, `viewpage.action?pageId=`). Reference: [confluence-api.md](../../../documents/confluence-api.md#api-calls-used-v2-on-cloud-v1-on-server--data-center).
 - Errors: `401` → the company's token/e-mail was rejected (`python setups/setup.py --company <id>`); `403` → the account has no permission on the space/page; page or space not found → check the base path.
 
 **Neither channel** (no MCP on the company's site and no token): offer Local.
